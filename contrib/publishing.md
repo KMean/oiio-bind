@@ -26,8 +26,8 @@ the three corpus variables set and `OIIO_BIND_REQUIRE_CORPUS=1`:
 - [x] `cargo test --workspace --doc`: **26 pass**, so 498 in total
 - [x] The new `wide_destination_test`, plus `algo_test`,
       `algo_pixelmath_test`, `algo_geometry_test`, `algo_rotate_test` and
-      `guard_coverage_test`, also green against the 3.3.0.0dev build in
-      `F:/dev/dist/OIIO-verify-base`. Worth doing for this release because
+      `guard_coverage_test`, also green against a 3.3.0.0 development
+      build. Worth doing for this release because
       every change in it is a refusal, and a refusal that fires on a newer
       library than it was written for is the failure mode to watch.
 - [x] `cargo package -p oiio-sys`: see below.
@@ -37,10 +37,12 @@ and upstream
 [PR #5664](https://github.com/AcademySoftwareFoundation/OpenImageIO/pull/5664)
 now fixes the whole class rather than the two operations it started with: it
 passes `IBAprep_CLAMP_MUTUAL_NCHANNELS` at fourteen call sites and rewrites
-`resize_`'s channel loops. When that lands, these guards become stricter than
-the library and should be revisited together, except for two that become
-divergences rather than strictness, because the fixed library defines what they
-refuse. The version-gating mechanism now exists, in `oiio-sys/src/ffi_version.h`
+`resize_`'s channel loops. Revisited after 0.3.2: #5664 first shipped in
+3.2.3.0, so nine of these refusals stand down on 3.2.3.0 and later 3.2 releases
+through `refuse_wide_destination_before_5664`, and `fit` no longer refuses on
+any library, since it replaces its destination with one shaped like the source.
+The 3.1 line and 3.3 libraries keep the guards. Two became divergences rather
+than strictness, because the fixed library defines what they refuse. The version-gating mechanism now exists, in `oiio-sys/src/ffi_version.h`
 with the predicates wired in at the call sites; read its header comment before
 moving a threshold, since a fix that first ships in a tweak release cannot be
 expressed as one.
@@ -235,9 +237,8 @@ cargo publish -p oiio
 
 ## Afterwards
 
-- The README says in two places that the crates are not on crates.io yet, and
-  points at the repository for dependency instructions. Both need updating once
-  they are.
+- The README installs the crate from crates.io with `oiio = "0.3"`. Update
+  that line when `oiio` takes a minor bump.
 - Tag the release and push the tag.
 - Upstream `vfx-rs/oiio-bind` has not had a code push since May 2024. A
   courtesy issue there, saying this fork is published and under these names,

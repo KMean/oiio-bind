@@ -3927,9 +3927,11 @@ imagebufalgo_paste(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
 
     // Everything below is the deep path, which never goes through IBAprep.
     // ImageBufAlgo::paste sends a deep source to deep_paste_
-    // (imagebufalgo_copy.cpp:56) and that function substitutes
-    // dst.reset(src.spec()) for the IBAprep call. Three separate things
-    // follow from the substitution and all three are reported as success.
+    // (imagebufalgo_copy.cpp:56) and, before 3.2.3.0, that function
+    // substitutes dst.reset(src.spec()) for the IBAprep call. Three separate
+    // things follow from the substitution and all three are reported as
+    // success. 3.2.3.0 (PR #5652) sizes the destination from the destination
+    // region and clips the writes itself, as this shim does on every library.
     if (src.deep()) {
         // The region the caller asked the source to land on, computed the
         // way ImageBufAlgo::paste computes it.
@@ -4024,8 +4026,8 @@ imagebufalgo_paste(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
                 // iterates and every destination pixel fails d.exists(), so
                 // the call succeeds having copied nothing. Refusing here
                 // would make a deep paste stricter than a flat one for the
-                // same arguments, and stricter than the library once
-                // upstream's fix ships.
+                // same arguments, and stricter than 3.2.3.0, whose fix
+                // (PR #5652) also returns true here.
                 return true;
             }
             effective = ROI(landed.xbegin - xbegin, landed.xend - xbegin,

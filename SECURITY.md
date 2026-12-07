@@ -32,9 +32,9 @@ goes into the next release rather than being backported.
 That safe Rust code using the `oiio` API cannot cause undefined behaviour,
 and that a mistake becomes a typed error rather than a crash. Where
 OpenImageIO would read or write out of bounds for arguments it accepts, this
-crate refuses those arguments instead of passing them on, and says why. There
-are roughly a dozen such refusals; each carries a comment naming the upstream
-mechanism it is avoiding.
+crate refuses those arguments instead of passing them on, and says why. Each
+such refusal carries a comment naming the upstream mechanism it is avoiding,
+and `CHANGELOG.md` lists them by release.
 
 **A way to make safe code misbehave is a bug in this crate, and worth
 reporting here**, including:
@@ -50,8 +50,8 @@ reporting here**, including:
 That OpenImageIO itself is sound. It is a large C++ library and this crate
 does not audit it, so a malformed file that crashes a reader will crash the
 process. That risk is measured rather than assumed: the opt-in corpus suite
-reads OpenEXR's `Damaged` directory, 68 files from a fuzzing corpus, and
-requires an error rather than a crash from each.
+reads all 185 files of OpenEXR's `Damaged` directory, a fuzzing corpus, and
+requires each to end in an error or an image rather than a crash.
 
 Nor does it claim that `oiio-sys` is safe to use directly. That crate is the
 raw FFI surface and its functions are `unsafe` for the usual reasons.
@@ -104,8 +104,8 @@ from the commits between consecutive tags rather than from a version number,
 because these fixes reached the release branches as cherry-picks: the ancestry
 of the `main` commit says nothing about which tag carries its content.
 
-Each guard here is retired against the first release that carries its fix, so a
-guard outlives the merge that makes it unnecessary. A version threshold is not
+A guard that retires does so against the first release that carries its fix, so
+it outlives the merge that makes it unnecessary. A version threshold is not
 always the way to do that. `OIIO_MAKE_VERSION` carries no tweak field, so a fix
 that first ships in a tweak release cannot be written as one at all; and `main`
 was relabelled 3.3.0.0 before any of these fixes merged, so a development build

@@ -68,11 +68,12 @@ cmake -S <oiio-source> -B build-asan \
 cmake --build build-asan --target install -j
 ```
 
-then pointing the crate at it and running the targets under the same
-sanitizer:
+then pointing the crate at it with `export OIIO_ROOT=<prefix>`. No fuzz
+targets exist in this repository yet. Once one is added under `fuzz/`, for
+example an `algo_shapes` target for the API shapes below, it runs under the
+same sanitizer:
 
 ```bash
-export OIIO_ROOT=<prefix>
 cargo +nightly fuzz run algo_shapes -- -max_total_time=600
 ```
 
@@ -87,17 +88,19 @@ Two targets are worth having, and they find different things:
    `arbitrary` rather than proptest. This is where the bugs found so far live.
 2. **File bytes** — `ImageInput::from_memory` on arbitrary input. This exercises
    OpenImageIO's parsers, which are upstream's code, but the binding must turn
-   whatever they do into an `Err` rather than a crash. That is not currently
-   true: a UTF-8 error-message defect upstream kills the process on 30 of the
-   184 OpenEXR fuzzer fixtures.
+   whatever they do into an `Err` rather than a crash.
 
-`tests/corpus_test.rs` already sweeps OpenEXR's `Damaged` directory, which is a
+`tests/corpus_test.rs` already sweeps all 185 files of OpenEXR's `Damaged`
+directory and requires an error or an image from each. That directory is a
 corpus of real fuzzer findings and the right seed corpus for target 2.
 
 ## What neither layer covers
 
-Neither finds a *wrong answer* that looks plausible — a colour transform off by
-a channel, a filter with the wrong weights. Those need the differential testing
-this crate does not yet have: run an operation through `oiiotool` and through
-the binding and compare. Worth building before claiming the maths is right, as
-opposed to claiming it is safe.
+Neither finds a *wrong answer* that looks plausible, such as a colour transform
+off by a channel or a filter with the wrong weights. The differential tests
+cover the binding's share of that: `tests/differential_test.rs` and
+`tests/differential_algo_test.rs` compare the safe crate with the raw `oiio-sys`
+bridge in the same process, and `examples/corpus_hash.rs` checks both test
+corpora against the standalone C++ program `contrib/corpus_hash.cpp`. A wrong
+answer from OpenImageIO itself passes all three, because both sides run the
+same library, so it needs a hand-computed expectation.

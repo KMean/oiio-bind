@@ -13,8 +13,8 @@ The `oiio-sys` directory contains the [oiio-sys](https://crates.io/crates/oiio-s
 
 The `oiio-sys` crate should not be used directly.
 
-See [ROADMAP.md](ROADMAP.md) for the compatibility policy and planned safe API,
-including first-class `ImageCache` support.
+See [ROADMAP.md](ROADMAP.md) for the compatibility policy and the planned safe
+API.
 
 
 ## Usage
@@ -26,7 +26,11 @@ run against both.
 
 OpenImageIO 3.2 was released on 2026-10-01 and is what `vcpkg install
 openimageio` currently provides. 3.1 is still maintained upstream in
-parallel, so either line is a reasonable choice. A 3.1-built and a 3.2-built
+parallel, so either line is a reasonable choice. 3.2.3.0 is the first release
+to fix several OpenImageIO defects that this crate otherwise works around, so
+on 3.2.3.0 and later 3.2 releases the affected calls return the library's own
+answer, while 3.1, earlier 3.2 releases and 3.3 development builds keep the
+workarounds. [CHANGELOG.md](CHANGELOG.md) lists them. A 3.1-built and a 3.2-built
 `oiio-sys` are not interchangeable at link time — OpenImageIO puts the minor
 version in an inline namespace (`v3_1`, `v3_2`) — so build against whichever
 OpenImageIO you will run against.
@@ -244,7 +248,8 @@ cargo build --all
 ```
 
 Set `OIIO_VCPKG_TRIPLET` to select another triplet. If it is unset,
-`VCPKG_DEFAULT_TRIPLET` is honored before the target-derived default.
+`VCPKGRS_TRIPLET`, `VCPKG_TARGET_TRIPLET` and `VCPKG_DEFAULT_TRIPLET` are
+honored in that order before the target-derived default.
 
 On Linux, macOS, and other Unix-like systems, `pkg-config` must be able to
 locate `OpenImageIO`. For a non-system installation, set `PKG_CONFIG_PATH` to
@@ -340,7 +345,10 @@ an unrelated OpenImageIO one.
 
 **Lifetimes, not conventions.** A cached tile is released when its `TileGuard`
 drops. An `ImageHandle` borrows its cache and cannot outlive it. A tile's
-pixels borrow the guard. An in-memory reader owns the bytes it reads, and its
+pixels borrow the guard. `TileGuard::pixels` refuses a tile that reaches past
+the data window, because OpenImageIO leaves the part outside the window
+uninitialised; `ImageCache::get_pixels_into` reads that region with it zeroed.
+An in-memory reader owns the bytes it reads, and its
 fields are ordered so the reader closes before the proxy, and the proxy before
 the buffer it borrows.
 
@@ -369,8 +377,8 @@ it does not claim.
 **What this does not claim.** OpenImageIO is a large C++ library and this
 crate does not audit it: a malformed file that crashes a reader will crash the
 process. That risk is measured rather than assumed — the opt-in corpus suite
-reads OpenEXR's `Damaged` directory, 68 files from a fuzzing corpus of reader
-crash cases, and requires each to produce an error or an image. The `oiio-sys`
+reads all 185 files of OpenEXR's `Damaged` directory, a fuzzing corpus of
+reader crash cases, and requires each to produce an error or an image. The `oiio-sys`
 crate is a thin, mostly `unsafe` layer and is not intended for direct use.
 
 The memory-safety bugs found and fixed in this fork are listed in
@@ -430,12 +438,14 @@ Each variable names the directory that *contains* the corpus, so
 A path that does not exist is treated as an absent variable: the suite skips
 and passes, printing one line to say so. That is right for a developer who has
 not downloaded 700MB of images, and it means a typo looks exactly like
-success. Set `OIIO_BIND_REQUIRE_CORPUS=1` to turn every skip in
+success. Set `OIIO_BIND_REQUIRE_CORPUS=1` to turn every missing fixture in
 `corpus_guard_test` into a failure instead, which is what CI does. One fixture
 is exempt by name, a deep render carrying a real `ZBack` channel, because no
-public corpus has one.
+public corpus has one. The GIF test also skips when the linked OpenImageIO was
+built without a GIF reader, because that depends on the library's build and
+not on the corpus.
 
-CI fetches only the files those tests name, sparsely: 39MB rather than the
+CI fetches only the files those tests name, sparsely: 52MB rather than the
 700MB the corpora weigh, which is why the guard suite runs on every push while
 the full corpus sweeps stay local.
 
