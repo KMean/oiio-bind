@@ -39,7 +39,7 @@ Add the crate from crates.io:
 
 ```toml
 [dependencies]
-oiio = "0.3"
+oiio = "0.4"
 ```
 
 Read an image through a private, thread-safe cache:

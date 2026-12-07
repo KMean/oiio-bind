@@ -2,12 +2,35 @@
 
 **Done: both crates were published at 0.1.0 on 2026-08-15**, then `oiio`
 0.1.1, both at 0.2.0, `oiio` 0.2.1, both at 0.2.2, `oiio` 0.2.3 with
-`oiio-sys` 0.3.0, `oiio` 0.3.0, `oiio` 0.3.1 with `oiio-sys` 0.4.0, and
-`oiio` 0.3.2 with `oiio-sys` 0.4.1. The checklists further down are kept for
-their reasoning; the current release is immediately below.
+`oiio-sys` 0.3.0, `oiio` 0.3.0, `oiio` 0.3.1 with `oiio-sys` 0.4.0, `oiio`
+0.3.2 with `oiio-sys` 0.4.1, and `oiio` 0.4.0 with `oiio-sys` 0.5.0. The
+checklists further down are kept for their reasoning; the current release is
+immediately below.
 
 Remember that publishing is irreversible: a published version can be yanked,
 but never replaced or deleted.
+
+## Published: `oiio` 0.4.0 and `oiio-sys` 0.5.0
+
+Prepared 2026-12-08. **Both are minor bumps.** `oiio` changes no signature,
+but a missing subimage or mip level is now `Error::InvalidImageLevel` from
+more calls, and several calls that returned `Ok` now refuse; `CHANGELOG.md`
+lists them. `oiio-sys` changes the signature of `deepdata_merge_deep_pixels`.
+
+Gates, all run on 2026-12-08 at these versions, against the vcpkg 3.1.12 and a
+locally built 3.2.3.0, each with the three corpus variables set and
+`OIIO_BIND_REQUIRE_CORPUS=1`:
+
+- [x] `cargo fmt --all --check`
+- [x] `cargo clippy --workspace --all-targets -- -D warnings`, on both
+- [x] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
+- [x] `DOCS_RS=1 cargo doc --workspace --no-deps`
+- [x] `cargo test --workspace --all-targets`: **548 pass** on both
+- [x] `cargo test --workspace --doc`: **26 pass** on both, so 574 in total
+- [x] `cargo semver-checks` for both crates: no further bump required
+- [x] `cargo package -p oiio-sys` verifies, and `cargo publish -p oiio-sys
+      --dry-run` succeeds
+- [x] `cargo package --list -p oiio` names 81 files and no build directory
 
 ## Published: `oiio` 0.3.2 and `oiio-sys` 0.4.1
 
@@ -42,8 +65,9 @@ passes `IBAprep_CLAMP_MUTUAL_NCHANNELS` at fourteen call sites and rewrites
 through `refuse_wide_destination_before_5664`, and `fit` no longer refuses on
 any library, since it replaces its destination with one shaped like the source.
 The 3.1 line and 3.3 libraries keep the guards. Two became divergences rather
-than strictness, because the fixed library defines what they refuse. The version-gating mechanism now exists, in `oiio-sys/src/ffi_version.h`
-with the predicates wired in at the call sites; read its header comment before
+than strictness, because the fixed library defines what they refuse. The
+version-gating mechanism now exists, in `oiio-sys/src/ffi_version.h` with the
+predicates wired in at the call sites; read its header comment before
 moving a threshold, since a fix that first ships in a tweak release cannot be
 expressed as one.
 
@@ -237,7 +261,7 @@ cargo publish -p oiio
 
 ## Afterwards
 
-- The README installs the crate from crates.io with `oiio = "0.3"`. Update
+- The README installs the crate from crates.io with `oiio = "0.4"`. Update
   that line when `oiio` takes a minor bump.
 - Tag the release and push the tag.
 - Upstream `vfx-rs/oiio-bind` has not had a code push since May 2024. A

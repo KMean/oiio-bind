@@ -21,7 +21,7 @@ one decides where the fix belongs.
 
 | version | supported |
 |---|---|
-| `oiio` 0.3.x, `oiio-sys` 0.4.x | yes |
+| `oiio` 0.4.x, `oiio-sys` 0.5.x | yes |
 | earlier | no; upgrade |
 
 Each release is cut from `main`, and there are no maintenance branches. A fix

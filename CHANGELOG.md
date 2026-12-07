@@ -2,7 +2,17 @@
 
 This fork's changes, newest first.
 
-## Unreleased
+## 0.4.0 — 2026-12-08
+
+`oiio` moves to 0.4.0 and `oiio-sys` to 0.5.0. Both are minor bumps, which
+before 1.0 means a dependent has to opt in. For `oiio` the reason is
+behaviour rather than signatures: a subimage or mip level past the last one
+is now `Error::InvalidImageLevel` from more calls, where it was `OpenImage`
+or `Operation`, and several calls that returned `Ok` now return an error,
+among them `TileGuard::pixels` on a tile that reaches past the data window
+and a read of a RIPMAP level above the first. The sections below list them.
+For `oiio-sys` it is one changed signature: `deepdata_merge_deep_pixels` now
+returns whether the merge happened and why not.
 
 Support for OpenImageIO 3.2.3.0. `oiio::ImageInputIoError` is now deprecated;
 it has always been an alias of `oiio::Error`, so code that names it should
@@ -13,9 +23,6 @@ arguments it mishandles.
 
 Some of their entries come instead from running the crate over every image
 in three collections of test images.
-
-`oiio-sys` changes one signature (`deepdata_merge_deep_pixels` now returns
-whether the merge happened and why not), so its next release is a minor bump.
 
 ### Guards that 3.2.3.0 makes unnecessary stand down there
 
