@@ -88,7 +88,9 @@ fn region_in(roi: Option<Roi>, dst: &ImageBuf) -> Result<sys::imageio::ROI> {
             }
         } else if channels.start != 0 {
             return Err(Error::InvalidRoi(format!(
-                "the region starts at channel {}; a destination that is not                  allocated yet is built from the region itself, so the region                  must begin at channel zero",
+                "the region starts at channel {}; a destination that is not \
+                 allocated yet is built from the region itself, so the region \
+                 must begin at channel zero",
                 channels.start
             )));
         }
@@ -605,8 +607,10 @@ fn text_metrics(size: u32, shadow: u32) -> Result<(i32, i32)> {
 /// OpenImageIO's documented behaviour.
 ///
 /// The compositing assumes each pixel's samples are sorted and do not overlap.
-/// OpenImageIO says so itself, in a comment on the code; a file that does not
-/// satisfy that gives a wrong answer rather than an error.
+/// OpenImageIO says so itself, in a comment on the code. A pixel whose samples
+/// are out of depth order is refused; put it in order with
+/// [`ImageBuf::sort_deep_samples`]. Samples that overlap in depth still give a
+/// wrong answer rather than an error.
 pub fn flatten(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
@@ -652,6 +656,13 @@ pub fn deepen(dst: &mut ImageBuf, src: &ImageBuf, z_value: f32, roi: Option<Roi>
 /// All three images must be deep and must have the same channels, in the same
 /// order and by the same names.
 ///
+/// Where only one image has samples at a pixel, OpenImageIO culls it without
+/// sorting it first, so with `occlusion_cull` a pixel whose samples are out of
+/// depth order, in a way that changes what the cull keeps, is refused; put it
+/// in order with [`ImageBuf::sort_deep_samples`]. A layer whose colour
+/// OpenImageIO would split or combine by another layer's alpha is refused, as
+/// [`DeepImage::split_samples`](crate::DeepImage::split_samples) describes.
+///
 /// This is expensive: the pass that reserves room is quadratic in the number of
 /// samples per pixel and runs on one thread, so a dense volumetric image is
 /// slow in a way nothing in the signature suggests.
@@ -684,9 +695,15 @@ pub fn deep_merge(
 /// Only `holdout`'s depths and alpha matter; its other channels are not read,
 /// and it need not share `src`'s channel layout. If `holdout` has no alpha,
 /// OpenImageIO quietly uses its nearest sample instead of a real opacity
-/// frontier, which is a different operation than the one asked for.
+/// frontier, which is a different operation than the one asked for. An
+/// allocated destination must have `src`'s channel count, since whole source
+/// pixels are copied into it.
 ///
-/// As with [`flatten`], the samples are assumed sorted by depth.
+/// OpenImageIO discards in storage order, so a source or holdout pixel whose
+/// samples are out of depth order, in a way that changes the answer, is
+/// refused; put it in order with [`ImageBuf::sort_deep_samples`]. A layer
+/// whose colour OpenImageIO would split by another layer's alpha is refused,
+/// as [`DeepImage::split_samples`](crate::DeepImage::split_samples) describes.
 pub fn deep_holdout(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -743,7 +760,9 @@ pub fn make_kernel(name: &str, width: f32, height: f32, normalize: bool) -> Resu
 ///
 /// The kernel's own origin is the filter's centre, so use [`make_kernel`],
 /// which centres it. An empty kernel is refused: OpenImageIO would divide by
-/// its zero sum and fill the result with `NaN` while reporting success.
+/// its zero sum and fill the result with `NaN` while reporting success. With
+/// `normalize`, a kernel whose taps sum to zero or past the range of `f32` is
+/// refused too.
 pub fn convolve(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -789,6 +808,9 @@ pub fn laplacian(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result
 /// source. OpenImageIO reads the source through an iterator of the
 /// *destination's* type without converting, so a mismatch would misread the
 /// source and, for a wider destination type, read past its end.
+///
+/// A `"median"` width must be above 1, and a `"binomial"` width at most 127,
+/// whose taps still sum within the range of `f32`.
 pub fn unsharp_mask(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -821,7 +843,8 @@ pub fn unsharp_mask(
 ///
 /// The window must be at least two across. OpenImageIO accepts one and returns
 /// the image translated by a pixel rather than unchanged, so that is refused
-/// here.
+/// here. OpenImageIO keeps the window on a thread's stack, so a window of more
+/// than 65536 values across all channels is refused too.
 pub fn median_filter(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -1406,8 +1429,11 @@ pub fn nonzero_region(src: &ImageBuf, roi: Option<Roi>) -> Result<Option<Roi>> {
 /// `extra_info` is mixed into the digest, so a caller can bind it to something
 /// beyond the pixels.
 ///
-/// A region narrower than the image gives an answer that depends on how the
-/// buffer was loaded, so prefer a full-width region or none at all.
+/// A region hashes the rectangle it names, the same digest [`cut`] and a
+/// whole-image hash would give. It must name every channel: OpenImageIO
+/// hashes whole pixels, so a region of only some channels is refused. Copy
+/// those channels into an image of their own with [`channels`] and hash that
+/// instead.
 pub fn pixel_hash_sha1(src: &ImageBuf, extra_info: &str, roi: Option<Roi>) -> Result<String> {
     let roi = region_in(roi, src)?;
     let mut message = String::new();
@@ -1430,10 +1456,13 @@ pub fn pixel_hash_sha1(src: &ImageBuf, extra_info: &str, roi: Option<Roi>) -> Re
 ///
 /// The region selects part of the **source**, not of the destination; the
 /// module documentation lists the seven operations that do, `flip`, `flop` and
-/// `transpose` among them. Prefer an empty destination: OpenImageIO installs the rotated
-/// display window only when it allocates one itself, and reads a pre-allocated
-/// destination's display window while writing, so one that disagrees with the
-/// source's yields silently offset pixels.
+/// `transpose` among them.
+///
+/// Prefer an empty destination. OpenImageIO installs the rotated display
+/// window only when it allocates the destination itself, and maps pixels from
+/// a pre-allocated destination's display window, so a destination whose window
+/// disagrees with the turned source's on the edge the turn reads is refused. A
+/// source whose display window does not start at 0,0 is refused too.
 pub fn rotate_90(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> Result<()> {
     let roi = region(src_roi);
     let succeeded = unsafe {
@@ -1467,7 +1496,11 @@ pub fn rotate_270(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> R
 /// This is the operation for a photograph a camera stored sideways with a tag
 /// saying so. It has no region: it always works on the whole image.
 ///
-/// An `Orientation` outside the eight EXIF values is an error.
+/// An `Orientation` outside the eight EXIF values is an error. Orientations 5
+/// to 8 turn the image a quarter, so like [`rotate_90`] they refuse a source
+/// whose display window does not start at 0,0, and a pre-allocated destination
+/// whose display window disagrees with the result's on the edge the last step
+/// reads.
 pub fn reorient(dst: &mut ImageBuf, src: &ImageBuf) -> Result<()> {
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_reorient(dst.inner_mut(), src.inner(), ALL_THREADS)
@@ -1815,8 +1848,9 @@ pub fn min(dst: &mut ImageBuf, a: &ImageBuf, b: Operand<'_>, roi: Option<Roi>) -
 /// and write past a narrower destination — its own assertion, in code the
 /// widening makes unreachable, says the range was meant to narrow. Rather than
 /// pass that on, this refuses the shapes that would run off the end. The
-/// bug is in OpenImageIO 3.1 and still in 3.2, so the restriction stands until
-/// it is fixed there.
+/// bug (upstream #5645) is fixed in OpenImageIO 3.2.3.0 and 3.1.20.0, but the
+/// restriction stays on every library, so `max` answers the same whichever
+/// one is linked.
 pub fn max(dst: &mut ImageBuf, a: &ImageBuf, b: Operand<'_>, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = match b {
@@ -2136,6 +2170,20 @@ pub enum ChannelSource {
 /// wanted size — an empty buffer has nothing to resize into. `filter_name` is
 /// an OpenImageIO filter such as `"lanczos3"`, `"blackman-harris"` or
 /// `"box"`; `None` lets OpenImageIO pick one suited to the scale factor.
+///
+/// A call that would leave an output pixel whose filter reaches no source
+/// pixel is refused: OpenImageIO writes such a pixel as 0 and reports
+/// success. `"disk"` does this at its own default width at most scale
+/// factors (enlarging 1.5 or 4 times, or reducing 384 pixels to 300, while
+/// 2x and 3x are whole), and any filter does with a narrow enough
+/// `filter_width`. A separable filter such as `"lanczos3"` at its default
+/// width avoids it. For `"disk"` a width a little wider than its default is
+/// not enough: it counts only source pixels strictly inside its circle, so
+/// enlarging 1.5 times still misses at a width of 2. Given a `filter_width`
+/// more than 1.42 times the larger scale factor (above 2.13 at 1.5x), the
+/// disk reaches a source pixel from every output pixel. A non-separable filter
+/// (`"disk"`, `"radial-lanczos3"`) is also refused when the two scale factors
+/// give it a different radius, in whole source pixels, across than down.
 pub fn resize(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -2158,6 +2206,11 @@ pub fn resize(
 }
 
 /// Resize to fit inside the destination, preserving the aspect ratio.
+///
+/// With `exact` false the image is resized to whole pixels by the same code
+/// as [`resize`], and refused in the same cases: a filter that reaches no
+/// source pixel from some output pixels, or a non-separable filter whose
+/// radius differs across and down.
 pub fn fit(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -2224,6 +2277,10 @@ pub fn over(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf, roi: Option<Roi>) ->
 }
 
 /// Multiply the colour channels by alpha.
+///
+/// A source with no alpha channel is copied unchanged, and that includes one
+/// whose designation names a channel it does not have, such as a GIF: see
+/// [`ImageSpec::alpha_channel`](crate::ImageSpec::alpha_channel).
 pub fn premult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
@@ -2233,6 +2290,8 @@ pub fn premult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<(
 }
 
 /// Divide the colour channels by alpha, undoing [`premult`].
+///
+/// A source with no alpha channel is copied unchanged, as for [`premult`].
 pub fn unpremult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
@@ -2636,8 +2695,9 @@ pub enum MosaicPattern {
 ///
 /// The destination must be empty — the decode shapes the result, and
 /// OpenImageIO ignores its own preparation verdict on a pre-allocated one —
-/// and the source's data window must not start at negative coordinates,
-/// which the decoders' pattern arithmetic does not survive.
+/// and, before OpenImageIO 3.2.3.0, the source's data window must not start
+/// at negative coordinates, which those decoders' pattern arithmetic does not
+/// survive. 3.2.3.0 decodes such a mosaic over its own window.
 pub fn demosaic(
     dst: &mut ImageBuf,
     src: &ImageBuf,

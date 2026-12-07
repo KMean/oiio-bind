@@ -9,7 +9,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{path_to_utf8, sys, AttributeValue, Error, ImageBuf, PixelFormat, Result};
+use crate::{
+    path_to_utf8, readable_path, sys, AttributeValue, Error, ImageBuf, PixelFormat, Result,
+};
 
 /// What happens to texture coordinates outside the unit square.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -165,6 +167,11 @@ impl TextureConfig {
 
     /// The data format to write. Unset, the texture keeps the input's.
     ///
+    /// A chosen format also sets the bit depth: a source read from a 10-bit
+    /// DPX or Cineon file carries an `oiio:BitsPerSample` of 10, and a U16
+    /// texture is still written with 16 bits. An `oiio:BitsPerSample` set
+    /// with [`with_attribute`](Self::with_attribute) is used instead.
+    ///
     /// The output format has the last word, and takes it silently. A `.tx` is
     /// a TIFF, and OpenImageIO's TIFF writer turns a request for `half` into
     /// `float` unless the `tiff:half` attribute is set; an OpenEXR turns a
@@ -302,6 +309,17 @@ impl TextureConfig {
     ///
     /// This is the escape hatch for the `maketx:` settings the methods above
     /// do not cover. Setting the same name twice keeps the last value.
+    ///
+    /// Attributes outside `maketx:` are copied into the texture's metadata.
+    /// One of them changes how the texture is read back: unless a
+    /// `Software` tag (in any case) is set here, the texture is stamped
+    /// `Software = "OpenImageIO oiio-bind"`, because OpenImageIO's image
+    /// cache trusts the `oiio:ConstantColor` and `oiio:AverageColor` this
+    /// writes only when `Software` starts with "OpenImageIO" or "maketx".
+    /// A tag of your own is kept as given; start it with one of those
+    /// prefixes, for example "OpenImageIO; MyStudio 1.0", or
+    /// [`ImageCache::constant_color`](crate::ImageCache::constant_color)
+    /// and its siblings answer `None` for the texture.
     pub fn with_attribute(
         mut self,
         name: impl Into<String>,
@@ -337,6 +355,26 @@ impl TextureConfig {
                 ));
             }
             sys::imageio::imagespec_set_format(pinned.as_mut(), format.to_sys());
+
+            // A source read from a 10-bit DPX or Cineon file carries an
+            // `oiio:BitsPerSample` of 10. make_texture copies the source's
+            // attributes to the texture (maketexture.cpp:1552 at v3.2.3.0,
+            // 1548 at v3.1.12.0) and the TIFF writer honours that one for
+            // uint16, so a request for U16 wrote 10 bits. The configuration's
+            // attributes are merged over the source's (maketexture.cpp:2015
+            // at v3.2.3.0, 2004 at v3.1.12.0), so naming the chosen format's
+            // own depth here lets the format win. A caller's own value is
+            // kept.
+            if let Some(bytes) = format.byte_size() {
+                if !self
+                    .attributes
+                    .iter()
+                    .any(|(name, _)| name.eq_ignore_ascii_case("oiio:BitsPerSample"))
+                {
+                    let bits = i32::try_from(bytes * 8).unwrap_or(i32::MAX);
+                    AttributeValue::Int(bits).write(pinned.as_mut(), "oiio:BitsPerSample")?;
+                }
+            }
         }
 
         if let Some(tile) = self.tile {
@@ -359,12 +397,19 @@ impl TextureConfig {
 
         // The image cache only honours a texture's `oiio:ConstantColor` and
         // `oiio:AverageColor` when the file's `Software` tag starts with
-        // "OpenImageIO" or "maketx". The maketx and oiiotool executables
+        // "OpenImageIO" or "maketx" (imagecache.cpp:499-501 at v3.2.3.0,
+        // :490-491 at v3.1.12.0). The maketx and oiiotool executables
         // stamp one; the library call these wrappers use does not, so
         // API-made textures would silently lose their constant-color
-        // metadata. Stamp it here
-        // unless the caller chose their own.
-        if !self.attributes.iter().any(|(name, _)| name == "Software") {
+        // metadata. Stamp it here unless the caller chose their own. The
+        // name is matched ignoring ASCII case because OpenImageIO matches
+        // attribute names that way: the stamp would replace a `software`
+        // tag rather than sit beside it.
+        if !self
+            .attributes
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("Software"))
+        {
             AttributeValue::from("OpenImageIO oiio-bind").write(pinned.as_mut(), "Software")?;
         }
 
@@ -391,7 +436,7 @@ pub fn make_texture(
     output_path: &Path,
     config: &TextureConfig,
 ) -> Result<()> {
-    let input = path_to_utf8(input_path)?;
+    let input = readable_path(input_path)?;
     let output = path_to_utf8(output_path)?;
     let config = config.to_sys()?;
     let Some(config) = config.as_ref() else {
@@ -499,11 +544,8 @@ pub struct TextureOptions {
     /// renderers use so one lost texture does not kill a frame. It needs
     /// one value per requested channel. Unset, missing textures are errors.
     ///
-    /// One caveat survives from OpenImageIO: when the *file* is missing the
-    /// fill is exact, but when an existing UDIM set's individual tile is
-    /// unpopulated, lookups wider than four channels receive the color's
-    /// first four values repeated — OpenImageIO fills per four-channel
-    /// chunk and never advances the color.
+    /// A texture lookup that lands on an unpopulated or unreadable tile of
+    /// a UDIM set is filled the same way, with every value of the color.
     pub missing_color: Option<Vec<f32>>,
 }
 
@@ -887,6 +929,14 @@ impl TextureSystem {
     ///
     /// One value per channel is written to `result`, whose length decides how
     /// many channels are read.
+    ///
+    /// An OpenEXR file that stores RIPMAP levels is not a usable texture.
+    /// OpenImageIO describes each of its levels at the size of level 0, so a
+    /// lookup whose derivatives select a level above 0 samples that level at
+    /// the wrong size and returns wrong values with success. The readers that
+    /// take a level, [`ImageInput`](crate::ImageInput), [`ImageBuf`] and
+    /// [`ImageCache`](crate::ImageCache), refuse those levels; a lookup
+    /// cannot, because OpenImageIO chooses the level inside it.
     pub fn texture(
         &self,
         texture_path: &Path,
@@ -902,7 +952,7 @@ impl TextureSystem {
             ));
         }
         let missing_color = Self::validate_missing_color(options, result.len())?;
-        let filename = path_to_utf8(texture_path)?;
+        let filename = readable_path(texture_path)?;
         let options = options.to_sys()?;
 
         let mut error = String::new();
@@ -941,6 +991,12 @@ impl TextureSystem {
     /// channels past the file's take the options' fill value — supplied by
     /// this crate, since OpenImageIO zero-fills environment lookups instead
     /// of honouring the fill.
+    ///
+    /// A UDIM pattern is refused when any of its tiles can be read:
+    /// OpenImageIO resolves UDIM tiles only for texture lookups, so an
+    /// environment lookup on the set could only ever report it missing. A
+    /// set none of whose tiles can be read takes the missing color, like a
+    /// missing file.
     pub fn environment(
         &self,
         texture_path: &Path,
@@ -956,7 +1012,7 @@ impl TextureSystem {
             ));
         }
         let missing_color = Self::validate_missing_color(options, result.len())?;
-        let filename = path_to_utf8(texture_path)?;
+        let filename = readable_path(texture_path)?;
         let options = options.to_sys()?;
 
         let mut error = String::new();
@@ -1004,7 +1060,7 @@ impl TextureSystem {
     /// made behaves like any lost texture — lookups error, or fill with
     /// [`TextureOptions::missing_color`] when one is set.
     pub fn handle(&self, texture_path: &Path) -> Result<TextureHandle<'_>> {
-        let filename = path_to_utf8(texture_path)?;
+        let filename = readable_path(texture_path)?;
         let inner = self.with_system(|system| {
             // SAFETY: the name is a plain string; the returned pointer is
             // owned by the texture system, not the caller.
@@ -1091,7 +1147,7 @@ impl TextureSystem {
 
     /// The texture's resolution, as the texture system sees it.
     pub fn resolution(&self, texture_path: &Path) -> Result<[u32; 2]> {
-        let filename = path_to_utf8(texture_path)?;
+        let filename = readable_path(texture_path)?;
         let mut resolution = [0_i32; 2];
         let succeeded = self.with_system(|system| {
             sys::texture::texturesystem_resolution(system, filename, &mut resolution)

@@ -99,9 +99,14 @@ jobs:
       # same commit as the break rather than at release time. That is what it
       # is for. `oiio-sys` 0.3.0 was a breaking change caught by hand at
       # release; this is the gate that would have caught it when it landed.
+      #
+      # Both packages are named. Without `package` the action runs at the
+      # workspace root, which is also the `oiio` package, and checked only
+      # that one: `oiio-sys` went unchecked until this was added.
       - name: Check semver
         uses: obi1kenobi/cargo-semver-checks-action@6b69fcf40e9b5fb17adeb57e4b6ecd020649a239 # v2.9
         with:
+          package: oiio,oiio-sys
           rust-toolchain: 1.95.0
           shared-key: semver
 
@@ -111,21 +116,49 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # macOS runs on macos-14 rather than macos-15. Over twenty runs on
-      # 2026-11-02 the macos-15 arm64 jobs were cancelled sixteen times
-      # against five successes, always the same way: a runner assigned,
-      # then exactly fifteen minutes with zero steps executed, dying
-      # before `Set up job` finished. That is capacity in GitHub's pool,
-      # not anything here, but a workflow that is red three times in four
-      # for reasons nobody can act on teaches people to ignore it.
-      # macos-14 is also arm64, so the coverage is the same. If the
-      # cancellations follow, the next step is one macOS job rather than
-      # two, since the platform is the variable and both OpenImageIO
-      # lines are already covered on Linux.
+      # macOS runs on macos-26, the newest arm64 image and so the last to be
+      # retired. These jobs ran on macos-14 until GitHub stopped serving it:
+      # from 2026-11-06 every macOS job was refused within a second of
+      # being queued, with zero steps and the annotation "The configuration
+      # 'macos-14-arm64-us-default' is not supported". macos-14 had been
+      # chosen over macos-15 because over twenty runs on 2026-11-02 the
+      # macos-15 arm64 jobs were cancelled sixteen times, each after a
+      # runner was assigned and fifteen minutes passed with zero steps
+      # executed. That was capacity in GitHub's pool, not anything here. If
+      # macos-26 shows the same cancellations, the next step is one macOS
+      # job rather than two, since the platform is the variable and both
+      # OpenImageIO lines are already covered on Linux.
       # Both released OpenImageIO lines are supported, so both are tested.
       # 3.1.14 predates the 3.1.16 Targa thumbnail fix (#5236) and 3.2.1.2
       # follows it, so between them they exercise both branches of the
       # version-dependent assertion in tests/imagecache_info_test.rs.
+      #
+      # 3.2.3.0 is here because it is the first release to fix the defects
+      # this crate guards against. All seven reported from this binding
+      # (#5638, #5645, #5648, #5649, #5660, #5661, #5662) are fixed in it,
+      # established from the commits between the v3.2.2.0 and v3.2.3.0 tags
+      # rather than from a version number, because these reached the release
+      # branch as cherry-picks and ancestry of a `main` commit proves
+      # nothing. Every other job runs a library where all of those guards
+      # are still needed, so until this row existed no guard had ever been
+      # observed against a library that no longer needs one. It is also the
+      # only row where the fix predicates in oiio-sys/src/ffi_version.h (the
+      # ones built on released_on_3_2_from) are true, so it is the only row
+      # that runs those guarded calls unguarded.
+      # library_parse_string_aborts_on_blank works the other way: no release
+      # fixes that parse, so it is true on every 3.2 row and keeps the
+      # null-query guard on there. Linux only:
+      # the question this answers is which library version behaves
+      # differently, not which platform, and the macOS pool is already the
+      # flakiest part of this matrix.
+      #
+      # The tests for a retired guard assert the refusal below 3.2.3.0 and the
+      # library's own answer from it, through common::released_on_3_2_from;
+      # the UDIM tests ask the library instead, through
+      # common::escapes_udim_metacharacters.
+      # conda-forge has no 3.1.20.0, so the 3.1 line cannot be covered the
+      # same way; 3.1.14.1 stands in for it, and the guards are still
+      # correct there.
       matrix:
         include:
           - name: Linux x86_64
@@ -138,13 +171,18 @@ jobs:
             oiio: '3.2.1'
             oiio_exact: 3.2.1.2
             env_file: environment-3.2.yml
+          - name: Linux x86_64
+            os: ubuntu-24.04
+            oiio: '3.2.3'
+            oiio_exact: 3.2.3.0
+            env_file: environment-3.2.3.yml
           - name: macOS arm64
-            os: macos-14
+            os: macos-26
             oiio: '3.1.14'
             oiio_exact: 3.1.14.1
             env_file: environment.yml
           - name: macOS arm64
-            os: macos-14
+            os: macos-26
             oiio: '3.2.1'
             oiio_exact: 3.2.1.2
             env_file: environment-3.2.yml
@@ -227,12 +265,11 @@ jobs:
       # and no job set any of them, so every one of those tests printed a line
       # to a stderr nobody reads while `test result` said ok.
       #
-      # Only the files the tests name are fetched: 39MB sparsely against the
-      # 700MB the two corpora weigh, in about six seconds. The patterns carry
-      # no leading slash deliberately. A gitignore pattern containing a slash
-      # is anchored to the root anyway, and the anchored spelling gets
-      # rewritten into a host path by MSYS, which is where this was tested
-      # before it was pushed.
+      # Only the files the tests name are fetched: 52MB sparsely, against the
+      # 700MB the two corpora weigh. The patterns carry no leading slash
+      # deliberately. A gitignore pattern containing a slash is anchored to
+      # the root anyway, and the anchored spelling gets rewritten into a host
+      # path by MSYS, which is where this was tested before it was pushed.
       #
       # OIIO_BIND_REQUIRE_CORPUS turns a skip into a failure. Without it a
       # path that does not exist is indistinguishable from a variable that was
@@ -240,8 +277,12 @@ jobs:
       # straight back to passing silently, which is the thing it exists to
       # stop. One fixture is exempt by name in the test file: a deep render
       # with a real ZBack channel, which no public corpus carries.
+      # Runs on 3.2.3 as well as 3.2.1, and the pair is the point: the guards
+      # these tests exercise are needed on 3.2.1 and several of them are
+      # unnecessary on 3.2.3, so running both is what shows which. Paying the
+      # corpus fetch twice is the cost of that comparison.
       - name: Run the guards against real images
-        if: runner.os == 'Linux' && matrix.oiio == '3.2.1'
+        if: runner.os == 'Linux' && (matrix.oiio == '3.2.1' || matrix.oiio == '3.2.3')
         shell: micromamba-shell {0}
         run: |
           set -euo pipefail
@@ -258,8 +299,10 @@ jobs:
           fetch openexr-images exr \
             DisplayWindow/t08.exr DisplayWindow/t11.exr DisplayWindow/t14.exr \
             ScanLines/Desk.exr ScanLines/Blobbies.exr \
-            MultiResolution/ColorCodedLevels.exr 'v2/LowResLeftView/*.exr'
-          fetch OpenImageIO-images oiio grid-overscan.exr
+            MultiResolution/ColorCodedLevels.exr MultiResolution/Kapaa.exr \
+            'v2/LowResLeftView/*.exr'
+          fetch OpenImageIO-images oiio grid-overscan.exr \
+            gif/gif_oiio_logo_with_alpha.gif
           fetch openexr openexr src/test/bin/test_images/objectid.deep.exr
           du -sh "$corpora"
           find "$corpora" -name '*.exr' | sort

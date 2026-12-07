@@ -14,9 +14,12 @@ The floor is compile-checked, not only declared: the `oiio-sys` shims — the
 crate's entire OIIO-facing surface — compile without error or warning against
 the v3.1.4.0-beta headers verbatim (checked 2026-08-14, MSVC, compile-only).
 
-The ceiling is run-checked: the full suite passes against a locally built
-**3.2.2.0** release (checked 2026-10-30, MSVC, via `OIIO_ROOT`), as well as
-against the 3.1.12 used locally and the 3.1.14 used in CI.
+The ceiling is run-checked: the full suite passes against locally built
+**3.2.3.0** and **3.2.2.0** releases (3.2.3.0 on 2026-12-05 and 3.2.2.0 on
+2026-10-30, both MSVC, via `OIIO_ROOT`), as well as against the 3.1.12 used
+locally and the 3.1.14 used in CI. CI runs a 3.2.3.0 job of its own, because
+that release is the first to fix the defects several of the shims guard
+against.
 
 Note that a 3.1-built and a 3.2-built `oiio-sys` are not link-compatible:
 OpenImageIO puts the minor version in an inline namespace (`v3_1`, `v3_2`).
@@ -286,8 +289,8 @@ The `ImageBufAlgo` surface this project set out to bind is now complete.
 ## Publishing
 
 **Published.** `oiio-sys` 0.1.0 and `oiio` 0.1.1 went to crates.io on
-2026-08-15, `oiio-sys` first; the current releases are `oiio` 0.2.1 and
-`oiio-sys` 0.2.0. `contrib/publishing.md` has the checklist and what was
+2026-08-15, `oiio-sys` first; the current releases are `oiio` 0.3.2 and
+`oiio-sys` 0.4.1. `contrib/publishing.md` has the checklist and what was
 verified.
 
 ## On binding OpenImageIO safely
@@ -325,13 +328,17 @@ image. Eight were reported upstream:
   true, for a UDIM set with no readable tile. Fixed in PR #5667.
 - [#5661](https://github.com/AcademySoftwareFoundation/OpenImageIO/issues/5661),
   operations taking their channel range from the destination and indexing the
-  source with it unchecked. The fix is open as PR #5664, which grew from the
-  two operations reported to the whole family after a measured table of nine
-  more went onto the PR.
+  source with it unchecked. Fixed in PR #5664, which grew from the two
+  operations reported to the whole family after a measured table of nine more
+  went onto the PR.
 
-Only #5400's fix is in a release, in 3.2.1.1 and 3.1.18.1 of 2026-10-02. The
-newest releases are 3.2.2.0 of 2026-10-28 and 3.1.19.0 of 2026-10-27, and every
-other fix above postdates both.
+Every one of these fixes is now in a release. #5400's shipped in 3.2.1.1 and
+3.1.18.1 of 2026-10-02, and the other seven in 3.2.3.0, tagged 2026-11-30; of
+those seven only #5645 is also on the 3.1 line, in 3.1.20.0, tagged within the
+hour. Which tag carries which fix was read from the commits between
+consecutive tags, not from a version number: these reached the release
+branches as cherry-picks, so the ancestry of the `main` commit proves nothing
+about a release.
 
 The others are guarded here rather than passed on, which is why a few
 operations refuse arguments OpenImageIO accepts:
@@ -373,6 +380,13 @@ one `colorconvert` overload that now carries the check, and documents it in
 colour channels, which the shim does not yet check.
 
 Each of these is a documented restriction with a test, not a silent narrowing.
+
+On 3.2.3.0 the guards for #5638, #5648 and #5661, and the `demosaic`
+negative-origin guard (fixed by PR #5680), stand down, so those calls answer as
+the library does there; older libraries keep them.
+
+A second pass over 3.2.3.0 added about two dozen more guards and repairs,
+listed under Unreleased in `CHANGELOG.md`.
 
 The project intentionally does not try to generate bindings for every OIIO C++
 template or expose raw C++ pointer semantics through the safe crate.

@@ -1,7 +1,9 @@
 use std::path::Path;
 
 use crate::imageio::validate_buffer_len;
-use crate::{path_to_utf8, pixel, sys, Error, ImageSpec, Pixel, PixelFormat, Result, Roi};
+use crate::{
+    path_to_utf8, pixel, readable_path, sys, Error, ImageSpec, Pixel, PixelFormat, Result, Roi,
+};
 
 /// What a point read outside the data window answers with.
 ///
@@ -195,8 +197,18 @@ impl ImageBuf {
     }
 
     /// Attach to one subimage and mip level of an image file.
+    ///
+    /// A mip level above 0 of an OpenEXR file that stores RIPMAP levels is
+    /// refused, here and by the read methods, for the reason given at
+    /// [`ImageInput::image_spec_at`](crate::ImageInput::image_spec_at).
+    ///
+    /// A subimage or mip level past the last one the file has is
+    /// [`Error::InvalidImageLevel`], as from
+    /// [`ImageInput::image_spec_at`](crate::ImageInput::image_spec_at); a
+    /// file that cannot be opened at all is [`Error::OpenImage`].
     pub fn from_path_at(image_path: &Path, subimage: u32, mip_level: u32) -> Result<Self> {
-        let filename = path_to_utf8(image_path)?;
+        let filename = readable_path(image_path)?;
+        let requested = (subimage, mip_level);
         let subimage = level_index(subimage)?;
         let mip_level = level_index(mip_level)?;
 
@@ -215,14 +227,39 @@ impl ImageBuf {
         let mut buffer = Self::from_inner(inner, "open image buffer")?;
 
         // Resolve the specification now so a missing or unreadable file is
-        // reported here rather than at the first pixel access.
-        if !sys::imagebuf::imagebuf_init_spec(buffer.inner_mut(), filename, subimage, mip_level) {
-            return Err(Error::OpenImage {
+        // reported here rather than at the first pixel access. The
+        // constructor has already tried once; when that failed, its message
+        // is the answer, and a second attempt would only append a copy.
+        let failed_in_constructor =
+            !buffer.is_initialized() && sys::imagebuf::imagebuf_has_error(buffer.inner());
+        if failed_in_constructor
+            || !sys::imagebuf::imagebuf_init_spec(buffer.inner_mut(), filename, subimage, mip_level)
+        {
+            let error = Error::OpenImage {
                 path: image_path.to_path_buf(),
                 message: buffer.take_error(),
-            });
+            };
+            return Err(level_error(image_path, requested, error));
         }
+        buffer.refuse_ripmap_level(subimage, mip_level)?;
         Ok(buffer)
+    }
+
+    /// Refuse a mip level above 0 of an OpenEXR RIPMAP file, which
+    /// OpenImageIO describes at the size of level 0 and does not read
+    /// correctly; see [`ImageInput::image_spec_at`](crate::ImageInput::image_spec_at).
+    ///
+    /// The buffer's reader is not reachable from here, so a second reader
+    /// answers, and only for an OpenEXR level above 0. A file that reader
+    /// cannot open is left to the buffer's own read to report.
+    fn refuse_ripmap_level(&self, subimage: i32, mip_level: i32) -> Result<()> {
+        if mip_level == 0 || self.file_format_name() != "openexr" {
+            return Ok(());
+        }
+        match crate::ImageInput::from_path(Path::new(self.name())) {
+            Ok(mut input) => input.refuse_ripmap_level(subimage, mip_level),
+            Err(_) => Ok(()),
+        }
     }
 
     /// Read the pixels of the attached file, at the subimage and mip level it
@@ -243,19 +280,23 @@ impl ImageBuf {
 
     /// Read one subimage and mip level, optionally converting the pixels.
     ///
-    /// Passing `None` keeps the file's own format.
+    /// Passing `None` keeps the file's own format. A subimage or mip level
+    /// past the last one the file has is [`Error::InvalidImageLevel`].
     pub fn read_at(
         &mut self,
         subimage: u32,
         mip_level: u32,
         convert_to: Option<PixelFormat>,
     ) -> Result<()> {
+        let requested = (subimage, mip_level);
         let subimage = level_index(subimage)?;
         let mip_level = level_index(mip_level)?;
+        self.refuse_ripmap_level(subimage, mip_level)?;
         let convert = convert_to.unwrap_or(PixelFormat::Other).to_sys();
         let succeeded =
             sys::imagebuf::imagebuf_read(self.inner_mut(), subimage, mip_level, true, convert);
         self.check("read image buffer", succeeded)
+            .map_err(|error| level_error(Path::new(self.name()), requested, error))
     }
 
     /// Read only channels `channels.start..channels.end` of the attached
@@ -298,6 +339,7 @@ impl ImageBuf {
         convert_to: Option<PixelFormat>,
     ) -> Result<()> {
         const OPERATION: &str = "read image buffer channels";
+        let requested = (subimage, mip_level);
         let subimage = level_index(subimage)?;
         let mip_level = level_index(mip_level)?;
 
@@ -328,8 +370,11 @@ impl ImageBuf {
         // OpenImageIO clamps against the native spec only after its own
         // init_spec, so validating against the current subimage would check
         // the wrong image. The call is idempotent once resolved.
+        // Refuse before init_spec moves the buffer to the requested level.
+        self.refuse_ripmap_level(subimage, mip_level)?;
         if !sys::imagebuf::imagebuf_init_spec(self.inner_mut(), &filename, subimage, mip_level) {
-            return Err(Error::operation(OPERATION, self.take_error()));
+            let error = Error::operation(OPERATION, self.take_error());
+            return Err(level_error(Path::new(&filename), requested, error));
         }
         let native = self.native_spec()?;
 
@@ -381,7 +426,23 @@ impl ImageBuf {
         // already holding a same-sized different subset of this subimage
         // reports success while keeping the old channels. The subset is
         // also documented as advisory. Verify what the buffer holds.
-        let expected = &native.channel_names()[channels.start as usize..channels.end as usize];
+        // A spec may name fewer channels than it counts, so the names are
+        // taken with get rather than by slicing.
+        let names = native.channel_names();
+        let expected = names
+            .get(channels.start as usize..channels.end as usize)
+            .ok_or_else(|| {
+                Error::operation(
+                    OPERATION,
+                    format!(
+                        "the file names {} of its {count} channels, so channels {}..{} \
+                         cannot be checked against what was read",
+                        names.len(),
+                        channels.start,
+                        channels.end
+                    ),
+                )
+            })?;
         let held = self.spec()?;
         if held.channel_names() != expected {
             return Err(Error::operation(
@@ -429,7 +490,24 @@ impl ImageBuf {
         sys::imagebuf::imagebuf_file_format_name(self.inner())
     }
 
-    /// Number of subimages in the attached file.
+    /// Number of subimages in the attached file, as far as OpenImageIO can
+    /// tell without walking it; **0 means it cannot tell**.
+    ///
+    /// The answer comes from the format reader when the file is opened, and
+    /// several readers only learn their count by seeking through the file.
+    /// TIFF (including `.tx`), GIF, ICO and DICOM files answer 0, even ones
+    /// that hold a single image; OpenImageIO documents that 0 for
+    /// `ImageBuf::nsubimages`. A camera raw file opened by the TIFF reader,
+    /// on a build without the raw reader, answers 0 as well. A PSD file
+    /// answers 1 whatever its layer count: its reader does not declare
+    /// itself multi-image, so OpenImageIO treats it as a single-image
+    /// format.
+    ///
+    /// For a count that is right for those formats too, use
+    /// [`ImageCache::subimage_count`](crate::ImageCache::subimage_count), or
+    /// step [`ImageInput::image_spec_at`](crate::ImageInput::image_spec_at)
+    /// or [`ImageBuf::from_path_at`] until it returns
+    /// [`Error::InvalidImageLevel`].
     pub fn subimage_count(&self) -> i32 {
         sys::imagebuf::imagebuf_nsubimages(self.inner())
     }
@@ -446,14 +524,15 @@ impl ImageBuf {
     /// `m_nsubimages` from `oiio:subimages` and left `m_nmiplevels` at the
     /// zero it was initialised with, so this answered 0 for every file,
     /// mipmapped or not, while `subimage_count` from the same function was
-    /// correct. OpenImageIO PR #5437 gave the branch a real value from
+    /// filled in. OpenImageIO PR #5437 gave the branch a real value from
     /// `oiio:miplevels`; it reached the 3.2 line as a backport that ships in
     /// 3.2.2.0, so from that release on this returns the real count. An
     /// [`ImageCache`](crate::ImageCache) reports 10 levels for OpenEXR's
     /// `ColorCodedLevels.exr`, and so does this on 3.2.2.0 and newer.
     ///
     /// Reading a level works on every version regardless of what this
-    /// returns, and [`ImageBuf::from_path_at`] refuses one past the last, so
+    /// returns, and [`ImageBuf::from_path_at`] refuses one past the last with
+    /// [`Error::InvalidImageLevel`], so
     /// code that reads levels rather than counting them was never affected.
     pub fn mip_level_count(&self) -> i32 {
         sys::imagebuf::imagebuf_nmiplevels(self.inner())
@@ -678,6 +757,21 @@ impl ImageBuf {
     }
 
     /// Write the image to a file in a chosen pixel format.
+    ///
+    /// A chosen format also sets the bit depth. A buffer read from a 10-bit
+    /// DPX or Cineon file carries an `oiio:BitsPerSample` of 10, which writers
+    /// such as TIFF honour; with `Some(format)` that attribute is set aside for
+    /// the write, so `Some(PixelFormat::U16)` writes 16 bits, as `oiiotool -d`
+    /// does. The buffer's own metadata is unchanged. With `None` the inherited
+    /// depth is kept.
+    ///
+    /// The writer is opened and closed inside this call, so a format that
+    /// defers its encode to close and reports a failure only as a message
+    /// cannot be heard from here. JPEG-2000 is one: the failures that can be
+    /// known in advance (a file name OpenJPEG has no codec for, an image under
+    /// 32 pixels on a side) are refused, but an encode that fails for another
+    /// reason still reports success. Open an [`ImageOutput`](crate::ImageOutput)
+    /// and use [`ImageBuf::write_to`] where that error matters.
     pub fn write_as(&mut self, image_path: &Path, format: Option<PixelFormat>) -> Result<()> {
         let filename = path_to_utf8(image_path)?;
         let dtype = format.unwrap_or(PixelFormat::Other).to_sys();
@@ -788,6 +882,9 @@ impl ImageBuf {
         // ImageBuf::write transfers the writer's error into the buffer, so
         // the buffer's error state carries the message.
         self.check(OPERATION, succeeded)?;
+        // A JPEG-2000 encode that failed reports success and leaves its
+        // message on the writer instead.
+        output.reject_unreported_failure(OPERATION)?;
         output.mark_whole_subimage_written();
         Ok(())
     }
@@ -933,6 +1030,70 @@ impl ImageBuf {
         Ok(())
     }
 
+    /// Sort one pixel's samples by depth, front to back.
+    ///
+    /// [`algo::deep_holdout`](crate::algo::deep_holdout) and a culling
+    /// [`algo::deep_merge`](crate::algo::deep_merge) refuse a pixel whose
+    /// samples are out of depth order where that changes the answer, and
+    /// [`algo::flatten`](crate::algo::flatten) refuses nearly any such pixel;
+    /// this is how to put them in order. The order is OpenImageIO's: by `Z`,
+    /// then by `Zback`, keeping the stored order of samples that tie on both.
+    ///
+    /// Needs a `Z` channel, and refuses a pixel whose samples exceed
+    /// OpenImageIO's per-call stack scratch, as
+    /// [`DeepImage::sort_samples`](crate::DeepImage::sort_samples) does: the
+    /// sort copies the whole pixel through `alloca`, which no error path can
+    /// survive.
+    pub fn sort_deep_samples(&mut self, x: i32, y: i32) -> Result<()> {
+        const OPERATION: &str = "sort deep samples";
+        self.require_deep(OPERATION)?;
+        let pixel = sys::imagebuf::imagebuf_pixelindex(self.inner(), x, y, 0, true);
+        if pixel < 0 {
+            return Err(Error::operation(
+                OPERATION,
+                format!("{x},{y} is outside the data window"),
+            ));
+        }
+        // SAFETY: a deep ImageBuf owns its DeepData for as long as it lives,
+        // and the exclusive borrow of self keeps anything else from reaching
+        // it while this runs. The pointer is checked for null before use.
+        let deep = unsafe { sys::imagebuf::imagebuf_deepdata_mut(self.inner_mut()).as_mut() };
+        let Some(deep) = deep else {
+            return Err(Error::operation(
+                OPERATION,
+                "the image has no deep data".to_owned(),
+            ));
+        };
+        // A file-backed buffer reads its pixels on first use, which the call
+        // above ran. If that read failed, the spec still says deep but the
+        // DeepData was never initialised, and its channel queries would
+        // dereference a null implementation.
+        if !sys::deepdata::deepdata_initialized(deep) {
+            let why = self.take_error();
+            return Err(Error::operation(
+                OPERATION,
+                if why.is_empty() {
+                    "the deep pixels could not be read".to_owned()
+                } else {
+                    format!("the deep pixels could not be read: {why}")
+                },
+            ));
+        }
+        // SAFETY: DeepData is a C++ object that is never moved out of here.
+        let mut deep = unsafe { std::pin::Pin::new_unchecked(deep) };
+        if sys::deepdata::deepdata_z_channel(&deep) < 0 {
+            return Err(Error::operation(
+                OPERATION,
+                "the image has no Z channel".to_owned(),
+            ));
+        }
+        let pixel = i64::from(pixel);
+        let samples = sys::deepdata::deepdata_samples(&deep, pixel).max(0) as u64;
+        crate::deep::require_stack_scratch(&deep, OPERATION, samples)?;
+        sys::deepdata::deepdata_sort(deep.as_mut(), pixel);
+        Ok(())
+    }
+
     /// Reject a coordinate outside the data window.
     fn require_inside(&self, operation: &'static str, x: i32, y: i32) -> Result<()> {
         let spec = self.spec()?;
@@ -946,10 +1107,8 @@ impl ImageBuf {
             && y >= origin_y
             && (i64::from(x) - i64::from(origin_x)) < i64::from(width)
             && (i64::from(y) - i64::from(origin_y)) < i64::from(height);
-        if inside {
-            Ok(())
-        } else {
-            Err(Error::operation(
+        if !inside {
+            return Err(Error::operation(
                 operation,
                 format!(
                     "{x},{y} is outside the data window {origin_x},{origin_y} \
@@ -957,8 +1116,28 @@ impl ImageBuf {
                     origin_x + width as i32,
                     origin_y + height as i32
                 ),
-            ))
+            ));
         }
+        // Every caller addresses z = 0. A volume whose z window excludes it
+        // has no such pixel, and the setters behind these calls index it
+        // unchecked: ImageBuf::set_deep_samples (`imagebuf.cpp:2959-2965` at
+        // v3.2.3.0) hands DeepData::set_samples an index it then drops, and
+        // setpixel skips a pixel that does not exist (`:2665`). Either way
+        // the write is reported as done and never happens.
+        let [_, _, origin_z] = spec.origin();
+        let [_, _, depth] = spec.dimensions();
+        let z_inside = origin_z <= 0 && -i64::from(origin_z) < i64::from(depth);
+        if !z_inside {
+            return Err(Error::operation(
+                operation,
+                format!(
+                    "this image's z window is {origin_z} to {}, which does not \
+                     hold the z = 0 plane this call addresses",
+                    i64::from(origin_z) + i64::from(depth)
+                ),
+            ));
+        }
+        Ok(())
     }
 
     /// Refuse a deep image where flat pixels are expected.
@@ -1555,6 +1734,30 @@ impl std::fmt::Debug for ImageBuf {
 fn level_index(index: u32) -> Result<i32> {
     i32::try_from(index)
         .map_err(|_| Error::InvalidImageSpec("image level index exceeds i32::MAX".to_owned()))
+}
+
+/// The error for an attach or read of `requested` (subimage, mip level) that
+/// OpenImageIO refused.
+///
+/// A buffer reports a level past the last one only as message text, which
+/// looks the same as a file it could not open. Only on that failure, and for
+/// any level but the first, a separate reader is asked about the same level:
+/// when it opens the file and has no such level, the answer is
+/// [`Error::InvalidImageLevel`], the variant
+/// [`ImageInput::image_spec_at`](crate::ImageInput::image_spec_at) returns.
+/// Anything else keeps `error`.
+fn level_error(image_path: &Path, requested: (u32, u32), error: Error) -> Error {
+    let (subimage, mip_level) = requested;
+    if requested == (0, 0) || image_path.as_os_str().is_empty() {
+        return error;
+    }
+    match crate::ImageInput::from_path(image_path) {
+        Ok(mut input) => match input.image_spec_at(subimage, mip_level) {
+            Err(level @ Error::InvalidImageLevel { .. }) => level,
+            _ => error,
+        },
+        Err(_) => error,
+    }
 }
 
 enum_names!("wrap mode", Wrap {

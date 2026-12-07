@@ -8,8 +8,8 @@ mod common;
 
 use common::ScratchDir;
 use oiio::{
-    algo, make_texture, make_texture_from_buffer, Error, ImageBuf, ImageInput, ImageSpec,
-    PixelFormat, TextureConfig, TextureMode, TextureSystem, WrapMode,
+    algo, make_texture, make_texture_from_buffer, AttributeValue, Error, ImageBuf, ImageInput,
+    ImageSpec, PixelFormat, TextureConfig, TextureMode, TextureSystem, WrapMode,
 };
 use std::path::Path;
 
@@ -142,6 +142,49 @@ fn the_output_format_can_override_the_configured_one() {
     // TIFF holds every integer format asked of it.
     assert_eq!(written("byte.tx", PixelFormat::U8), PixelFormat::U8);
     assert_eq!(written("short.tx", PixelFormat::U16), PixelFormat::U16);
+}
+
+/// A chosen format sets the bit depth too. A source read from a 10-bit DPX
+/// or Cineon file carries `oiio:BitsPerSample` = 10, make_texture copies it
+/// to the texture, and the TIFF writer honours it for uint16.
+#[test]
+fn a_chosen_format_wins_over_an_inherited_bit_depth() {
+    let scratch = ScratchDir::new("maketxbitdepth");
+    let spec = ImageSpec::new(4, 4, 3, PixelFormat::F32)
+        .unwrap()
+        .with_attribute("oiio:BitsPerSample", 10);
+    let mut source = ImageBuf::new(&spec).unwrap();
+    // 32769 is not on the 10-bit grid: a 10-bit file would return 32799.
+    let value = 32769.0 / 65535.0;
+    algo::fill(&mut source, &[value, value, value], None).unwrap();
+
+    let bits_and_first_value = |name: &str, config: &TextureConfig| {
+        let output = scratch.file(name);
+        make_texture_from_buffer(TextureMode::Texture, &source, &output, config).unwrap();
+        let mut back = ImageBuf::from_path(&output).unwrap();
+        back.read().unwrap();
+        let back_spec = back.spec().unwrap();
+        let window = back_spec.data_window().unwrap();
+        let mut pixels = vec![0_u16; window.element_count().unwrap()];
+        back.get_pixels_into(window, &mut pixels).unwrap();
+        (
+            back_spec.attribute("oiio:BitsPerSample").cloned(),
+            pixels[0],
+        )
+    };
+
+    let u16_config = TextureConfig::new().with_format(PixelFormat::U16);
+    assert_eq!(
+        bits_and_first_value("u16.tx", &u16_config),
+        (Some(AttributeValue::Int(16)), 32769),
+        "with_format(U16) should write 16 bits per sample"
+    );
+    // A depth the caller names is still honoured.
+    let ten_bit = u16_config.with_attribute("oiio:BitsPerSample", 10);
+    assert_eq!(
+        bits_and_first_value("u10.tx", &ten_bit),
+        (Some(AttributeValue::Int(10)), 32799)
+    );
 }
 
 /// Without a pyramid the file is still a texture, just a one-level one.
@@ -317,4 +360,169 @@ fn the_last_value_for_an_attribute_wins() {
         .with_compression("none");
     let other = TextureConfig::new().with_compression("none");
     assert_eq!(config, other);
+}
+
+/// The texture's `Software` tag, found the way OpenImageIO finds attribute
+/// names: ignoring ASCII case.
+fn software_tag(path: &Path) -> Option<String> {
+    let spec = ImageInput::from_path(path).unwrap().image_spec().unwrap();
+    spec.attributes()
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("Software"))
+        .map(|(_, value)| match value {
+            oiio::AttributeValue::String(text) => text.clone(),
+            other => panic!("Software is not a string: {other:?}"),
+        })
+}
+
+/// A caller's own `Software` tag is kept whatever its case, and the cache
+/// then applies its own rule to it: it trusts a texture's
+/// `oiio:ConstantColor` only when `Software` starts with "OpenImageIO" or
+/// "maketx". OpenImageIO names attributes case-insensitively, so the
+/// default stamp used to overwrite a tag spelled `software` while keeping
+/// one spelled `Software`.
+#[test]
+fn a_caller_software_tag_is_kept_in_any_case() {
+    let scratch = ScratchDir::new("softwaretag");
+    let spec = ImageSpec::new(64, 64, 4, PixelFormat::F32)
+        .unwrap()
+        .with_channel_names(["R", "G", "B", "A"])
+        .unwrap();
+    let mut flat = ImageBuf::new(&spec).unwrap();
+    let color = [0.25_f32, 0.5, 0.75, 1.0];
+    algo::fill(&mut flat, &color, None).unwrap();
+    let make = |name: &str, config: TextureConfig| {
+        let path = scratch.file(name);
+        make_texture_from_buffer(
+            TextureMode::Texture,
+            &flat,
+            &path,
+            &config
+                .with_format(PixelFormat::F32)
+                .with_constant_color_detect(true),
+        )
+        .unwrap();
+        path
+    };
+    let cache = oiio::ImageCache::new().unwrap();
+
+    let stamped = make("stamped.tx", TextureConfig::new());
+    assert_eq!(
+        software_tag(&stamped).as_deref(),
+        Some("OpenImageIO oiio-bind")
+    );
+    assert!(cache.constant_color(&stamped, 0).unwrap().is_some());
+
+    for (file, name) in [("exact.tx", "Software"), ("lower.tx", "software")] {
+        let path = make(
+            file,
+            TextureConfig::new().with_attribute(name, "MyStudio 1.0"),
+        );
+        assert_eq!(
+            software_tag(&path).as_deref(),
+            Some("MyStudio 1.0"),
+            "{name} was overwritten"
+        );
+        assert_eq!(
+            cache.constant_color(&path, 0).unwrap(),
+            None,
+            "the cache distrusts a foreign tag's metadata"
+        );
+    }
+
+    let trusted = make(
+        "trusted.tx",
+        TextureConfig::new().with_attribute("SOFTWARE", "OpenImageIO MyStudio 1.0"),
+    );
+    assert_eq!(
+        software_tag(&trusted).as_deref(),
+        Some("OpenImageIO MyStudio 1.0")
+    );
+    let constant = cache
+        .constant_color(&trusted, 0)
+        .unwrap()
+        .expect("a tag with the trusted prefix keeps the constant color");
+    for (got, wanted) in constant.iter().zip(color) {
+        assert!((got - wanted).abs() < 1e-3, "{constant:?}");
+    }
+}
+
+/// Update mode decides whether to rebuild by comparing the existing
+/// texture's `Software` tag with `maketx:full_command_line`, tokenising both
+/// with `Strutil::parse_string` (maketexture.cpp:1184-1195 at v3.2.3.0).
+/// That parse ends the process on OpenImageIO 3.2 when blanks outside a
+/// quote end the text, so the crate refuses the comparison there. 3.1 parses
+/// the same lines harmlessly and rebuilds.
+#[test]
+fn update_mode_refuses_a_command_line_ending_in_a_blank() {
+    let scratch = ScratchDir::new("maketxupdateblank");
+    let source = scratch.file("source.tif");
+    let output = scratch.file("out.tx");
+    checkerboard(16).write(&source).unwrap();
+    let update = |command_line: &str| {
+        TextureConfig::new()
+            .with_attribute("maketx:updatemode", 1)
+            .with_attribute("maketx:full_command_line", command_line)
+    };
+    let aborts = oiio_sys::imageio::openimageio_version() >= 30_200;
+
+    // No texture yet, so nothing is compared and a trailing blank is fine.
+    make_texture(
+        TextureMode::Texture,
+        &source,
+        &output,
+        &update("maketx source.tif -o out.tx "),
+    )
+    .unwrap();
+    // The texture now carries the input's time, so every later update-mode
+    // call compares. A blank inside an open quote belongs to the token.
+    make_texture(
+        TextureMode::Texture,
+        &source,
+        &output,
+        &update("maketx \"source.tif "),
+    )
+    .unwrap();
+
+    for line in ["maketx source.tif -o out.tx ", "   ", "maketx \"a b\" \t"] {
+        let result = make_texture(TextureMode::Texture, &source, &output, &update(line));
+        if aborts {
+            let error = result.expect_err("the comparison should be refused");
+            assert!(
+                error.to_string().contains("maketx:full_command_line"),
+                "{line:?}: {error}"
+            );
+        } else {
+            result.unwrap_or_else(|error| panic!("{line:?} should rebuild: {error}"));
+        }
+    }
+
+    // The other side of the comparison: a texture whose own Software tag
+    // ends in a blank. Writing it compares the previous, clean tag.
+    let stamped = update("maketx source.tif").with_attribute("Software", "OpenImageIO oiio-bind ");
+    make_texture(TextureMode::Texture, &source, &output, &stamped).unwrap();
+    let result = make_texture(
+        TextureMode::Texture,
+        &source,
+        &output,
+        &update("maketx source.tif"),
+    );
+    if aborts {
+        let error = result.expect_err("the comparison should be refused");
+        assert!(error.to_string().contains("Software"), "{error}");
+    } else {
+        result.unwrap();
+    }
+
+    // Outside update mode nothing is compared either. This comes last
+    // because it stamps the texture with the current time rather than the
+    // input's (maketexture.cpp:2030 at v3.2.3.0), and an update-mode call
+    // after it would compare only if both writes fell in the same second.
+    make_texture(
+        TextureMode::Texture,
+        &source,
+        &output,
+        &TextureConfig::new().with_attribute("maketx:full_command_line", "maketx "),
+    )
+    .unwrap();
 }

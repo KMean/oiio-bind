@@ -751,6 +751,301 @@ fn missing_color_covers_corrupt_files_but_not_declined_probes() {
     );
 }
 
+/// A UDIM set whose every tile exists but none can be read is as lost as a
+/// file that was never made, so a missing color answers for it, by name and
+/// by handle, for both texture and environment lookups. Without a missing
+/// color every one of those lookups is an error.
+///
+/// OpenImageIO answered `get_texture_info` on such a set with true and an
+/// uninitialised count until 3.2.3.0 (upstream #5662), and answers false
+/// from 3.2.3.0 on. The two libraries reach the same answer here by
+/// different paths, which is why this is asserted on both rather than
+/// branched.
+#[test]
+fn an_unreadable_udim_set_takes_the_missing_color() {
+    let scratch = ScratchDir::new("udimunreadable");
+    for id in ["1001", "1002"] {
+        std::fs::write(
+            scratch.file(&format!("broken.{id}.tx")),
+            b"garbage that is not a texture",
+        )
+        .unwrap();
+    }
+    let pattern = scratch.file("broken.<UDIM>.tx");
+    let textures = TextureSystem::new().unwrap();
+    let derivatives = Derivatives::uniform(0.01);
+    let color = vec![0.1_f32, 0.2, 0.3];
+    let missing = TextureOptions::default().with_missing_color(Some(color.clone()));
+    let plain = TextureOptions::default();
+    let direction = (
+        [0.0_f32, 0.0, 1.0],
+        [0.01_f32, 0.0, 0.0],
+        [0.0_f32, 0.01, 0.0],
+    );
+
+    let mut rgb = [0.0_f32; 3];
+    textures
+        .texture(&pattern, &missing, 0.5, 0.5, derivatives, &mut rgb)
+        .unwrap();
+    assert_eq!(rgb.to_vec(), color, "texture by name");
+    assert!(textures
+        .texture(&pattern, &plain, 0.5, 0.5, derivatives, &mut rgb)
+        .is_err());
+
+    rgb = [0.0; 3];
+    textures
+        .environment(
+            &pattern,
+            &missing,
+            direction.0,
+            direction.1,
+            direction.2,
+            &mut rgb,
+        )
+        .unwrap();
+    assert_eq!(rgb.to_vec(), color, "environment by name");
+    assert!(textures
+        .environment(
+            &pattern,
+            &plain,
+            direction.0,
+            direction.1,
+            direction.2,
+            &mut rgb
+        )
+        .is_err());
+
+    let handle = textures.handle(&pattern).unwrap();
+    rgb = [0.0; 3];
+    handle
+        .texture(&missing, 0.5, 0.5, derivatives, &mut rgb)
+        .unwrap();
+    assert_eq!(rgb.to_vec(), color, "texture by handle");
+    assert!(handle
+        .texture(&plain, 0.5, 0.5, derivatives, &mut rgb)
+        .is_err());
+
+    rgb = [0.0; 3];
+    handle
+        .environment(&missing, direction.0, direction.1, direction.2, &mut rgb)
+        .unwrap();
+    assert_eq!(rgb.to_vec(), color, "environment by handle");
+    assert!(handle
+        .environment(&plain, direction.0, direction.1, direction.2, &mut rgb)
+        .is_err());
+}
+
+/// One readable tile is enough for a UDIM set to answer from its pixels:
+/// the readable tile gives its own color, the unreadable one takes the
+/// missing color, and without a missing color only the unreadable tile is an
+/// error.
+#[test]
+fn a_partly_readable_udim_set_answers_from_its_readable_tile() {
+    let scratch = ScratchDir::new("udimpartial");
+    let spec = ImageSpec::new(16, 16, 3, PixelFormat::F32).unwrap();
+    let mut tile = oiio::ImageBuf::new(&spec).unwrap();
+    oiio::algo::fill(&mut tile, &[0.9, 0.1, 0.1], None).unwrap();
+    oiio::make_texture_from_buffer(
+        oiio::TextureMode::Texture,
+        &tile,
+        &scratch.file("half.1001.tx"),
+        &oiio::TextureConfig::new().with_format(PixelFormat::F32),
+    )
+    .unwrap();
+    std::fs::write(
+        scratch.file("half.1002.tx"),
+        b"garbage that is not a texture",
+    )
+    .unwrap();
+
+    let pattern = scratch.file("half.<UDIM>.tx");
+    let textures = TextureSystem::new().unwrap();
+    let derivatives = Derivatives::uniform(1.0 / 16.0);
+    let missing = TextureOptions::default().with_missing_color(Some(vec![0.2, 0.4, 0.6]));
+    let plain = TextureOptions::default();
+
+    let mut rgb = [0.0_f32; 3];
+    textures
+        .texture(&pattern, &plain, 0.5, 0.5, derivatives, &mut rgb)
+        .unwrap();
+    for (got, wanted) in rgb.iter().zip([0.9_f32, 0.1, 0.1]) {
+        assert!((got - wanted).abs() < 1e-3, "{rgb:?}");
+    }
+    textures
+        .texture(&pattern, &missing, 1.5, 0.5, derivatives, &mut rgb)
+        .unwrap();
+    assert_eq!(
+        rgb,
+        [0.2, 0.4, 0.6],
+        "the unreadable tile takes the missing color"
+    );
+    assert!(textures
+        .texture(&pattern, &plain, 1.5, 0.5, derivatives, &mut rgb)
+        .is_err());
+}
+
+/// A sparse UDIM set: tile 1001 is a `channels`-channel texture filled with
+/// `value`, tile 1002 was never made. Returns the set's pattern.
+fn sparse_udim_set(scratch: &ScratchDir, stem: &str, channels: u32, value: f32) -> PathBuf {
+    let spec = ImageSpec::new(16, 16, channels, PixelFormat::F32).unwrap();
+    let mut tile = ImageBuf::new(&spec).unwrap();
+    algo::fill(&mut tile, &vec![value; channels as usize], None).unwrap();
+    make_texture_from_buffer(
+        TextureMode::Texture,
+        &tile,
+        &scratch.file(&format!("{stem}.1001.tx")),
+        &TextureConfig::new().with_format(PixelFormat::F32),
+    )
+    .unwrap();
+    scratch.file(&format!("{stem}.<UDIM>.tx"))
+}
+
+/// An unpopulated tile of an existing UDIM set takes every value of the
+/// missing color, however wide the lookup. OpenImageIO splits a lookup wider
+/// than four channels into four-channel chunks and advances the channel but
+/// never the missing color, so each chunk used to restart at its first value;
+/// and a lookup wider than the tiles' channels used to take the options' fill
+/// past them, where a missing file takes the whole color.
+#[test]
+fn an_unpopulated_udim_tile_takes_the_whole_missing_color() {
+    let scratch = ScratchDir::new("udimwide");
+    let textures = TextureSystem::new().unwrap();
+    let derivatives = Derivatives::uniform(1.0 / 16.0);
+    let color: Vec<f32> = (10..18).map(|value| value as f32).collect();
+    let options = TextureOptions::default()
+        .with_fill(-1.0)
+        .with_missing_color(Some(color.clone()));
+
+    // Eight channels in the tiles, eight in the lookup.
+    let wide = sparse_udim_set(&scratch, "wide", 8, 0.5);
+    let mut result = [0.0_f32; 8];
+    textures
+        .texture(&wide, &options, 0.5, 0.5, derivatives, &mut result)
+        .unwrap();
+    assert!(
+        result.iter().all(|value| (value - 0.5).abs() < 1e-3),
+        "the populated tile answers from its pixels: {result:?}"
+    );
+    result = [0.0; 8];
+    textures
+        .texture(&wide, &options, 1.5, 0.5, derivatives, &mut result)
+        .unwrap();
+    assert_eq!(result.to_vec(), color, "by name; was 10..14 twice");
+
+    let handle = textures.handle(&wide).unwrap();
+    result = [0.0; 8];
+    handle
+        .texture(&options, 1.5, 0.5, derivatives, &mut result)
+        .unwrap();
+    assert_eq!(result.to_vec(), color, "by handle");
+
+    // Starting at channel 2 the tiles hold six of the eight: OpenImageIO
+    // is asked for six, in chunks of four and two.
+    let shifted = options.clone().with_first_channel(2);
+    result = [0.0; 8];
+    textures
+        .texture(&wide, &shifted, 1.5, 0.5, derivatives, &mut result)
+        .unwrap();
+    assert_eq!(result.to_vec(), color, "from channel 2");
+
+    // Three channels in the tiles, six in the lookup: OpenImageIO is asked
+    // for three and the shim used to fill the rest with -1.
+    let narrow = sparse_udim_set(&scratch, "narrow", 3, 0.5);
+    let mut six = [0.0_f32; 6];
+    let options = options.with_missing_color(Some(color[..6].to_vec()));
+    textures
+        .texture(&narrow, &options, 0.5, 0.5, derivatives, &mut six)
+        .unwrap();
+    for (channel, value) in six.iter().enumerate() {
+        let wanted = if channel < 3 { 0.5 } else { -1.0 };
+        assert!(
+            (value - wanted).abs() < 1e-3,
+            "a populated tile fills past its channels: {six:?}"
+        );
+    }
+    six = [0.0; 6];
+    textures
+        .texture(&narrow, &options, 1.5, 0.5, derivatives, &mut six)
+        .unwrap();
+    assert_eq!(
+        six.to_vec(),
+        &color[..6],
+        "by name past the tiles' channels"
+    );
+    six = [0.0; 6];
+    textures
+        .handle(&narrow)
+        .unwrap()
+        .texture(&options, 1.5, 0.5, derivatives, &mut six)
+        .unwrap();
+    assert_eq!(
+        six.to_vec(),
+        &color[..6],
+        "by handle past the tiles' channels"
+    );
+}
+
+/// OpenImageIO has no UDIM support in environment lookups: it hands the
+/// unresolved set to the sampler, which finds no subimage and answers with
+/// the missing color, or fails without one. A set with a readable tile is
+/// therefore refused rather than reported missing. A set none of whose
+/// tiles can be read still takes the missing color, as
+/// `an_unreadable_udim_set_takes_the_missing_color` shows.
+#[test]
+fn an_environment_lookup_refuses_a_readable_udim_set() {
+    let scratch = ScratchDir::new("udimenv");
+    let pattern = sparse_udim_set(&scratch, "env", 3, 0.5);
+    let textures = TextureSystem::new().unwrap();
+    let missing = TextureOptions::default().with_missing_color(Some(vec![0.1, 0.2, 0.3]));
+    let direction = (
+        [0.0_f32, 0.0, 1.0],
+        [0.01_f32, 0.0, 0.0],
+        [0.0_f32, 0.01, 0.0],
+    );
+
+    let mut rgb = [0.0_f32; 3];
+    let by_name = textures.environment(
+        &pattern,
+        &missing,
+        direction.0,
+        direction.1,
+        direction.2,
+        &mut rgb,
+    );
+    assert!(by_name.is_err(), "by name answered {rgb:?}");
+    assert!(textures
+        .environment(
+            &pattern,
+            &TextureOptions::default(),
+            direction.0,
+            direction.1,
+            direction.2,
+            &mut rgb
+        )
+        .is_err());
+
+    let handle = textures.handle(&pattern).unwrap();
+    rgb = [0.0; 3];
+    let by_handle = handle.environment(&missing, direction.0, direction.1, direction.2, &mut rgb);
+    assert!(by_handle.is_err(), "by handle answered {rgb:?}");
+
+    // The texture lookup on the same set is unaffected.
+    textures
+        .texture(
+            &pattern,
+            &missing,
+            0.5,
+            0.5,
+            Derivatives::uniform(1.0 / 16.0),
+            &mut rgb,
+        )
+        .unwrap();
+    assert!(
+        rgb.iter().all(|value| (value - 0.5).abs() < 1e-3),
+        "{rgb:?}"
+    );
+}
+
 /// A handle is the same lookup without the per-call name hash: bit-identical
 /// answers to the by-name path, a real filename, and the same bounds
 /// refusals.
@@ -864,11 +1159,16 @@ fn handles_resolve_udim_patterns() {
 
 /// The seventh review's regressions: a missing fill wider than four channels
 /// is exact (the shim fills it, where OpenImageIO would repeat the color's
-/// first four values), and a malformed UDIM-like name is an error, not a
-/// process abort — OpenImageIO compiles the tile pattern into a std::regex
-/// with no guard, and the exception used to cross the bridge as terminate.
+/// first four values), and a UDIM-like name that is hostile to regex is
+/// answered rather than aborted on. OpenImageIO compiles the tile pattern
+/// into a std::regex with no guard, and the exception used to cross the
+/// bridge as terminate.
+///
+/// Whether such a name is malformed at all depends on the library's
+/// escaping, so the second half asks the library rather than a version
+/// number: see `common::escapes_udim_metacharacters`.
 #[test]
-fn missing_fills_are_exact_and_malformed_patterns_are_errors() {
+fn missing_fills_are_exact_and_regex_hostile_names_answer() {
     let scratch = ScratchDir::new("seventhtex");
     let textures = TextureSystem::new().unwrap();
     let derivatives = Derivatives::uniform(0.01);
@@ -890,14 +1190,15 @@ fn missing_fills_are_exact_and_malformed_patterns_are_errors() {
         .unwrap();
     assert_eq!(wide.to_vec(), color, "the missing fill is exact past four");
 
-    // A name that becomes invalid regex after OpenImageIO's partial
-    // escaping: every path that touches it answers instead of aborting.
-    let malformed = scratch.file("+<UDIM>.exr");
-    assert!(textures.handle(&malformed).is_err());
+    // A basename one regex metacharacter away from compiling. Every path
+    // that touches it answers instead of aborting, on both libraries; what
+    // the answer is depends on the escaping.
+    let hostile = scratch.file("+<UDIM>.exr");
+    assert!(textures.handle(&hostile).is_err());
     let mut rgb = [0.0_f32; 3];
     assert!(textures
         .texture(
-            &malformed,
+            &hostile,
             &TextureOptions::default(),
             0.5,
             0.5,
@@ -905,17 +1206,41 @@ fn missing_fills_are_exact_and_malformed_patterns_are_errors() {
             &mut rgb
         )
         .is_err());
-    // Even with a missing color it is refused: a malformed pattern is a
-    // typo to surface, not a lost file to paper over.
-    let error = textures
-        .texture(&malformed, &options, 0.5, 0.5, derivatives, &mut wide)
-        .unwrap_err();
-    assert!(
-        error.to_string().contains("tile pattern"),
-        "unexpected error: {error}"
-    );
-    assert!(!textures.is_udim(&malformed).unwrap());
-    assert_eq!(textures.resolve_udim(&malformed, 0.5, 0.5).unwrap(), None);
-    let inventory = textures.inventory_udim(&malformed).unwrap();
+
+    // The lookup that separates the two libraries, asked of a cleared
+    // buffer so the exact fill above cannot stand in for this one.
+    wide = [0.0_f32; 6];
+    let fill = textures.texture(&hostile, &options, 0.5, 0.5, derivatives, &mut wide);
+    if common::escapes_udim_metacharacters() {
+        // The name compiles, so it is an ordinary pattern whose tile set
+        // is empty on disk, and filling the missing color is what asking
+        // for one means.
+        fill.unwrap();
+        assert_eq!(wide.to_vec(), color, "an empty tile set takes the fill");
+        // No tile matched, so the file is not a UDIM set (`is_udim()` reads
+        // `m_udim_nutiles != 0`), and OpenImageIO returns a name that is
+        // not a UDIM set unchanged: there is nothing to resolve.
+        assert_eq!(
+            textures
+                .resolve_udim(&hostile, 0.5, 0.5)
+                .unwrap()
+                .as_deref(),
+            Some(hostile.as_path())
+        );
+    } else {
+        // The name cannot compile, so the shim refuses it even with a
+        // missing color: a typo is to surface, not to paper over.
+        let error = fill.unwrap_err();
+        assert!(
+            error.to_string().contains("tile pattern"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(textures.resolve_udim(&hostile, 0.5, 0.5).unwrap(), None);
+    }
+
+    // The rest agrees on both: the name is no UDIM set and inventories no
+    // tiles.
+    assert!(!textures.is_udim(&hostile).unwrap());
+    let inventory = textures.inventory_udim(&hostile).unwrap();
     assert_eq!(inventory.tiles.len(), 0);
 }

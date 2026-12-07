@@ -1,8 +1,10 @@
 #include "ffi_imagebuf.h"
+#include "ffi_jpeg2000_guard.h"
 #include "ffi_pixel.h"
 #include "oiio-sys/src/imagebuf.rs.h"
 #include <OpenImageIO/imagebuf.h>
 #include <OpenImageIO/imagebufalgo.h>
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <stdexcept>
@@ -188,12 +190,112 @@ imagebuf_init_spec(ImageBuf& imagebuf, rust::Str filename, int subimage,
     return imagebuf.init_spec(c_filename, subimage, miplevel);
 }
 
+namespace {
+// Sets a buffer's oiio:BitsPerSample aside for one explicit-format write and
+// puts it back afterwards, in the same place among the buffer's attributes.
+//
+// A buffer read from a 10-bit DPX or Cineon file carries
+// oiio:BitsPerSample=10. ImageBuf::write copies every attribute into the
+// writer's spec and changes only the format (imagebuf.cpp:1797 and 1809-1811
+// at v3.2.3.0, 1770 at v3.1.12.0), and the TIFF writer honours that attribute
+// for uint16 (tiffoutput.cpp:587 and 600-607 at v3.2.3.0). So a request for a
+// 16-bit file wrote a 10-bit one, and every value off the 10-bit grid came back
+// rounded to it. oiiotool drops the attribute whenever it is given an output
+// format (oiiotool.cpp:889-892 at v3.2.3.0); an explicit format here means
+// the same. A write with no format keeps the source's depth, as a plain
+// oiiotool copy does.
+//
+// The attribute is moved out and back, ParamValue's moves are noexcept, and
+// the list keeps its capacity across the erase, so the restore has no need to
+// allocate; it still catches, because it runs in a destructor.
+class BitsPerSampleSetAside {
+public:
+    BitsPerSampleSetAside(ImageBuf& imagebuf, TypeDesc dtype)
+        : m_imagebuf(imagebuf)
+    {
+        if (dtype == OIIO::TypeUnknown)
+            return;
+        OIIO::ParamValueList& attribs = imagebuf.specmod().extra_attribs;
+        auto found = attribs.find("oiio:BitsPerSample", OIIO::TypeUnknown,
+                                  false);
+        if (found == attribs.end())
+            return;
+        if (found->get_int(0) == static_cast<int>(dtype.basesize() * 8))
+            return;
+        m_index = static_cast<std::size_t>(found - attribs.begin());
+        m_saved = std::move(*found);
+        attribs.erase(found);
+        m_active = true;
+    }
+
+    ~BitsPerSampleSetAside()
+    {
+        if (!m_active)
+            return;
+        try {
+            OIIO::ParamValueList& attribs
+                = m_imagebuf.specmod().extra_attribs;
+            // A write that re-read the buffer from its own file has put the
+            // attribute back already; a second copy would be a duplicate.
+            if (attribs.find("oiio:BitsPerSample", OIIO::TypeUnknown, false)
+                != attribs.end())
+                return;
+            const std::size_t index = std::min(m_index, attribs.size());
+            const auto at = static_cast<std::ptrdiff_t>(index);
+            attribs.insert(attribs.begin() + at, std::move(m_saved));
+        } catch (...) {
+        }
+    }
+
+    BitsPerSampleSetAside(const BitsPerSampleSetAside&)            = delete;
+    BitsPerSampleSetAside& operator=(const BitsPerSampleSetAside&) = delete;
+
+private:
+    ImageBuf& m_imagebuf;
+    OIIO::ParamValue m_saved;
+    std::size_t m_index = 0;
+    bool m_active       = false;
+};
+}  // namespace
+
 bool
 imagebuf_write(ImageBuf& imagebuf, rust::Str filename, TypeDesc dtype,
                rust::Str fileformat)
 {
     std::string_view c_filename(filename.data(), filename.size());
     std::string_view c_fileformat(fileformat.data(), fileformat.size());
+    // ImageBuf::write opens, writes and closes a writer of its own and
+    // returns what close() said (imagebuf.cpp:1850-1862 at v3.2.3.0; v3.1.12.0
+    // ignores close() altogether). A JPEG-2000 encode that fails reports
+    // success to it, and the message dies with that writer, so the failures
+    // that can be known in advance are refused here (ffi_jpeg2000_guard.h).
+    // The writer is found the way ImageBuf::write finds it: by the format,
+    // or by the file name when no format is given, and an empty file name
+    // means the buffer's own (imagebuf.cpp:1752-1758 at v3.2.3.0).
+    const std::string_view target = c_filename.empty()
+                                        ? std::string_view(imagebuf.name())
+                                        : c_filename;
+    const std::string_view lookup = c_fileformat.empty() ? target
+                                                         : c_fileformat;
+    if (!lookup.empty()) {
+        auto probe = ImageOutput::create(lookup);
+        if (!probe) {
+            // ImageBuf::write fails the same lookup and records the message
+            // itself; take this one so it is not reported twice.
+            OIIO::geterror(true);
+        } else if (std::string_view(probe->format_name()) == "jpeg2000") {
+            const std::string reason
+                = oiio::jpeg2000_guard::refusal(target, imagebuf.spec(),
+                                                true);
+            if (!reason.empty()) {
+                imagebuf.errorfmt("{}", reason);
+                return false;
+            }
+        }
+    }
+    // An explicit format is the bit depth the caller asked for; a depth the
+    // buffer inherited from its source does not override it.
+    BitsPerSampleSetAside set_aside(imagebuf, dtype);
     return imagebuf.write(c_filename, dtype, c_fileformat);
 }
 

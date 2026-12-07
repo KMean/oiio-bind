@@ -262,6 +262,13 @@ imageinput_open_with_config(const rust::Str filename, const ImageSpec& config);
 std::unique_ptr<ImageInput>
 imageinput_open_without_config(const rust::Str filename);
 
+rust::String
+null_query_refusal(const rust::Str filename);
+
+rust::String
+null_query_refusal_with_config(const rust::Str filename,
+                               const ImageSpec& config);
+
 std::unique_ptr<ImageInput>
 imageinput_create_with_config(const rust::Str filename, bool do_open,
                               const ImageSpec& config,
@@ -293,6 +300,12 @@ imageinput_spec_subimage_miplevel(ImageInput& imageinput, int32_t subimage,
 std::unique_ptr<ImageSpec>
 imageinput_spec_dimensions(ImageInput& imageinput, int32_t subimage,
                            int32_t miplevel);
+
+// Why `miplevel` of `subimage` is refused when it is an OpenEXR RIPMAP level
+// (see ffi_ripmap_guard.h), or an empty string when it is not.
+rust::String
+imageinput_ripmap_refusal(ImageInput& imageinput, int32_t subimage,
+                          int32_t miplevel);
 
 // Open an image through an IOProxy rather than the filesystem. The file name
 // only selects the reader; it is never opened.

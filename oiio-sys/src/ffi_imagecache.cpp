@@ -1,5 +1,9 @@
 #include "ffi_imagecache.h"
 #include "ffi_pixel.h"
+#include "ffi_ripmap_guard.h"
+
+#include <algorithm>
+#include <cstring>
 
 namespace oiio {
 namespace {
@@ -7,6 +11,76 @@ rust::String
 take_cache_error(ImageCache& imagecache)
 {
     return rust::String::lossy(imagecache.geterror(true));
+}
+
+// ImageCache::get_pixels promises zeros for pixels outside the data window
+// (imagecache.h:938-940 at v3.2.3.0), but a contiguous read of every cached
+// channel copies a whole span per tile, clipped to the tile and to xend and
+// not to the window (imagecache.cpp:3717 at v3.2.3.0, :3673 at v3.1.12.0).
+// The span jumps the loop past the per-pixel zeroing of columns right of
+// the window (:3691, :3647), so those columns carry the tile's padding: the
+// file's own bytes for TIFF, uninitialised memory for OpenEXR and autotiled
+// scanline files. The shims always pass a contiguous span, so zero those
+// columns after the read. Rows and planes outside the window, and reads
+// that never took the span branch, are zero already, so the repair writes
+// zeros only where zeros were promised.
+void
+zero_past_window(const ImageSpec& dims, const ROI& roi,
+                 const detail::PixelLayout& layout,
+                 rust::Slice<uint8_t> result)
+{
+    const int64_t window_end = static_cast<int64_t>(dims.x) + dims.width;
+    if (roi.xend <= window_end)
+        return;
+    const int64_t first   = std::max<int64_t>(roi.xbegin, window_end)
+                          - roi.xbegin;
+    const int64_t columns = static_cast<int64_t>(roi.xend) - roi.xbegin
+                            - first;
+    uint8_t* const base = result.data();
+    for (uint32_t z = 0; z < layout.depth; ++z)
+        for (uint32_t y = 0; y < layout.height; ++y)
+            std::memset(base + z * layout.z_stride + y * layout.y_stride
+                            + first * layout.x_stride,
+                        0, std::size_t(columns * layout.x_stride));
+}
+
+// Whether `miplevel` is an OpenEXR RIPMAP level, which the cache describes
+// at the size of level 0 and fills from tiles it never wrote; see
+// ffi_ripmap_guard.h. `file` is the file name, or the handle and per-thread
+// record, exactly as the cache's own overloads take them. A level the cache
+// cannot describe is left to the call being guarded, which reports it in its
+// own words.
+template<typename... File>
+bool
+refuse_ripmap_level(ImageCache& imagecache, int subimage, int miplevel,
+                    rust::String& error, File... file)
+{
+    if (miplevel <= 0)
+        return false;
+    OIIO::ustring format;
+    ImageSpec top;
+    ImageSpec level;
+    bool described = false;
+    try {
+        described = imagecache.get_image_info(file..., subimage, 0,
+                                              OIIO::ustring("fileformat"),
+                                              OIIO::TypeString, &format)
+                    && imagecache.get_cache_dimensions(file..., top, subimage,
+                                                       0)
+                    && imagecache.get_cache_dimensions(file..., level,
+                                                       subimage, miplevel);
+    } catch (const std::exception&) {
+        described = false;
+    }
+    if (!described) {
+        (void)imagecache.geterror(true);
+        return false;
+    }
+    if (!ripmap_guard::misdescribed_level(format.string(), miplevel, top,
+                                          level))
+        return false;
+    error = rust::String::lossy(ripmap_guard::refusal(miplevel));
+    return true;
 }
 }  // namespace
 
@@ -315,6 +389,11 @@ imagecache_get_image_spec_at_copy_with_error(ImageCache& imagecache,
         error = take_cache_error(imagecache);
         return {};
     }
+    // Every by-name read and tile borrow in the crate asks for this
+    // description first, so refusing here refuses them too.
+    if (refuse_ripmap_level(imagecache, subimage, miplevel, error,
+                            c_filename))
+        return {};
     return cache_spec;
 }
 
@@ -399,8 +478,18 @@ imagecache_get_pixels_span(ImageCache& imagecache, rust::Str filename,
 
     OIIO::ustring c_filename(filename.data(), filename.size());
     const auto output = detail::writable_byte_span(result, layout);
-    return imagecache.get_pixels(c_filename, subimage, miplevel, roi, format,
-                                 output);
+    if (!imagecache.get_pixels(c_filename, subimage, miplevel, roi, format,
+                               output))
+        return false;
+    // The window this read was clipped against; see zero_past_window. A
+    // read the repair cannot be checked for is reported as failed rather
+    // than returned with padding in it.
+    ImageSpec dims;
+    if (!imagecache.get_cache_dimensions(c_filename, dims, subimage,
+                                         miplevel))
+        return false;
+    zero_past_window(dims, roi, layout, result);
+    return true;
 }
 
 bool
@@ -439,6 +528,9 @@ imagecache_get_pixels_span_with_error(
         return false;
     }
     error = take_cache_error(imagecache);
+    if (error.empty())
+        error = rust::String::lossy(
+            "the image cache could not describe the image it read");
     return false;
 }
 
@@ -508,6 +600,9 @@ imagecache_get_pixels_handle_span_with_error(
                                        spec.nchannels));
         return false;
     }
+    if (refuse_ripmap_level(imagecache, subimage, miplevel, error, file,
+                            thread_info))
+        return false;
 
     const int64_t width    = static_cast<int64_t>(roi.xend) - roi.xbegin;
     const int64_t height   = static_cast<int64_t>(roi.yend) - roi.ybegin;
@@ -523,10 +618,19 @@ imagecache_get_pixels_handle_span_with_error(
     }
 
     const auto output = detail::writable_byte_span(result, layout);
+    ImageSpec dims;
     if (imagecache.get_pixels(file, thread_info, subimage, miplevel, roi,
-                              format, output))
+                              format, output)
+        && imagecache.get_cache_dimensions(file, thread_info, dims, subimage,
+                                           miplevel)) {
+        // See zero_past_window.
+        zero_past_window(dims, roi, layout, result);
         return true;
+    }
     error = take_cache_error(imagecache);
+    if (error.empty())
+        error = rust::String::lossy(
+            "the image cache could not describe the image it read");
     return false;
 }
 

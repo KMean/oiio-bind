@@ -259,7 +259,8 @@ fn channel_sum_needs_one_weight_per_source_channel() {
 
 /// `warp_` sizes its per-pixel scratch buffer from the destination and fills it
 /// from the source, so a narrower destination is written past the end of a
-/// stack allocation. `rotate` and an exact `fit` reach the same kernel.
+/// stack allocation. `rotate` reaches the same kernel; `fit` replaces its
+/// destination first, so it is not overrun.
 #[test]
 fn warping_into_a_narrower_destination_is_refused() {
     let source = flat(8, 8, 4);
@@ -278,20 +279,21 @@ fn warping_into_a_narrower_destination_is_refused() {
         "rotate"
     );
 
+    // fit replaces its destination with one shaped like the source before
+    // any kernel runs, so a narrower one is not overrun; it comes back with
+    // the source's channels.
     let mut narrow = flat(8, 8, 2);
-    assert!(
-        algo::fit(
-            &mut narrow,
-            &source,
-            None,
-            None,
-            FitMode::default(),
-            true,
-            None
-        )
-        .is_err(),
-        "fit"
-    );
+    algo::fit(
+        &mut narrow,
+        &source,
+        None,
+        None,
+        FitMode::default(),
+        true,
+        None,
+    )
+    .unwrap();
+    assert_eq!(narrow.spec().unwrap().channel_count(), 4, "fit");
 
     // An equally wide or wider destination is fine.
     let mut same = flat(8, 8, 4);
@@ -872,7 +874,10 @@ fn a_deep_channel_name_that_is_not_utf8_is_read_lossily_not_fatally() {
 /// into however few the destination had, scale read the wide operand out to
 /// the destination's channel count, and the channel reductions marched the
 /// whole source region across a smaller destination — every out-of-window
-/// position landing parallel writes on the shared blackpixel scratch.
+/// position landing parallel writes on the shared blackpixel scratch. The
+/// reductions now walk only the destination's window, the way every other
+/// operation does, so the smaller destination gets its own pixels and its
+/// outside stays black.
 #[test]
 fn preallocated_destinations_cannot_be_walked_past() {
     let src3 = flat(8, 8, 3);
@@ -884,9 +889,22 @@ fn preallocated_destinations_cannot_be_walked_past() {
     let mut wide = ImageBuf::new(&ImageSpec::new(8, 8, 5, PixelFormat::F32).unwrap()).unwrap();
     assert!(algo::scale(&mut wide, &src3, &mask, None).is_err());
 
-    let big = flat(64, 64, 4);
+    let mut big = flat(64, 64, 4);
+    algo::fill(&mut big, &[0.25, 0.5, 0.75, 1.0], None).unwrap();
     let mut tiny = ImageBuf::new(&ImageSpec::new(2, 2, 1, PixelFormat::F32).unwrap()).unwrap();
-    assert!(algo::maxchan(&mut tiny, &big, None).is_err());
+    algo::maxchan(&mut tiny, &big, None).unwrap();
+    let mut inside = [0.0_f32];
+    tiny.pixel_at_into(1, 1, oiio::Wrap::Black, &mut inside)
+        .unwrap();
+    assert_eq!(inside, [1.0]);
+    let mut outside = [1.0_f32];
+    tiny.pixel_at_into(5, 5, oiio::Wrap::Black, &mut outside)
+        .unwrap();
+    assert_eq!(
+        outside,
+        [0.0],
+        "the walk past the window reached the black pixel"
+    );
 
     // Matching shapes still work.
     let mut matched = ImageBuf::new(&ImageSpec::new(8, 8, 3, PixelFormat::F32).unwrap()).unwrap();
@@ -972,9 +990,14 @@ fn copy_refuses_a_destination_it_cannot_cover() {
     let mut dst = ImageBuf::new(&far).unwrap();
     assert!(algo::copy(&mut dst, &source, None, None).is_err());
 
-    // A channel mismatch alone is enough, windows overlapping or not.
+    // A channel mismatch alone is enough, windows overlapping or not, on a
+    // library that reads past the source. From 3.2.3.0 copy clamps to the
+    // channels both hold (PR #5664) and the copy is allowed.
     let mut dst = ImageBuf::new(&ImageSpec::new(4, 4, 5, PixelFormat::F32).unwrap()).unwrap();
-    assert!(algo::copy(&mut dst, &source, None, None).is_err());
+    assert_eq!(
+        algo::copy(&mut dst, &source, None, None).is_ok(),
+        common::released_on_3_2_from(3)
+    );
 
     // Matching shapes still copy into an allocated destination, and an empty
     // destination still takes any source.
