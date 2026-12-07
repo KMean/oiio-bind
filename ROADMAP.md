@@ -14,12 +14,12 @@ The floor is compile-checked, not only declared: the `oiio-sys` shims — the
 crate's entire OIIO-facing surface — compile without error or warning against
 the v3.1.4.0-beta headers verbatim (checked 2026-08-14, MSVC, compile-only).
 
-The ceiling is run-checked: the full suite passes against locally built
-**3.2.3.0** and **3.2.2.0** releases (3.2.3.0 on 2026-12-05 and 3.2.2.0 on
-2026-10-30, both MSVC, via `OIIO_ROOT`), as well as against the 3.1.12 used
-locally and the 3.1.14 used in CI. CI runs a 3.2.3.0 job of its own, because
-that release is the first to fix the defects several of the shims guard
-against.
+The ceiling is run-checked: the full suite passes against a locally built
+**3.2.3.0** release (2026-12-05, MSVC, via `OIIO_ROOT`) and the 3.1.12 used
+locally, and it passed against a locally built 3.2.2.0 on 2026-10-30. CI runs
+it against 3.1.14 and 3.2.1.2 on Linux, macOS and Windows, and against 3.2.3.0
+on Linux, because that release is the first to fix the defects several of the
+shims guard against.
 
 Note that a 3.1-built and a 3.2-built `oiio-sys` are not link-compatible:
 OpenImageIO puts the minor version in an inline namespace (`v3_1`, `v3_2`).
@@ -110,7 +110,8 @@ writing such checks — `openimageio_version()` is
   cache-side reading, `ImageBuf` carriage, `ImageOutput` writing with the
   Targa silent-failure shapes refused. `make_texture` stamps a `Software`
   tag when the caller sets none, so the cache honours API-made textures'
-  constant-color metadata (issue 14).
+  constant-color metadata, which OpenImageIO reads only from files whose
+  `Software` tag starts with "OpenImageIO" or "maketx".
 - [x] The remaining `oiiotool`-core operations: `circular_shift`
   (empty-destination bijection), `color_count` (bounded to 32768 colors —
   OpenImageIO tallies into unbounded stack scratch), and `compare_yee`
@@ -187,9 +188,9 @@ both paths behind a version check for no behavioural gain.
 
 ## Later subsystems
 
-`ImageBufAlgo`, `DeepData`, `TextureSystem`, and custom image I/O plugins
-should be added in independent, reviewable increments after the core buffer and
-ownership model is proven.
+`ImageBufAlgo`, `DeepData` and `TextureSystem` were added in independent,
+reviewable increments once the core buffer and ownership model was proven.
+Custom image I/O plugins are not bound yet.
 
 Custom image I/O plugins are the one item here that is not merely unfinished.
 Writing a format plugin means OpenImageIO calling back into Rust, and the
@@ -245,7 +246,7 @@ The `ImageBufAlgo` surface is being completed in slices, each one commit:
   without recording anything when the `Orientation` attribute is not one of the
   eight EXIF values, so the binding supplies that message itself.
 - [x] Filtering: `make_kernel`, `convolve`, `laplacian`, `unsharp_mask`,
-  `median_filter`, `dilate`, `erode`, `fft`/`ifft` and the polar pair. Five
+  `median_filter`, `dilate`, `erode`, `fft`/`ifft` and the polar pair. Six
   guards were needed: an unknown filter name gives a box kernel and a complaint
   nobody reads; an empty kernel divides by its own zero sum and returns `NaN`
   as success; `unsharp_mask` reads the source through the *destination's* pixel
@@ -264,10 +265,10 @@ The `ImageBufAlgo` surface is being completed in slices, each one commit:
 - [x] Colour transforms beyond a space change: `color_matrix_transform`,
   `ocio_look`, `ocio_display`, `ocio_file_transform` and
   `ocio_named_transform`. All of them, and `color_convert`, share one
-  OpenImageIO pixel engine that corrupts channels past the fourth, so each
-  restores those from the source; see issue 8. They also always pass a real
-  `ColorConfig`, because `ociolook` dereferences it before checking whether
-  one was given (issue 9).
+  OpenImageIO pixel engine that, before 3.2.3.0, corrupts channels past the
+  fourth (#5638), so on those libraries each restores them from the source.
+  They also always pass a real `ColorConfig`, because `ociolook` dereferences
+  it before checking whether one was given.
 - [x] Drawing and generators: `fill_gradient` and `fill_corners`, `checker`,
   `noise`, `render_point`, `render_line`, `render_box`, `render_text` and
   `text_size`. `Noise` is an enum, so the two anonymous floats OpenImageIO
@@ -334,14 +335,15 @@ image. Eight were reported upstream:
 
 Every one of these fixes is now in a release. #5400's shipped in 3.2.1.1 and
 3.1.18.1 of 2026-10-02, and the other seven in 3.2.3.0, tagged 2026-11-30; of
-those seven only #5645 is also on the 3.1 line, in 3.1.20.0, tagged within the
-hour. Which tag carries which fix was read from the commits between
+those seven only #5645 is also on the 3.1 line, in 3.1.20.0, tagged about
+eighty minutes later. Which tag carries which fix was read from the commits between
 consecutive tags, not from a version number: these reached the release
 branches as cherry-picks, so the ancestry of the `main` commit proves nothing
 about a release.
 
-The others are guarded here rather than passed on, which is why a few
-operations refuse arguments OpenImageIO accepts:
+Several defects are guarded here rather than passed on, which is why a few
+operations refuse arguments OpenImageIO accepts. These guards apply on every
+supported library, 3.2.3.0 included:
 
 - `algo::max` refuses unequal channel counts and a narrower destination.
 - `algo::constant_color` and `algo::nonzero_region` refuse a region that
@@ -364,7 +366,7 @@ operations refuse arguments OpenImageIO accepts:
   shapes the answer does depend on which OpenImageIO is linked: it clips
   `srcroi` to the source's own window, where the shim takes the region as
   given, and it refuses a deep paste whose destination and source disagree on
-  channel count, which the shim does not check. Settling both is on the list.
+  channel count, which the shim does not check. Both are still open.
 - Every measurement, and `ifft`, refuse inputs whose pixels they would
   dereference through a null pointer.
 

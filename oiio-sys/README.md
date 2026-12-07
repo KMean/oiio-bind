@@ -26,8 +26,8 @@ On Windows, `OIIO_DLL_DIR` can name a separate runtime DLL directory.
 Windows MSVC builds otherwise use vcpkg. Set `VCPKG_ROOT` and install
 `openimageio` for the target triplet. The default is the dynamic
 `x64-windows`, `x86-windows`, or `arm64-windows` triplet matching the Rust
-target. `OIIO_VCPKG_TRIPLET` overrides it; `VCPKG_DEFAULT_TRIPLET` is used when
-the OIIO-specific override is absent.
+target. `OIIO_VCPKG_TRIPLET` overrides it; when that is absent, `VCPKGRS_TRIPLET`,
+`VCPKG_TARGET_TRIPLET` and `VCPKG_DEFAULT_TRIPLET` are used in that order.
 
 Other targets use `pkg-config` and look for the `OpenImageIO` package. Set
 `PKG_CONFIG_PATH` when its `.pc` file is outside the standard search paths.

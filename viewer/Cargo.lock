@@ -2333,7 +2333,7 @@ dependencies = [
 
 [[package]]
 name = "oiio"
-version = "0.2.0"
+version = "0.3.2"
 dependencies = [
  "cxx",
  "half",
@@ -2343,7 +2343,7 @@ dependencies = [
 
 [[package]]
 name = "oiio-sys"
-version = "0.2.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "cxx",

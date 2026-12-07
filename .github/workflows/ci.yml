@@ -134,8 +134,9 @@ jobs:
       # version-dependent assertion in tests/imagecache_info_test.rs.
       #
       # 3.2.3.0 is here because it is the first release to fix the defects
-      # this crate guards against. All seven reported from this binding
-      # (#5638, #5645, #5648, #5649, #5660, #5661, #5662) are fixed in it,
+      # this crate guards against. Seven of the eight defects reported from
+      # this binding (#5638, #5645, #5648, #5649, #5660, #5661, #5662) are
+      # fixed in it (the eighth, #5400, was fixed in 3.2.1.1),
       # established from the commits between the v3.2.2.0 and v3.2.3.0 tags
       # rather than from a version number, because these reached the release
       # branch as cherry-picks and ancestry of a `main` commit proves
