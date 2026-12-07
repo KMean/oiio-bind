@@ -290,8 +290,8 @@ The `ImageBufAlgo` surface this project set out to bind is now complete.
 ## Publishing
 
 **Published.** `oiio-sys` 0.1.0 and `oiio` 0.1.1 went to crates.io on
-2026-08-15, `oiio-sys` first; the current releases are `oiio` 0.3.2 and
-`oiio-sys` 0.4.1. `contrib/publishing.md` has the checklist and what was
+2026-08-15, `oiio-sys` first; the current releases are `oiio` 0.4.0 and
+`oiio-sys` 0.5.0. `contrib/publishing.md` has the checklist and what was
 verified.
 
 ## On binding OpenImageIO safely
@@ -388,7 +388,7 @@ negative-origin guard (fixed by PR #5680), stand down, so those calls answer as
 the library does there; older libraries keep them.
 
 A second pass over 3.2.3.0 added about two dozen more guards and repairs,
-listed under Unreleased in `CHANGELOG.md`.
+listed under 0.4.0 in `CHANGELOG.md`.
 
 The project intentionally does not try to generate bindings for every OIIO C++
 template or expose raw C++ pointer semantics through the safe crate.

@@ -1,4 +1,7 @@
 target/
+# Per-library build directories, as when one checkout is tested against two
+# OpenImageIO installs. Ignored so that `cargo package` leaves them out.
+/target_*/
 .vscode/
 
 # proptest records failing inputs here; they are machine-local findings, not
