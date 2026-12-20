@@ -2,6 +2,25 @@
 
 This fork's changes, newest first.
 
+## Unreleased
+
+### Filter and kernel extents are bounded
+
+- A `filter_width` given to `resize`, `fit`, `warp`, `rotate` or `st_warp`
+  must be finite and above zero, and the extents of `make_kernel` and the
+  width of `unsharp_mask` finite and not negative. Each is refused past
+  65534, which spans more than 65536 taps. OpenImageIO turns the extent
+  into an int without a defined result for infinity or NaN, and `resize`
+  keeps one float per tap on the thread's stack: a `filter_width` of 10^6
+  ended the process with a stack overflow on 3.2.3.0 and 3.1.12.
+- `resize` and inexact `fit` refuse a filter, given or default, that spans
+  more than 65536 source pixels on an axis at the scale factor, or more
+  than `i32::MAX` taps times the columns written. The default lanczos3
+  reducing a 1 by 100000 image to 1 by 1 overflowed the stack the same way.
+- `make_kernel` refuses a kernel of more than `i32::MAX` taps.
+- `histogram` refuses a range that is not finite, which OpenImageIO let
+  through and binned without a defined result, and more than 2^24 bins.
+
 ## 0.4.0 — 2026-12-08
 
 `oiio` moves to 0.4.0 and `oiio-sys` to 0.5.0. Both are minor bumps, which

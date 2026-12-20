@@ -535,6 +535,15 @@ imagebufalgo_histogram(const ImageBuf& src, int channel, int bins, float min,
     rust::Vec<uint64_t> result;
     if (reject_deep(src, "histogram", error))
         return result;
+    // histogram's only range check is max <= min (imagebufalgo_compare.cpp
+    // :970 at v3.2.3.0), which NaN passes, and it bins each value with
+    // int((val - min) * ratio) (:935), which has no defined result for
+    // NaN or infinity. An infinite end makes ratio zero or the product NaN.
+    if (!std::isfinite(min) || !std::isfinite(max)) {
+        error = rust::String::lossy(OIIO::Strutil::fmt::format(
+            "histogram: the range must be finite, got {} to {}", min, max));
+        return result;
+    }
 
     src.geterror(true);
     const std::vector<OIIO::imagesize_t> counts
@@ -1073,6 +1082,70 @@ imagebufalgo_ocionamedtransform(ImageBuf& dst, const ImageBuf& src,
     return repair_leftover_channels(dst, src, bounded, nthreads);
 }
 
+// A filter extent reaches an int conversion, (int)ceilf in resize_ (:620-621
+// at v3.2.3.0) and in make_kernel (imagebufalgo.cpp:946-948), and floorf and
+// ceilf of the footprint in warp's filtered_sample (imagebufalgo_xform.cpp
+// :267-270). None of them has a defined result for infinity or NaN. NaN fails
+// the `filterwidth > 0` test below and silently selects the default width;
+// infinity passes it. The safe wrapper refuses both, and this refuses them
+// again before any of those conversions.
+static bool
+refuse_nonfinite_extent(ImageBuf& dst, float extent, const char* parameter,
+                        const char* operation)
+{
+    if (std::isfinite(extent))
+        return false;
+    dst.errorfmt("{}: {} must be finite, got {}", operation, parameter,
+                 extent);
+    return true;
+}
+
+// The most taps resize_ may span on one axis. It keeps one float per
+// vertical tap on the calling thread's stack, OIIO_ALLOCA(float, ytaps),
+// whose size check is an assert that release builds leave out (platform.h
+// :324-326), and precomputes the horizontal taps into
+// new float[xtaps * roi.width()], a product taken in int
+// (imagebufalgo_xform.cpp:620-633). Neither is bounded. A filter_width of
+// 10^6 at a scale of one overflowed the stack and ended the process, and so
+// did the default lanczos3 reducing a 1 by 100000 image to 1 by 1, where its
+// radius of 3 output pixels is 300000 source pixels. A product past INT_MAX
+// is a signed overflow, which has no defined result. roi there is the chunk
+// parallel_image gives a thread, split by rows, so its width is at most the
+// columns written. The budget is the one the median window has below, 65536
+// floats, half the smallest thread stack OpenImageIO runs on. The safe
+// wrapper applies it to a given width at a scale of one; this applies it to
+// the filter resize_ will build, at the scale it will use, which a default
+// width can exceed too.
+constexpr double kFilterTapBudget = 65536.0;
+
+static bool
+refuse_resize_taps(ImageBuf& dst, float filterwidth, float filterrad,
+                   float xratio, float yratio, const ROI& written,
+                   const char* operation)
+{
+    // resize_'s own float division, before its (int)ceilf.
+    const float reach_x  = filterrad / xratio;
+    const float reach_y  = filterrad / yratio;
+    const double xtaps   = 2.0 * std::ceil(double(reach_x)) + 1.0;
+    const double ytaps   = 2.0 * std::ceil(double(reach_y)) + 1.0;
+    const double columns = std::max(1, written.width());
+    if (std::isfinite(reach_x) && std::isfinite(reach_y)
+        && xtaps <= kFilterTapBudget && ytaps <= kFilterTapBudget
+        && xtaps * columns <= double(std::numeric_limits<int>::max()))
+        return false;
+    dst.errorfmt(
+        "{}: a filter {} wide, scaling by {} across and {} down, spans {} by "
+        "{} source pixels. OpenImageIO keeps one float per tap on the "
+        "thread's stack and sizes a buffer of taps times columns in int, so "
+        "the most it takes here is {} taps on an axis and {} taps times "
+        "columns. Use a smaller filter_width{}, or resize in more than one "
+        "step",
+        operation, filterrad * 2.0f, xratio, yratio, xtaps, ytaps,
+        kFilterTapBudget, std::numeric_limits<int>::max(),
+        filterwidth > 0.0f ? "" : " than the filter's default");
+    return true;
+}
+
 // Two ways resize_ answers a filtered resize wrongly while reporting success,
 // both decided by the filter get_resize_filter builds (imagebufalgo_xform.cpp
 // :820-850 at v3.2.3.0) and by where resize_ samples the source. The code is
@@ -1148,6 +1221,9 @@ refuse_misfiltered_resize(ImageBuf& dst, const ImageSpec& srcspec,
         return false;  // upstream reports the unknown name itself
     const bool separable  = filter->separable();
     const float filterrad = filter->width() / 2.0f;
+    if (refuse_resize_taps(dst, filterwidth, filterrad, xratio, yratio,
+                           written, operation))
+        return true;
     const int radi        = (int)ceilf(filterrad / xratio);
     const int radj        = (int)ceilf(filterrad / yratio);
     if (!separable && radi != radj) {
@@ -1277,6 +1353,8 @@ imagebufalgo_resize(ImageBuf& dst, const ImageBuf& src,
 {
     if (refuse_empty_region(dst, src, roi, "resize"))
         return false;
+    if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "resize"))
+        return false;
     if (refuse_wide_destination_before_5664(dst, src, "resize"))
         return false;
     // The full window resize_ scales into is the destination's own when it is
@@ -1317,6 +1395,8 @@ imagebufalgo_fit(ImageBuf& dst, const ImageBuf& src, const rust::Str filtername,
                  const ROI& roi, int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "fit"))
+        return false;
+    if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "fit"))
         return false;
     // No channel-count refusal: fit resets the destination to the source's
     // specification before warp_impl or resize runs, or copies the source
@@ -2979,6 +3059,10 @@ bool
 imagebufalgo_make_kernel(ImageBuf& dst, const rust::Str name, float width,
                          float height, float depth, bool normalize)
 {
+    if (refuse_nonfinite_extent(dst, width, "width", "make_kernel")
+        || refuse_nonfinite_extent(dst, height, "height", "make_kernel")
+        || refuse_nonfinite_extent(dst, depth, "depth", "make_kernel"))
+        return false;
     if (refuse_unsafe_binomial_kernel(dst, name, width, height)
         || refuse_overflowing_binomial_extent(dst, name, width, height))
         return false;
@@ -3085,6 +3169,8 @@ imagebufalgo_unsharp_mask(ImageBuf& dst, const ImageBuf& src,
                           float threshold, const ROI& roi, int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "unsharp_mask"))
+        return false;
+    if (refuse_nonfinite_extent(dst, width, "width", "unsharp_mask"))
         return false;
     if (refuse_narrow_destination(dst, src, "unsharp_mask"))
         return false;
@@ -3609,6 +3695,8 @@ imagebufalgo_rotate(ImageBuf& dst, const ImageBuf& src, float angle,
 {
     if (refuse_empty_region(dst, src, roi, "rotate"))
         return false;
+    if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "rotate"))
+        return false;
     if (refuse_narrow_destination(dst, src, "rotate"))
         return false;
     if (!has_center)
@@ -3628,6 +3716,8 @@ imagebufalgo_warp(ImageBuf& dst, const ImageBuf& src,
                   bool recompute_roi, const ROI& roi, int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "warp"))
+        return false;
+    if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "warp"))
         return false;
     if (matrix.size() != 9) {
         dst.errorfmt("warp: the transform needs nine values, got {}",
@@ -3663,6 +3753,8 @@ imagebufalgo_st_warp(ImageBuf& dst, const ImageBuf& src, const ImageBuf& stbuf,
                      int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "st_warp"))
+        return false;
+    if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "st_warp"))
         return false;
     // OpenImageIO checks these against stbuf's channel count but never against
     // zero, and a negative index reads out of bounds. The safe wrapper takes
