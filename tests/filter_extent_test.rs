@@ -38,14 +38,14 @@ fn assert_refused(what: &str, result: oiio::Result<()>, wanted: &str) {
     }
 }
 
-/// Widths every operation taking a `filter_width` refuses: not finite, not
-/// above zero, or spanning more than 65536 taps.
+/// Widths every operation taking a `filter_width` refuses: not finite,
+/// negative, or spanning more than 65536 taps.
 const BAD_WIDTHS: [f32; 7] = [
     f32::INFINITY,
     f32::NEG_INFINITY,
     f32::NAN,
-    0.0,
     -1.0,
+    -1.0e-30,
     65535.0,
     2_097_152.0,
 ];
@@ -270,6 +270,72 @@ fn ordinary_filter_widths_still_run() {
             .unwrap_or_else(|error| panic!("resize {width}x{height}: {error}"));
         let value = dst.channel_at(0, 0, 0, Wrap::Black).unwrap();
         assert!((value - 0.5).abs() < 1.0e-4, "{width}x{height}: {value}");
+    }
+}
+
+fn pixels(image: &ImageBuf) -> Vec<f32> {
+    let spec = image.spec().unwrap();
+    let mut values = vec![0.0_f32; spec.element_count().unwrap()];
+    image
+        .get_pixels_into(spec.data_window().unwrap(), &mut values)
+        .unwrap();
+    values
+}
+
+/// `Some(0.0)` selects the filter's own width, as `None` does, and gives the
+/// same pixels.
+#[test]
+fn a_zero_filter_width_is_the_filters_own() {
+    let spec = ImageSpec::new(12, 9, 1, PixelFormat::F32).unwrap();
+    let mut source = ImageBuf::new(&spec).unwrap();
+    algo::fill_corners(&mut source, &[0.0], &[1.0], &[0.25], &[0.75], None).unwrap();
+    let identity = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+    let coordinates = flat(12, 9, 2);
+    let mut results = Vec::new();
+    for width in [None, Some(0.0), Some(-0.0)] {
+        let mut resized = flat(7, 5, 1);
+        algo::resize(&mut resized, &source, Some("lanczos3"), width, None)
+            .unwrap_or_else(|error| panic!("resize {width:?}: {error}"));
+        let mut fitted = flat(7, 7, 1);
+        algo::fit(
+            &mut fitted,
+            &source,
+            Some("lanczos3"),
+            width,
+            FitMode::default(),
+            false,
+            None,
+        )
+        .unwrap_or_else(|error| panic!("fit {width:?}: {error}"));
+        let options = WarpOptions::default()
+            .with_filter(Some("lanczos3"))
+            .with_filter_width(width);
+        let mut warped = ImageBuf::empty().unwrap();
+        algo::warp(&mut warped, &source, &identity, &options, None)
+            .unwrap_or_else(|error| panic!("warp {width:?}: {error}"));
+        let mut rotated = ImageBuf::empty().unwrap();
+        algo::rotate(&mut rotated, &source, 0.3, None, &options, None)
+            .unwrap_or_else(|error| panic!("rotate {width:?}: {error}"));
+        let mut st_warped = ImageBuf::empty().unwrap();
+        algo::st_warp(
+            &mut st_warped,
+            &source,
+            &coordinates,
+            [0, 1],
+            [false, false],
+            &options,
+            None,
+        )
+        .unwrap_or_else(|error| panic!("st_warp {width:?}: {error}"));
+        results.push([&resized, &fitted, &warped, &rotated, &st_warped].map(pixels));
+    }
+    for (index, name) in ["resize", "fit", "warp", "rotate", "st_warp"]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(!results[0][index].is_empty(), "{name}: no pixels");
+        assert_eq!(results[1][index], results[0][index], "{name}: Some(0.0)");
+        assert_eq!(results[2][index], results[0][index], "{name}: Some(-0.0)");
     }
 }
 

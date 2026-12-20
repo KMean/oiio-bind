@@ -997,16 +997,12 @@ fn filter_extent(operation: &str, parameter: &str, extent: f32) -> Result<f32> {
 }
 
 /// A `filter_width` as the shims take it: `None` is 0, which selects the
-/// filter's own width, and a given width must be above zero, because zero and
-/// below would select the default without saying so.
+/// filter's own width, and so does `Some(0.0)`. A given width must be finite,
+/// not negative and within [`MAX_FILTER_TAPS`].
 fn checked_filter_width(operation: &str, width: Option<f32>) -> Result<f32> {
     match width {
         None => Ok(0.0),
-        Some(width) if width > 0.0 => filter_extent(operation, "filter_width", width),
-        Some(width) => Err(Error::InvalidImageSpec(format!(
-            "{operation}: filter_width must be finite and above zero, got {width}; \
-             None selects the filter's own width"
-        ))),
+        Some(width) => filter_extent(operation, "filter_width", width),
     }
 }
 
@@ -1630,8 +1626,8 @@ pub fn reorient(dst: &mut ImageBuf, src: &ImageBuf) -> Result<()> {
 pub struct WarpOptions<'a> {
     /// The reconstruction filter's name. `None` means `lanczos3`.
     pub filter: Option<&'a str>,
-    /// The filter's width. `None` means that filter's own. A given width must
-    /// be finite, above zero and at most 65534.
+    /// The filter's width. `None` or `Some(0.0)` means that filter's own. A
+    /// given width must be finite, not negative and at most 65534.
     pub filter_width: Option<f32>,
     /// What lies outside the source: `"black"`, `"clamp"`, `"periodic"` or
     /// `"mirror"`. `None` leaves OpenImageIO's default.
@@ -2304,7 +2300,8 @@ pub enum ChannelSource {
 /// (`"disk"`, `"radial-lanczos3"`) is also refused when the two scale factors
 /// give it a different radius, in whole source pixels, across than down.
 ///
-/// A given `filter_width` must be finite, above zero and at most 65534. The
+/// A `filter_width` of `None` or `Some(0.0)` selects the filter's own width,
+/// and a given one must be finite, not negative and at most 65534. The
 /// filter, given or default, is also refused when it would span more than
 /// 65536 source rows at the vertical scale factor, or more than `i32::MAX`
 /// horizontal taps times the columns written: OpenImageIO keeps one float per
@@ -2339,7 +2336,8 @@ pub fn resize(
 /// as [`resize`], and refused in the same cases: a filter that reaches no
 /// source pixel from some output pixels, or a non-separable filter whose
 /// radius differs across and down, or a filter too wide for the scale factor.
-/// A given `filter_width` must be finite, above zero and at most 65534.
+/// A `filter_width` of `None` or `Some(0.0)` selects the filter's own width,
+/// and a given one must be finite, not negative and at most 65534.
 pub fn fit(
     dst: &mut ImageBuf,
     src: &ImageBuf,

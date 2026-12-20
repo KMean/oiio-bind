@@ -7,13 +7,13 @@ This fork's changes, newest first.
 ### Filter and kernel extents are bounded
 
 - A `filter_width` given to `resize`, `fit`, `warp`, `rotate` or `st_warp`
-  must be finite and above zero, and is refused past 65534. OpenImageIO
+  must be finite and not negative, and is refused past 65534. OpenImageIO
   turns the width into an int without a defined result for infinity or NaN,
   and `resize` keeps one float per vertical tap on the thread's stack: a
   `filter_width` of 10^6 ended the process with a stack overflow on 3.2.3.0
   and 3.1.12.
-- `Some(0.0)` and negative widths, which used to select the filter's own
-  width, are now refused. `None` selects it.
+- `Some(0.0)` still selects the filter's own width, as `None` does. Negative
+  widths, which also selected it, are now refused.
 - The extents of `make_kernel` and the width of `unsharp_mask` must be
   finite and not negative, and are refused past 65534, the same limit;
   zero still takes the filter's own width. `make_kernel` also refuses a
