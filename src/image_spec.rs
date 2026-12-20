@@ -102,6 +102,12 @@ impl ImageSpec {
     /// was — which is how overscan is expressed, and also how the two end up
     /// disagreeing if that was not the intent. Use
     /// [`with_full_window`](Self::with_full_window) to move both.
+    ///
+    /// Any origin is stored here. One whose sum with the width, height or
+    /// depth exceeds `i32::MAX` is refused when the spec is used, by
+    /// [`ImageBuf::new`](crate::ImageBuf::new),
+    /// [`ImageOutput::create`](crate::ImageOutput::create) and the other
+    /// calls that hand it to OpenImageIO.
     #[must_use]
     pub fn with_origin(mut self, origin: [i32; 3]) -> Self {
         [self.x, self.y, self.z] = origin;
@@ -119,6 +125,10 @@ impl ImageSpec {
     }
 
     /// Set the full (display) window.
+    ///
+    /// A window whose end exceeds `i32::MAX` on any axis, that is an origin
+    /// whose sum with the size does, returns [`Error::InvalidImageSpec`]
+    /// here. OpenImageIO computes that end in `int`, where it would wrap.
     pub fn with_full_window(mut self, origin: [i32; 3], dimensions: [u32; 3]) -> Result<Self> {
         for (name, value) in ["full width", "full height", "full depth"]
             .into_iter()
@@ -126,6 +136,7 @@ impl ImageSpec {
         {
             dimension(name, value)?;
         }
+        window_end("display window", origin, dimensions)?;
         [self.full_x, self.full_y, self.full_z] = origin;
         [self.full_width, self.full_height, self.full_depth] = dimensions;
         Ok(self)
@@ -466,6 +477,16 @@ impl ImageSpec {
                 ));
             }
         }
+        window_end(
+            "data window",
+            [self.x, self.y, self.z],
+            [self.width, self.height, self.depth],
+        )?;
+        window_end(
+            "display window",
+            [self.full_x, self.full_y, self.full_z],
+            [self.full_width, self.full_height, self.full_depth],
+        )?;
 
         let mut spec = sys::imageio::imagespec_new(
             dimension("width", self.width)?,
@@ -596,6 +617,26 @@ fn dimension(name: &str, value: u32) -> Result<i32> {
         .map_err(|_| Error::InvalidImageSpec(format!("{name} {value} exceeds i32::MAX")))
 }
 
+/// Check that a window's end is representable on every axis.
+///
+/// OpenImageIO stores a window as an origin and a size, and computes the end
+/// as `x + width` in `int` wherever it needs one: `ImageBuf::xend` and the
+/// pixel iterators among them (`imagebuf.cpp:3043` and `:3620` at v3.2.3.0).
+/// An origin within the size of `i32::MAX` makes that signed overflow, and the
+/// end wraps to below the beginning. An end of exactly `i32::MAX` passes this
+/// check, which is only about that sum; other limits, such as the size of the
+/// allocation, are checked where they apply.
+pub(crate) fn window_end(name: &str, origin: [i32; 3], size: [u32; 3]) -> Result<()> {
+    for ((axis, origin), size) in ["x", "y", "z"].into_iter().zip(origin).zip(size) {
+        if i64::from(origin) + i64::from(size) > i64::from(i32::MAX) {
+            return Err(Error::InvalidImageSpec(format!(
+                "the {name} ends past i32::MAX on {axis}: origin {origin} plus size {size}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn optional_channel_index(index: Option<u32>) -> Result<i32> {
     match index {
         None => Ok(-1),
@@ -668,6 +709,48 @@ mod tests {
         assert!(spec.clone().with_alpha_channel(Some(3)).is_err());
         assert!(spec.clone().with_z_channel(Some(9)).is_err());
         assert!(spec.with_alpha_channel(None).is_ok());
+    }
+
+    #[test]
+    fn refuses_a_window_whose_end_overflows_i32() {
+        let spec = ImageSpec::new(8, 4, 1, PixelFormat::U8).unwrap();
+        // An end of exactly i32::MAX is representable; one past it is not.
+        assert!(spec
+            .clone()
+            .with_origin([i32::MAX - 8, 0, 0])
+            .to_sys()
+            .is_ok());
+        assert!(spec
+            .clone()
+            .with_origin([i32::MAX - 7, 0, 0])
+            .to_sys()
+            .is_err());
+        assert!(spec
+            .clone()
+            .with_origin([0, i32::MAX - 3, 0])
+            .to_sys()
+            .is_err());
+        assert!(spec.clone().with_origin([0, 0, i32::MAX]).to_sys().is_err());
+        assert!(spec.clone().with_origin([i32::MIN; 3]).to_sys().is_ok());
+
+        // with_full_window refuses the same windows itself.
+        let full = |origin| spec.clone().with_full_window(origin, [8, 4, 1]);
+        assert!(full([i32::MAX - 8, i32::MAX - 4, i32::MAX - 1])
+            .unwrap()
+            .to_sys()
+            .is_ok());
+        for origin in [[i32::MAX - 7, 0, 0], [0, i32::MAX - 3, 0], [0, 0, i32::MAX]] {
+            let error = full(origin).expect_err("an end past i32::MAX");
+            assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+            assert!(error.to_string().contains("display window"), "{error}");
+        }
+        assert!(full([i32::MIN; 3]).unwrap().to_sys().is_ok());
+
+        // to_sys still checks the display window for a spec whose fields were
+        // set without going through with_full_window.
+        let mut stored = spec.clone();
+        stored.full_x = i32::MAX - 7;
+        assert!(stored.to_sys().is_err());
     }
 
     #[test]

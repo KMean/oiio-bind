@@ -2094,6 +2094,15 @@ pub fn saturate(
 /// destination's first. It may not be negative enough to put every source
 /// channel outside the destination: OpenImageIO would size the destination
 /// from a negative channel count and terminate the process.
+///
+/// The source region moved by `position` must stay within `i32` on every
+/// axis, so its end may be at most `i32::MAX` and its begin at least
+/// `i32::MIN`. OpenImageIO computes that region in `int`, where it would
+/// wrap; a position outside those bounds returns
+/// [`Error::InvalidImageSpec`] and leaves `dst` unchanged. A region that
+/// begins at x = `i32::MIN` cannot size an empty destination, because
+/// OpenImageIO uses that value to mark a region as undefined; paste it into
+/// an allocated one.
 pub fn paste(
     dst: &mut ImageBuf,
     position: [i32; 3],
@@ -2101,6 +2110,7 @@ pub fn paste(
     src: &ImageBuf,
     src_roi: Option<Roi>,
 ) -> Result<()> {
+    paste_region_fits(position, src, src_roi.as_ref())?;
     let src_roi = region(src_roi);
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_paste(
@@ -2115,6 +2125,43 @@ pub fn paste(
         )
     };
     finish(dst, "paste", succeeded)
+}
+
+/// Check that the source region of a paste, moved by `position`, lands
+/// within `i32` on every axis.
+///
+/// OpenImageIO computes the destination region in `int` as the source
+/// region's begin plus the position, and that plus the width
+/// (`imagebufalgo_copy.cpp:148-150` at v3.2.3.0). A source that is not
+/// allocated and has no region is left to the shim, which applies the same
+/// check.
+fn paste_region_fits(position: [i32; 3], src: &ImageBuf, src_roi: Option<&Roi>) -> Result<()> {
+    let span = |range: std::ops::Range<i32>| (i64::from(range.start), i64::from(range.end));
+    let ranges = match src_roi {
+        Some(roi) => [span(roi.x()), span(roi.y()), span(roi.z())],
+        None if src.is_initialized() => {
+            let spec = src.spec()?;
+            let mut ranges = [(0, 0); 3];
+            for ((range, origin), size) in
+                ranges.iter_mut().zip(spec.origin()).zip(spec.dimensions())
+            {
+                *range = (i64::from(origin), i64::from(origin) + i64::from(size));
+            }
+            ranges
+        }
+        None => return Ok(()),
+    };
+    for ((axis, offset), (start, end)) in ["x", "y", "z"].into_iter().zip(position).zip(ranges) {
+        let landed_begin = start + i64::from(offset);
+        let landed_end = end + i64::from(offset);
+        if landed_begin < i64::from(i32::MIN) || landed_end > i64::from(i32::MAX) {
+            return Err(Error::InvalidImageSpec(format!(
+                "paste position {position:?} puts the source's {axis} range \
+                 {start}..{end} at {landed_begin}..{landed_end}, outside the range of i32"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Extract a region and move it to the origin.

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -4022,6 +4023,34 @@ imagebufalgo_paste(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
                      "channels entirely outside the destination",
                      chbegin, source.nchannels());
         return false;
+    }
+
+    // ImageBufAlgo::paste computes the destination region in int, as the
+    // source region's begin plus the position and that plus the region's
+    // width (imagebufalgo_copy.cpp:148-150 at v3.2.3.0), and the deep target
+    // below is computed the same way. A position near either limit of int
+    // makes those sums overflow: a flat paste into an empty destination at
+    // x = INT_MAX - 3 sized the destination with a window that ends past
+    // INT_MAX and reported success with nothing copied. The sums are done in
+    // int64 here and a region outside int is refused before either path.
+    {
+        const int64_t position[3] = { xbegin, ybegin, zbegin };
+        const int64_t begin[3]    = { source.xbegin, source.ybegin,
+                                      source.zbegin };
+        const int64_t end[3]      = { source.xend, source.yend, source.zend };
+        const char* axis[3]       = { "x", "y", "z" };
+        for (int i = 0; i < 3; ++i) {
+            const int64_t landed_begin = begin[i] + position[i];
+            const int64_t landed_end   = end[i] + position[i];
+            if (landed_begin < std::numeric_limits<int>::min()
+                || landed_end > std::numeric_limits<int>::max()) {
+                dst.errorfmt("paste: a position of {} on {} puts the source's "
+                             "{}..{} at {}..{}, outside the range of i32",
+                             position[i], axis[i], begin[i], end[i],
+                             landed_begin, landed_end);
+                return false;
+            }
+        }
     }
 
     ROI effective = srcroi;
