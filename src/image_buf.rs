@@ -1549,15 +1549,30 @@ impl ImageBuf {
     /// The data window's end must fit in an `i32` on every axis: an origin
     /// whose sum with the width, height or depth exceeds `i32::MAX` is
     /// refused, because OpenImageIO computes that end in `int` and it would
-    /// wrap. A refused call leaves the buffer as it was, which
-    /// [`spec`](Self::spec) shows, and records the reason on the buffer, where
-    /// it becomes part of the error the next failing operation on it returns;
-    /// if none does, OpenImageIO prints it when the buffer is dropped.
-    /// This method returns nothing for now; it will return a `Result` in the
-    /// next breaking release. Negative origins, as overscan uses, are
-    /// accepted.
+    /// wrap. This method returns nothing, so a refused call only leaves the
+    /// buffer as it was, which [`spec`](Self::spec) shows, and records the
+    /// reason on the buffer, where it becomes part of the error the next
+    /// failing operation on it returns; if none does, OpenImageIO prints it
+    /// when the buffer is dropped. Use
+    /// [`try_set_origin`](Self::try_set_origin) to get the refusal as an
+    /// error instead. Negative origins, as overscan uses, are accepted.
     pub fn set_origin(&mut self, origin: [i32; 3]) {
         sys::imagebuf::imagebuf_set_origin(self.inner_mut(), origin[0], origin[1], origin[2]);
+    }
+
+    /// Move the data window's origin, carrying the pixels with it, or report
+    /// why it cannot be moved.
+    ///
+    /// This is [`set_origin`](Self::set_origin) with the refusal returned:
+    /// an origin whose sum with the width, height or depth exceeds
+    /// `i32::MAX` returns [`Error::InvalidImageSpec`] and leaves the buffer
+    /// unchanged, with nothing recorded on it. An end of exactly `i32::MAX`
+    /// and negative origins are accepted.
+    pub fn try_set_origin(&mut self, origin: [i32; 3]) -> Result<()> {
+        let dimensions = self.spec()?.dimensions();
+        crate::image_spec::window_end("data window", origin, dimensions)?;
+        self.set_origin(origin);
+        Ok(())
     }
 
     /// Set the display (full) window from an origin and a size.

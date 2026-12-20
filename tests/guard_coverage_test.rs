@@ -400,3 +400,19 @@ fn a_colour_region_above_channel_zero_is_refused() {
         "unexpected message: {error}"
     );
 }
+
+/// `imagebuf_set_origin`'s window-end check. `set_origin` returns nothing, so
+/// the shim is the only thing between an origin near `i32::MAX` and a data
+/// window whose end OpenImageIO computes in `int` and wraps. Without the
+/// check the origin is stored as given.
+#[test]
+fn an_origin_whose_window_end_overflows_is_refused_by_set_origin() {
+    let mut image = flat(8, 8, 1);
+
+    image.set_origin([i32::MAX, 0, 0]);
+    assert_eq!(
+        image.spec().unwrap().origin(),
+        [0, 0, 0],
+        "the origin was stored and the window's end wraps"
+    );
+}

@@ -872,26 +872,30 @@ fn a_pixel_write_outside_the_z_window_is_refused() {
 /// OpenImageIO computes a window's end as origin plus size in `int`
 /// (`imagebuf.cpp:3043` and `:3620` at v3.2.3.0), so an origin within the size
 /// of `i32::MAX` made that end wrap to below the beginning. Every call that
-/// hands a spec to OpenImageIO refuses one, on each axis and for both windows.
+/// hands a spec to OpenImageIO refuses a data window like that, on each axis,
+/// and `with_full_window` refuses such a display window itself.
 #[test]
 fn a_window_that_ends_past_i32_max_is_refused() {
     let base = ImageSpec::new(64, 4, 1, PixelFormat::F32)
         .unwrap()
         .with_depth(2)
         .unwrap();
+    for origin in [
+        [i32::MAX - 63, 0, 0],
+        [0, i32::MAX - 3, 0],
+        [0, 0, i32::MAX - 1],
+    ] {
+        let error = base
+            .clone()
+            .with_full_window(origin, [64, 4, 2])
+            .expect_err("an end past i32::MAX");
+        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+        assert!(error.to_string().contains("past i32::MAX"), "{error}");
+    }
     let overflowing = [
         base.clone().with_origin([i32::MAX - 63, 0, 0]),
         base.clone().with_origin([0, i32::MAX - 3, 0]),
         base.clone().with_origin([0, 0, i32::MAX - 1]),
-        base.clone()
-            .with_full_window([i32::MAX - 63, 0, 0], [64, 4, 2])
-            .unwrap(),
-        base.clone()
-            .with_full_window([0, i32::MAX - 3, 0], [64, 4, 2])
-            .unwrap(),
-        base.clone()
-            .with_full_window([0, 0, i32::MAX - 1], [64, 4, 2])
-            .unwrap(),
     ];
     let scratch = ScratchDir::new("window-end");
     for spec in &overflowing {
@@ -912,8 +916,9 @@ fn a_window_that_ends_past_i32_max_is_refused() {
     }
 }
 
-/// An end of exactly `i32::MAX` is representable, and an origin of `i32::MIN`
-/// cannot overflow; both, and an ordinary overscan origin, keep working.
+/// An end of exactly `i32::MAX` and an origin of `i32::MIN` both pass the
+/// window-end check. With these small sizes, and with an ordinary overscan
+/// origin, the buffer is created, filled and read back.
 #[test]
 fn windows_at_the_i32_boundaries_are_accepted() {
     let base = ImageSpec::new(4, 2, 1, PixelFormat::F32).unwrap();
@@ -981,4 +986,44 @@ fn set_origin_refuses_an_origin_whose_window_end_overflows() {
     );
     buffer.set_origin([-8, -8, 0]);
     assert_eq!(buffer.spec().unwrap().origin(), [-8, -8, 0]);
+}
+
+/// `try_set_origin` makes the same check in Rust and returns the refusal,
+/// leaving the buffer unchanged and nothing recorded on it.
+#[test]
+fn try_set_origin_returns_the_refusal() {
+    let spec = ImageSpec::new(64, 4, 1, PixelFormat::F32).unwrap();
+    let mut buffer = ImageBuf::new(&spec).unwrap();
+    oiio::algo::fill(&mut buffer, &[0.25], None).unwrap();
+
+    for (origin, axis) in [
+        ([i32::MAX - 63, 0, 0], "on x"),
+        ([0, i32::MAX - 3, 0], "on y"),
+        ([0, 0, i32::MAX], "on z"),
+    ] {
+        let error = buffer
+            .try_set_origin(origin)
+            .expect_err("an end past i32::MAX");
+        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+        assert!(error.to_string().contains(axis), "{error}");
+        assert_eq!(buffer.spec().unwrap().origin(), [0, 0, 0]);
+    }
+
+    // Nothing was recorded on the buffer, so an unrelated failure reports
+    // only its own reason.
+    let scratch = ScratchDir::new("try-set-origin");
+    let error = buffer
+        .write(&scratch.file("missing/out.tif"))
+        .expect_err("the directory does not exist");
+    assert!(!error.to_string().contains("i32::MAX"), "{error}");
+
+    for origin in [
+        [i32::MAX - 64, i32::MAX - 4, i32::MAX - 1],
+        [i32::MIN, i32::MIN, i32::MIN],
+        [-8, -8, 0],
+    ] {
+        buffer.try_set_origin(origin).unwrap();
+        assert_eq!(buffer.spec().unwrap().origin(), origin);
+        assert_eq!(buffer.pixels::<f32>().unwrap(), [0.25; 256]);
+    }
 }

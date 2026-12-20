@@ -12,10 +12,22 @@ This fork's changes, newest first.
   OpenImageIO. OpenImageIO computes the end as origin plus size in `int`,
   which overflowed and wrapped below the beginning. An end of exactly
   `i32::MAX`, and negative origins, are accepted.
+- `ImageSpec::with_full_window` returns that error itself for a display
+  window that ends past `i32::MAX`, rather than leaving it to the call that
+  uses the spec.
 - `ImageBuf::set_origin`, through `oiio-sys`'s `imagebuf_set_origin`,
   refuses such an origin and leaves the buffer unchanged. It still returns
   nothing; the reason is recorded on the buffer and reported by the next
   failing operation on it.
+- New `ImageBuf::try_set_origin`, which makes the same check and returns
+  `Error::InvalidImageSpec`, leaving the buffer unchanged.
+- `algo::paste` refuses a position that moves the source region past
+  `i32::MAX` or below `i32::MIN` on any axis, with
+  `Error::InvalidImageSpec`, and `oiio-sys`'s `imagebufalgo_paste` refuses
+  the same on both its flat and deep paths. OpenImageIO computes the
+  destination region in `int`; a flat paste into an empty destination at
+  `x = i32::MAX - 3` built a destination whose window ended past
+  `i32::MAX` and reported success with nothing copied.
 - The error for a pixel coordinate outside the data window no longer
   overflows while computing the window's end, which panicked in a debug
   build.

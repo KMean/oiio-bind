@@ -5,7 +5,7 @@
 mod common;
 
 use oiio::algo::{ContrastRemap, NonFiniteFix, Operand};
-use oiio::{algo, ImageBuf, ImageSpec, PixelFormat, Roi};
+use oiio::{algo, Error, ImageBuf, ImageSpec, PixelFormat, Roi};
 
 #[test]
 fn fix_non_finite_counts_and_error_mode_refuses() {
@@ -402,6 +402,117 @@ fn pastes_region_is_a_source_region() {
     // Nothing was taken from the left half.
     close(&pixel(&destination, 0, 0), &[0.0, 0.0, 0.0]);
     close(&pixel(&destination, 1, 0), &[0.0, 0.0, 0.0]);
+}
+
+/// The destination region is the source region moved by the position, and
+/// OpenImageIO computes it in `int`. A position that moves it past either
+/// limit of `i32` is refused before anything is written. A flat paste like
+/// that into an empty destination used to size one whose window ended past
+/// `i32::MAX` and report success with nothing copied.
+#[test]
+fn paste_refuses_a_position_that_moves_the_region_outside_i32() {
+    let patch = flat(8, 4, &[1.0]);
+
+    let mut empty = ImageBuf::empty().unwrap();
+    for position in [[i32::MAX - 7, 0, 0], [0, i32::MAX - 3, 0], [0, 0, i32::MAX]] {
+        let error = algo::paste(&mut empty, position, 0, &patch, None)
+            .expect_err("the region would end past i32::MAX");
+        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+        assert!(error.to_string().contains("paste position"), "{error}");
+        assert!(
+            !empty.is_initialized(),
+            "a refused paste sized the destination"
+        );
+    }
+
+    let mut allocated = flat(8, 4, &[0.5]);
+    algo::paste(&mut allocated, [i32::MAX - 3, 0, 0], 0, &patch, None)
+        .expect_err("the region would end past i32::MAX");
+    assert_eq!(allocated.pixels::<f32>().unwrap(), [0.5; 32]);
+
+    // A source region is moved the same way: 4..8 at i32::MAX - 7 ends one
+    // past i32::MAX.
+    let right = Roi::new(4..8, 0..4, 0..1, 0..1).unwrap();
+    algo::paste(&mut empty, [i32::MAX - 7, 0, 0], 0, &patch, Some(right))
+        .expect_err("the region would end past i32::MAX");
+
+    // The begin is checked too: a source starting at x = -1 pasted at
+    // i32::MIN would begin below it.
+    let mut left_of_zero = flat(8, 4, &[1.0]);
+    left_of_zero.try_set_origin([-1, 0, 0]).unwrap();
+    let error = algo::paste(&mut empty, [i32::MIN, 0, 0], 0, &left_of_zero, None)
+        .expect_err("the region would begin below i32::MIN");
+    assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+}
+
+/// The limits themselves are inside `i32`: a region that ends exactly at
+/// `i32::MAX`, or begins exactly at `i32::MIN`, is pasted.
+#[test]
+fn paste_accepts_a_region_that_reaches_the_limits_of_i32() {
+    let patch = flat(8, 4, &[1.0]);
+
+    let top = [i32::MAX - 8, i32::MAX - 4, i32::MAX - 1];
+    let mut destination = ImageBuf::empty().unwrap();
+    algo::paste(&mut destination, top, 0, &patch, None).unwrap();
+    let spec = destination.spec().unwrap();
+    assert_eq!(spec.origin(), top);
+    assert_eq!(spec.dimensions(), [8, 4, 1]);
+    assert_eq!(destination.pixels::<f32>().unwrap(), [1.0; 32]);
+
+    let right = Roi::new(4..8, 0..4, 0..1, 0..1).unwrap();
+    let mut destination = ImageBuf::empty().unwrap();
+    algo::paste(
+        &mut destination,
+        [i32::MAX - 8, 0, 0],
+        0,
+        &patch,
+        Some(right),
+    )
+    .unwrap();
+    assert_eq!(destination.spec().unwrap().origin(), [i32::MAX - 4, 0, 0]);
+    assert_eq!(destination.pixels::<f32>().unwrap(), [1.0; 16]);
+
+    // The lower limit is pasted into an allocated destination. OpenImageIO
+    // marks a region as undefined by an x begin of i32::MIN, so an empty
+    // destination cannot be sized from a region that begins there.
+    let bottom = [i32::MIN, i32::MIN, i32::MIN];
+    let mut destination = flat(8, 4, &[0.0]);
+    destination.try_set_origin(bottom).unwrap();
+    algo::paste(&mut destination, bottom, 0, &patch, None).unwrap();
+    assert_eq!(destination.pixels::<f32>().unwrap(), [1.0; 32]);
+}
+
+/// The same refusal in the `oiio-sys` shim, which a caller of the bridge
+/// reaches without the check `algo::paste` makes first.
+#[test]
+fn the_paste_shim_refuses_a_region_outside_i32() {
+    use oiio_sys::imagebuf::{imagebuf_default, imagebuf_new_from_spec, InitializePixels};
+    use oiio_sys::typedesc::{typedesc_from_basetype_arraylen, BaseType};
+
+    let float = typedesc_from_basetype_arraylen(BaseType::Float32, 0);
+    let spec = oiio_sys::imageio::imagespec_new(8, 4, 1, float);
+    let patch = imagebuf_new_from_spec(spec.as_ref().unwrap(), InitializePixels::Yes);
+    let mut destination = imagebuf_default();
+    let all = oiio_sys::imageio::roi_default();
+    // SAFETY: both buffers are valid and owned here; the call refuses
+    // before reading the source's pixels.
+    let succeeded = unsafe {
+        oiio_sys::imagebufalgo::imagebufalgo_paste(
+            destination.pin_mut(),
+            i32::MAX - 3,
+            0,
+            0,
+            0,
+            patch.as_ref().unwrap(),
+            &all,
+            1,
+        )
+    };
+    assert!(!succeeded);
+    let destination = destination.as_ref().unwrap();
+    assert!(!oiio_sys::imagebuf::imagebuf_initialized(destination));
+    let message = oiio_sys::imagebuf::imagebuf_geterror(destination, true);
+    assert!(message.contains("outside the range of i32"), "{message}");
 }
 
 #[test]
