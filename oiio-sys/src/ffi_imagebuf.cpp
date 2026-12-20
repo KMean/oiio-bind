@@ -6,6 +6,8 @@
 #include <OpenImageIO/imagebufalgo.h>
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <stdio.h>
@@ -724,9 +726,29 @@ imagebuf_oriented_full_y(const ImageBuf& imagebuf)
     return imagebuf.oriented_full_y();
 }
 
+// ImageBuf::set_origin stores the origin as given (imagebuf.cpp:3205-3211 at
+// v3.2.3.0), and every later end is computed as origin plus size in int:
+// ImageBuf::xend and the pixel iterators among them (:3043, :3620). An origin
+// within the size of INT_MAX makes that signed overflow, and the end wraps to
+// below the beginning. Such an origin is refused here and the buffer is left
+// as it was, with the reason recorded on it for geterror. The bound is the
+// one ImageSpec::to_sys applies on the Rust side, not a workaround for a
+// defect a release could fix, so it is not version-gated.
 void
 imagebuf_set_origin(ImageBuf& imagebuf, int x, int y, int z)
 {
+    const ImageSpec& spec = imagebuf.spec();
+    const int64_t origin[3] = { x, y, z };
+    const int64_t size[3]   = { spec.width, spec.height, spec.depth };
+    const char* axis[3]     = { "x", "y", "z" };
+    for (int i = 0; i < 3; ++i) {
+        if (origin[i] + size[i] > std::numeric_limits<int>::max()) {
+            imagebuf.errorfmt("set origin: the data window would end past "
+                              "i32::MAX on {}: origin {} plus size {}",
+                              axis[i], origin[i], size[i]);
+            return;
+        }
+    }
     imagebuf.set_origin(x, y, z);
 }
 

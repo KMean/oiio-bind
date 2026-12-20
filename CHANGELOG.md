@@ -2,6 +2,24 @@
 
 This fork's changes, newest first.
 
+## Unreleased
+
+### Window ends past `i32::MAX`
+
+- A spec whose data or display window ends past `i32::MAX` on any axis is
+  refused with `Error::InvalidImageSpec` by `ImageBuf::new`, `DeepImage::new`,
+  `ImageOutput::create` and the other calls that hand a spec to
+  OpenImageIO. OpenImageIO computes the end as origin plus size in `int`,
+  which overflowed and wrapped below the beginning. An end of exactly
+  `i32::MAX`, and negative origins, are accepted.
+- `ImageBuf::set_origin`, through `oiio-sys`'s `imagebuf_set_origin`,
+  refuses such an origin and leaves the buffer unchanged. It still returns
+  nothing; the reason is recorded on the buffer and reported by the next
+  failing operation on it.
+- The error for a pixel coordinate outside the data window no longer
+  overflows while computing the window's end, which panicked in a debug
+  build.
+
 ## 0.4.0 — 2026-12-08
 
 `oiio` moves to 0.4.0 and `oiio-sys` to 0.5.0. Both are minor bumps, which
