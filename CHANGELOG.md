@@ -27,6 +27,21 @@ This fork's changes, newest first.
   these through and put every pixel in the first bin under a success, or
   binned without a defined result.
 
+### Process-wide settings
+
+- The setters in `oiio::config` now take one lock of the crate's own.
+  OpenImageIO resizes its thread pool before taking its attribute lock, and
+  several threads calling `set_threads`, or setting `options` to a string
+  naming `threads`, at once crashed the process. Changing the thread count
+  while OpenImageIO parallel work runs on another thread is still a race,
+  and the module documentation now says so.
+- `set_attribute_string("options", ...)` is refused when the string would
+  set a refused name, so `imagebuf:use_imagecache` can no longer be turned on
+  that way. `ImageBuf::from_path`, `from_path_at` and the read methods of a
+  buffer attached to a file return an error while that attribute is on, which
+  the `OPENIMAGEIO_OPTIONS` environment variable can still do when
+  OpenImageIO loads, and code calling OpenImageIO directly can do at any time.
+
 ## 0.4.0 — 2026-12-08
 
 `oiio` moves to 0.4.0 and `oiio-sys` to 0.5.0. Both are minor bumps, which
