@@ -14,9 +14,10 @@ This fork's changes, newest first.
   and the module documentation now says so.
 - `set_attribute_string("options", ...)` is refused when the string would
   set a refused name, so `imagebuf:use_imagecache` can no longer be turned on
-  that way. `ImageBuf::from_path` and `from_path_at` return an error while
-  that attribute is on, which the `OPENIMAGEIO_OPTIONS` environment variable
-  can still do when OpenImageIO loads.
+  that way. `ImageBuf::from_path`, `from_path_at` and the read methods of a
+  buffer attached to a file return an error while that attribute is on, which
+  the `OPENIMAGEIO_OPTIONS` environment variable can still do when
+  OpenImageIO loads, and code calling OpenImageIO directly can do at any time.
 
 ## 0.4.0 — 2026-12-08
 

@@ -5,12 +5,15 @@
 //! tests below are split so that no two touch the same attribute: they run in
 //! parallel threads within this binary.
 
+mod common;
+
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
+use common::{f16_ramp, ScratchDir};
 use oiio::config::{self, Limits};
-use oiio::{ImageBuf, ImageSpec, PixelFormat};
+use oiio::{ImageBuf, ImageOutput, ImageSpec, PixelFormat};
 
 /// Set in a child process of this binary to say which child test should run.
 /// The tests that need a process of their own run there, and do nothing when
@@ -190,8 +193,13 @@ fn the_plugin_search_path_round_trips() {
     assert_eq!(config::plugin_search_path(), original);
 }
 
+/// Runs in a child so that a regression which lets the attribute through
+/// cannot leave it on for the rest of this binary.
 #[test]
-fn options_cannot_turn_on_use_imagecache() {
+fn child_options_cannot_turn_on_use_imagecache() {
+    if std::env::var(CHILD).as_deref() != Ok("options") {
+        return;
+    }
     // OpenImageIO splits an options string into name=value items and sets
     // each one, so the refusal has to see inside it. read_chunk stands in for
     // an innocent item that must not be applied when its neighbour is refused.
@@ -229,6 +237,23 @@ fn options_cannot_turn_on_use_imagecache() {
     config::set_attribute_string("options", &format!("read_chunk={}", read_chunk + 1)).unwrap();
     assert_eq!(config::attribute_int("read_chunk"), Some(read_chunk + 1));
     config::set_attribute_int("read_chunk", read_chunk).unwrap();
+}
+
+#[test]
+fn options_cannot_turn_on_use_imagecache() {
+    if std::env::var_os(CHILD).is_some() {
+        return;
+    }
+    let output = run_child(
+        "child_options_cannot_turn_on_use_imagecache",
+        "options",
+        &[],
+    );
+    assert!(
+        output.status.success(),
+        "an options string naming imagebuf:use_imagecache was not refused: {}",
+        describe(&output)
+    );
 }
 
 /// Several threads changing the thread count at once. Without the crate's
@@ -311,6 +336,76 @@ fn use_imagecache_from_the_environment_refuses_file_buffers() {
     assert!(
         output.status.success(),
         "the child with imagebuf:use_imagecache in its environment failed: {}",
+        describe(&output)
+    );
+}
+
+/// The attribute turned on, by code that does not go through this crate,
+/// after a buffer was opened. Reading another level of that buffer would make
+/// OpenImageIO attach it to the shared cache, so reads are refused too.
+#[test]
+fn child_use_imagecache_turned_on_after_opening() {
+    if std::env::var(CHILD).as_deref() != Ok("late") {
+        return;
+    }
+    let scratch = ScratchDir::new("lateimagecache");
+    let path = scratch.file("mipped.exr");
+    let levels: Vec<ImageSpec> = [(4_u32, 4_u32), (2, 2)]
+        .into_iter()
+        .map(|(width, height)| {
+            ImageSpec::new(width, height, 3, PixelFormat::F16)
+                .unwrap()
+                .with_tile_size([2, 2, 1])
+                .unwrap()
+                .with_attribute("textureformat", "Plain Texture")
+        })
+        .collect();
+    let mut output = ImageOutput::create(&path, &levels[0]).unwrap();
+    for (index, level) in levels.iter().enumerate() {
+        if index > 0 {
+            output.append_mip_level(level).unwrap();
+        }
+        output
+            .write_image(&f16_ramp(level.element_count().unwrap()))
+            .unwrap();
+    }
+    output.close().unwrap();
+
+    // Set through oiio-sys, which does not refuse it.
+    let set_directly = |value| oiio_sys::imageio::attribute_int("imagebuf:use_imagecache", value);
+    let mut image = ImageBuf::from_path(&path).unwrap();
+    assert!(set_directly(1));
+
+    let refused = [
+        ("read", image.read()),
+        ("read_at", image.read_at(0, 1, None)),
+        ("read_channels_at", image.read_channels_at(0, 1, 0..1, None)),
+    ];
+    for (method, result) in refused {
+        let text = result
+            .expect_err(&format!("{method} should be refused"))
+            .to_string();
+        assert!(
+            text.contains("imagebuf:use_imagecache"),
+            "the error from {method} should name the attribute: {text}"
+        );
+    }
+
+    // With the attribute off again the same buffer reads the other level.
+    assert!(set_directly(0));
+    image.read_at(0, 1, None).unwrap();
+    assert_eq!(image.spec().unwrap().dimensions(), [2, 2, 1]);
+}
+
+#[test]
+fn use_imagecache_turned_on_later_refuses_reads() {
+    if std::env::var_os(CHILD).is_some() {
+        return;
+    }
+    let output = run_child("child_use_imagecache_turned_on_after_opening", "late", &[]);
+    assert!(
+        output.status.success(),
+        "the child that turned imagebuf:use_imagecache on after opening failed: {}",
         describe(&output)
     );
 }

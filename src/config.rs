@@ -29,18 +29,18 @@
 //! # }
 //! ```
 //!
-//! Every setter in this module takes one lock of this crate's own, so they
-//! may be called from any thread, including several at once. OpenImageIO's
-//! own attribute lock does not cover the thread count: it resizes its thread
-//! pool before taking that lock, and threads resizing it at the same time
-//! crashed the process. What the lock cannot cover is OpenImageIO work already running.
+//! Every setter in this module takes one lock of this crate's own, so they may
+//! be called from any thread, including several at once. OpenImageIO's own
+//! attribute lock does not cover the thread count: it resizes its thread pool
+//! before taking that lock, and threads resizing it at the same time crashed
+//! the process. What the lock cannot cover is OpenImageIO work already running.
 //! Changing the thread count, with [`set_threads`] or an `options` string that
 //! names `threads`, while another thread is inside an [`algo`](crate::algo)
 //! operation or any other call that runs on OpenImageIO's pool, races with that
 //! work, because the pool's size is a plain integer the work reads without a
-//! lock. Set the thread count once, before image work starts. Code outside
-//! this crate that calls OpenImageIO's `attribute` directly does not take the
-//! lock either.
+//! lock. Set the thread count once, before image work starts. Code outside this
+//! crate that calls OpenImageIO's `attribute` directly does not take the lock
+//! either.
 //!
 //! These are still process-wide mutable state: a library that sets them is
 //! deciding for the whole program, including code it does not own, which is
@@ -57,10 +57,10 @@ use crate::{sys, Error, Result};
 
 /// Held across every attribute this module sets.
 ///
-/// OpenImageIO handles `options`, `threads` and the `gpu:` names before it
-/// takes its own attribute lock (`imageio.cpp:361-379` at v3.2.3.0). `threads`
-/// resizes the default thread pool, and `thread_pool::resize` changes the
-/// pool's thread and flag vectors and its size outside any lock; its
+/// OpenImageIO handles `options`, `threads` and the `gpu:` and `cuda:` names
+/// before it takes its own attribute lock (`imageio.cpp:361-379` at v3.2.3.0).
+/// `threads` resizes the default thread pool, and `thread_pool::resize` changes
+/// the pool's thread and flag vectors and its size outside any lock; its
 /// comment asks for it to be called from one thread at a time
 /// (`thread.cpp:136-177`). Eight threads setting the count at once crashed the
 /// process within a fraction of a second, against 3.2.3.0 and 3.1.12. An
@@ -195,6 +195,10 @@ fn set_int(operation: &'static str, name: &str, value: i32) -> Result<()> {
 /// Zero means one per hardware core, which is OpenImageIO's default and is
 /// usually wrong inside a host that is already running its own pool. This does
 /// not bound OpenEXR's threads; see [`set_exr_threads`].
+///
+/// Set it before image work starts: changing it while OpenImageIO parallel
+/// work runs on another thread is a race, as the
+/// [module documentation](crate::config) explains.
 pub fn set_threads(count: u32) -> Result<()> {
     set_int(
         "set threads",
@@ -398,7 +402,9 @@ pub fn set_attribute_float(name: &str, value: f32) -> Result<()> {
 /// Set any string attribute by name.
 ///
 /// `options` sets several attributes from one `name=value,name=value` string,
-/// and is refused if any of them would be.
+/// and is refused if any of them would be. One that names `threads` should be
+/// set before image work starts, as for [`set_threads`] and for the reason the
+/// [module documentation](crate::config) gives.
 pub fn set_attribute_string(name: &str, value: &str) -> Result<()> {
     check_allowed(name)?;
     if name == "options" {
