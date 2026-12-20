@@ -92,10 +92,11 @@ pub struct ImageBuf {
 // error string; there is no `thread_local` in `imagebuf.cpp`, nothing
 // `Perthread`-shaped, and no handle keyed to the creating thread. Every buffer
 // this crate makes from a file passes a null cache (see `from_path`, which
-// hands `cxx::SharedPtr::null()` to the shim), so `m_imagecache` is null and
-// the destructor's one cache-reaching branch (`imagebuf.cpp:866-869`) does not
-// fire. Moving the value to another thread and dropping it there is therefore
-// a drop of plain owned memory.
+// hands `cxx::SharedPtr::null()` to the shim, and refuses to attach while
+// `imagebuf:use_imagecache` is on; see `refuse_shared_cache_mode`), so
+// `m_imagecache` is null and the destructor's one cache-reaching branch
+// (`imagebuf.cpp:866-869`) does not fire. Moving the value to another thread
+// and dropping it there is therefore a drop of plain owned memory.
 //
 // `Sync` is NOT claimed, and the clearest reason is a one-liner:
 // `void threads(int n) const { m_threads = n; }` (`imagebuf.cpp:287`) writes a
@@ -139,6 +140,33 @@ pub struct ImageBuf {
 // `imagebuf_new_from_buffer`, whose result aliases caller memory with no
 // lifetime, making `Send` a claim about that memory too.
 unsafe impl Send for ImageBuf {}
+
+/// Refuse to attach a buffer to a file while `imagebuf:use_imagecache` is on.
+///
+/// With it on, `init_spec` gives a buffer that was handed no cache the
+/// process-wide shared one (`imagebuf.cpp:1157-1160` at v3.2.3.0), which is
+/// the condition the `Send` impl above rules out. `config` refuses to set it,
+/// directly or inside an `options` string, but OpenImageIO applies
+/// `$OPENIMAGEIO_OPTIONS` as an `options` string when it loads
+/// (`imageio.cpp:155-161`), so the environment can turn it on before this
+/// crate runs. Turning it back off here would change a process-wide setting
+/// someone else chose, so the buffer is refused instead.
+fn refuse_shared_cache_mode() -> Result<()> {
+    let mut use_imagecache = 0;
+    if sys::imageio::getattribute_int("imagebuf:use_imagecache", &mut use_imagecache)
+        && use_imagecache != 0
+    {
+        return Err(Error::operation(
+            "open image buffer",
+            "OpenImageIO's imagebuf:use_imagecache is on, which would make this \
+             buffer a client of OpenImageIO's shared cache; this crate does not \
+             offer the shared cache. It is usually set through the \
+             OPENIMAGEIO_OPTIONS environment variable"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
 
 impl ImageBuf {
     /// An image with no specification and no pixels yet.
@@ -206,11 +234,17 @@ impl ImageBuf {
     /// [`Error::InvalidImageLevel`], as from
     /// [`ImageInput::image_spec_at`](crate::ImageInput::image_spec_at); a
     /// file that cannot be opened at all is [`Error::OpenImage`].
+    ///
+    /// While OpenImageIO's `imagebuf:use_imagecache` attribute is on, which
+    /// the `OPENIMAGEIO_OPTIONS` environment variable can do, this is
+    /// [`Error::Operation`]: the attribute would make the buffer a client of
+    /// OpenImageIO's shared cache, which this crate does not offer.
     pub fn from_path_at(image_path: &Path, subimage: u32, mip_level: u32) -> Result<Self> {
         let filename = readable_path(image_path)?;
         let requested = (subimage, mip_level);
         let subimage = level_index(subimage)?;
         let mip_level = level_index(mip_level)?;
+        refuse_shared_cache_mode()?;
 
         // SAFETY: a null config and a null ioproxy request the defaults, and
         // a null shared cache asks OpenImageIO to use its own.

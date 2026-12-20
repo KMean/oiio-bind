@@ -29,18 +29,58 @@
 //! # }
 //! ```
 //!
-//! OpenImageIO guards its own attribute table with a recursive mutex, so these
-//! are safe to call from any thread at any time. They are still process-wide
-//! mutable state: a library that sets them is deciding for the whole program,
-//! including code it does not own, which is why a host application usually
-//! wants to be the one calling them.
+//! Every setter in this module takes one lock of this crate's own, so they
+//! may be called from any thread, including several at once. OpenImageIO's
+//! own attribute lock does not cover the thread count: it resizes its thread
+//! pool before taking that lock, and threads resizing it at the same time
+//! crashed the process. What the lock cannot cover is OpenImageIO work already running.
+//! Changing the thread count, with [`set_threads`] or an `options` string that
+//! names `threads`, while another thread is inside an [`algo`](crate::algo)
+//! operation or any other call that runs on OpenImageIO's pool, races with that
+//! work, because the pool's size is a plain integer the work reads without a
+//! lock. Set the thread count once, before image work starts. Code outside
+//! this crate that calls OpenImageIO's `attribute` directly does not take the
+//! lock either.
+//!
+//! These are still process-wide mutable state: a library that sets them is
+//! deciding for the whole program, including code it does not own, which is
+//! why a host application usually wants to be the one calling them.
 //!
 //! [`set_attribute_int`], [`set_attribute_float`] and [`set_attribute_string`]
 //! reach anything the typed functions do not, and [`attribute_int`],
 //! [`attribute_float`] and [`attribute_string`] read it back. The full list of
 //! names is in OpenImageIO's own documentation.
 
+use std::sync::{Mutex, PoisonError};
+
 use crate::{sys, Error, Result};
+
+/// Held across every attribute this module sets.
+///
+/// OpenImageIO handles `options`, `threads` and the `gpu:` names before it
+/// takes its own attribute lock (`imageio.cpp:361-379` at v3.2.3.0). `threads`
+/// resizes the default thread pool, and `thread_pool::resize` changes the
+/// pool's thread and flag vectors and its size outside any lock; its
+/// comment asks for it to be called from one thread at a time
+/// (`thread.cpp:136-177`). Eight threads setting the count at once crashed the
+/// process within a fraction of a second, against 3.2.3.0 and 3.1.12. An
+/// `options` string can name any attribute, so every setter takes the lock
+/// rather than only those that name `threads`.
+///
+/// The lock does nothing for parallel work already running. `very_busy`, which
+/// `parallel_for` consults, reads the pool's size, a plain `int`, without a
+/// lock (`thread.cpp:297`, `:356`), so a resize during that work is still a
+/// race, and the module documentation asks for the count to be set first. One
+/// thread changing the count while four ran `resize` on images did not crash
+/// in the same measurement.
+static SETTERS: Mutex<()> = Mutex::new(());
+
+fn serialized<T>(set: impl FnOnce() -> T) -> T {
+    // The lock guards no Rust data, so a panic while it was held leaves
+    // nothing inconsistent behind.
+    let _guard = SETTERS.lock().unwrap_or_else(PoisonError::into_inner);
+    set()
+}
 
 /// An attribute OpenImageIO would accept but this crate will not set, because
 /// turning it on would undermine a guarantee the crate makes elsewhere.
@@ -73,9 +113,74 @@ fn check_allowed(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Refuse an `options` string that would set a refused name.
+///
+/// OpenImageIO applies `options` by splitting it into `name=value` items and
+/// setting each one by name (`imageio.cpp:361-364`, `optparser.h`), so
+/// refusing the name alone would leave this way round it. The split follows
+/// `optparser`: items end at a comma outside quotes, the name is what comes
+/// before the first `=`, and a value that is itself an `options` string is
+/// unquoted and applied the same way. The names are trimmed of spaces at both
+/// ends, which catches every name OpenImageIO would set and a few it would
+/// not. The work list keeps a deeply nested string from recursing.
+fn check_options(options: &str) -> Result<()> {
+    // The shim passes OpenImageIO a C string, which ends at the first NUL.
+    let visible = options.split('\0').next().unwrap_or_default();
+    let mut pending = vec![visible];
+    while let Some(options) = pending.pop() {
+        for item in option_items(options) {
+            let Some((name, value)) = item.split_once('=') else {
+                continue;
+            };
+            let name = name.trim_matches(' ');
+            if name == "options" {
+                pending.push(unquote(value));
+            } else {
+                check_allowed(name)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Split an `options` string the way `optparser` does: at each comma that is
+/// not inside a pair of matching quotes.
+fn option_items(options: &str) -> Vec<&str> {
+    let mut items = Vec::new();
+    let mut start = 0;
+    let mut quote = None;
+    for (index, byte) in options.bytes().enumerate() {
+        if Some(byte) == quote {
+            quote = None;
+        } else if byte == b'"' || byte == b'\'' {
+            quote = Some(byte);
+        } else if byte == b',' && quote.is_none() {
+            items.push(&options[start..index]);
+            start = index + 1;
+        }
+    }
+    if start < options.len() {
+        items.push(&options[start..]);
+    }
+    items
+}
+
+/// Strip one pair of matching surrounding quotes, as `optparse1` does.
+fn unquote(value: &str) -> &str {
+    let bytes = value.as_bytes();
+    match (bytes.first(), bytes.last()) {
+        (Some(&first), Some(&last))
+            if bytes.len() >= 2 && (first == b'"' || first == b'\'') && last == first =>
+        {
+            &value[1..value.len() - 1]
+        }
+        _ => value,
+    }
+}
+
 fn set_int(operation: &'static str, name: &str, value: i32) -> Result<()> {
     check_allowed(name)?;
-    if sys::imageio::attribute_int(name, value) {
+    if serialized(|| sys::imageio::attribute_int(name, value)) {
         Ok(())
     } else {
         Err(Error::operation(
@@ -280,7 +385,7 @@ pub fn set_attribute_int(name: &str, value: i32) -> Result<()> {
 /// Set any floating-point attribute by name.
 pub fn set_attribute_float(name: &str, value: f32) -> Result<()> {
     check_allowed(name)?;
-    if sys::imageio::attribute_float(name, value) {
+    if serialized(|| sys::imageio::attribute_float(name, value)) {
         Ok(())
     } else {
         Err(Error::operation(
@@ -291,9 +396,15 @@ pub fn set_attribute_float(name: &str, value: f32) -> Result<()> {
 }
 
 /// Set any string attribute by name.
+///
+/// `options` sets several attributes from one `name=value,name=value` string,
+/// and is refused if any of them would be.
 pub fn set_attribute_string(name: &str, value: &str) -> Result<()> {
     check_allowed(name)?;
-    if sys::imageio::attribute_string(name, value) {
+    if name == "options" {
+        check_options(value)?;
+    }
+    if serialized(|| sys::imageio::attribute_string(name, value)) {
         Ok(())
     } else {
         Err(Error::operation(

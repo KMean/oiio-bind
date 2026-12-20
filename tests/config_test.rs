@@ -5,7 +5,41 @@
 //! tests below are split so that no two touch the same attribute: they run in
 //! parallel threads within this binary.
 
+use std::path::Path;
+use std::process::{Command, Output};
+use std::time::{Duration, Instant};
+
 use oiio::config::{self, Limits};
+use oiio::{ImageBuf, ImageSpec, PixelFormat};
+
+/// Set in a child process of this binary to say which child test should run.
+/// The tests that need a process of their own run there, and do nothing when
+/// this binary runs them normally.
+const CHILD: &str = "OIIO_BIND_CONFIG_CHILD";
+
+/// Run one test of this binary in a fresh process, with `CHILD` set to
+/// `role` and the given environment variables added.
+fn run_child(test: &str, role: &str, env: &[(&str, &str)]) -> Output {
+    let exe = std::env::current_exe().expect("the test binary has a path");
+    let mut command = Command::new(exe);
+    command
+        .args([test, "--exact", "--nocapture", "--test-threads=1"])
+        .env(CHILD, role)
+        .env_remove("OPENIMAGEIO_OPTIONS");
+    for (name, value) in env {
+        command.env(name, value);
+    }
+    command.output().expect("the child process starts")
+}
+
+fn describe(output: &Output) -> String {
+    format!(
+        "status {:?}\nstdout:\n{}\nstderr:\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
 
 #[test]
 fn the_thread_count_round_trips() {
@@ -154,4 +188,129 @@ fn the_plugin_search_path_round_trips() {
 
     config::set_plugin_search_path(&original).unwrap();
     assert_eq!(config::plugin_search_path(), original);
+}
+
+#[test]
+fn options_cannot_turn_on_use_imagecache() {
+    // OpenImageIO splits an options string into name=value items and sets
+    // each one, so the refusal has to see inside it. read_chunk stands in for
+    // an innocent item that must not be applied when its neighbour is refused.
+    let read_chunk = config::attribute_int("read_chunk").expect("read_chunk exists");
+    let refused = [
+        "imagebuf:use_imagecache=1",
+        "read_chunk=77,imagebuf:use_imagecache=1",
+        "imagebuf:use_imagecache =1",
+        "font_searchpath=\"a,b\",imagebuf:use_imagecache=1",
+        "options=\"read_chunk=77,imagebuf:use_imagecache=1\"",
+        "options='options=\"imagebuf:use_imagecache=1\"'",
+    ];
+    for options in refused {
+        let error = config::set_attribute_string("options", options)
+            .expect_err(&format!("{options:?} should be refused"));
+        let text = error.to_string();
+        assert!(
+            text.contains("imagebuf:use_imagecache") && text.contains("shared cache"),
+            "the error for {options:?} should name the attribute and say why: {text}"
+        );
+    }
+    assert_eq!(config::attribute_int("imagebuf:use_imagecache"), Some(0));
+    assert_eq!(config::attribute_int("read_chunk"), Some(read_chunk));
+
+    // Inside quotes the name is part of a value, not an item, and OpenImageIO
+    // sets the font path to the whole quoted string.
+    let font_path = config::font_search_path();
+    config::set_attribute_string("options", "font_searchpath=\"a,imagebuf:use_imagecache=1\"")
+        .expect("a quoted value is not an item");
+    assert_eq!(config::font_search_path(), "a,imagebuf:use_imagecache=1");
+    assert_eq!(config::attribute_int("imagebuf:use_imagecache"), Some(0));
+    config::set_font_search_path(&font_path).unwrap();
+
+    // And an options string with nothing refused in it still works.
+    config::set_attribute_string("options", &format!("read_chunk={}", read_chunk + 1)).unwrap();
+    assert_eq!(config::attribute_int("read_chunk"), Some(read_chunk + 1));
+    config::set_attribute_int("read_chunk", read_chunk).unwrap();
+}
+
+/// Several threads changing the thread count at once. Without the crate's
+/// lock this ended the process within a fraction of a second, so it runs in
+/// a child.
+#[test]
+fn child_thread_count_storm() {
+    if std::env::var(CHILD).as_deref() != Ok("storm") {
+        return;
+    }
+    let deadline = Instant::now() + Duration::from_secs(1);
+    std::thread::scope(|scope| {
+        for thread in 0..8u32 {
+            scope.spawn(move || {
+                let mut count = thread;
+                while Instant::now() < deadline {
+                    count = count % 23 + 1;
+                    if thread % 2 == 0 {
+                        config::set_threads(count).unwrap();
+                    } else {
+                        config::set_attribute_string("options", &format!("threads={count}"))
+                            .unwrap();
+                    }
+                }
+            });
+        }
+    });
+    assert!(config::threads() >= 1);
+}
+
+#[test]
+fn concurrent_thread_count_changes_are_serialized() {
+    if std::env::var_os(CHILD).is_some() {
+        return;
+    }
+    let output = run_child("child_thread_count_storm", "storm", &[]);
+    assert!(
+        output.status.success(),
+        "changing the thread count from several threads failed: {}",
+        describe(&output)
+    );
+}
+
+/// Runs with OPENIMAGEIO_OPTIONS=imagebuf:use_imagecache=1, which OpenImageIO
+/// applies when it loads, before any of this crate's code runs.
+#[test]
+fn child_use_imagecache_from_the_environment() {
+    if std::env::var(CHILD).as_deref() != Ok("environment") {
+        return;
+    }
+    assert_eq!(
+        config::attribute_int("imagebuf:use_imagecache"),
+        Some(1),
+        "the environment should have turned the attribute on"
+    );
+    let image = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/images/test16.png");
+    let error = ImageBuf::from_path(&image)
+        .expect_err("a file-backed buffer would be a client of the shared cache");
+    let text = error.to_string();
+    assert!(
+        text.contains("imagebuf:use_imagecache"),
+        "the error should name the attribute: {text}"
+    );
+
+    // A buffer that is not attached to a file never consults the setting.
+    let spec = ImageSpec::new(4, 4, 3, PixelFormat::F32).unwrap();
+    ImageBuf::new(&spec).expect("an in-memory buffer is unaffected");
+}
+
+#[test]
+fn use_imagecache_from_the_environment_refuses_file_buffers() {
+    if std::env::var_os(CHILD).is_some() {
+        return;
+    }
+    let output = run_child(
+        "child_use_imagecache_from_the_environment",
+        "environment",
+        &[("OPENIMAGEIO_OPTIONS", "imagebuf:use_imagecache=1")],
+    );
+    assert!(
+        output.status.success(),
+        "the child with imagebuf:use_imagecache in its environment failed: {}",
+        describe(&output)
+    );
 }
