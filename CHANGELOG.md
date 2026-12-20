@@ -7,19 +7,25 @@ This fork's changes, newest first.
 ### Filter and kernel extents are bounded
 
 - A `filter_width` given to `resize`, `fit`, `warp`, `rotate` or `st_warp`
-  must be finite and above zero, and the extents of `make_kernel` and the
-  width of `unsharp_mask` finite and not negative. Each is refused past
-  65534, which spans more than 65536 taps. OpenImageIO turns the extent
-  into an int without a defined result for infinity or NaN, and `resize`
-  keeps one float per tap on the thread's stack: a `filter_width` of 10^6
-  ended the process with a stack overflow on 3.2.3.0 and 3.1.12.
+  must be finite and above zero, and is refused past 65534. OpenImageIO
+  turns the width into an int without a defined result for infinity or NaN,
+  and `resize` keeps one float per vertical tap on the thread's stack: a
+  `filter_width` of 10^6 ended the process with a stack overflow on 3.2.3.0
+  and 3.1.12.
+- `Some(0.0)` and negative widths, which used to select the filter's own
+  width, are now refused. `None` selects it.
+- The extents of `make_kernel` and the width of `unsharp_mask` must be
+  finite and not negative, and are refused past 65534, the same limit;
+  zero still takes the filter's own width. `make_kernel` also refuses a
+  kernel of more than `i32::MAX` taps.
 - `resize` and inexact `fit` refuse a filter, given or default, that spans
-  more than 65536 source pixels on an axis at the scale factor, or more
-  than `i32::MAX` taps times the columns written. The default lanczos3
+  more than 65536 source rows at the vertical scale factor, or more than
+  `i32::MAX` horizontal taps times the columns written. The default lanczos3
   reducing a 1 by 100000 image to 1 by 1 overflowed the stack the same way.
-- `make_kernel` refuses a kernel of more than `i32::MAX` taps.
-- `histogram` refuses a range that is not finite, which OpenImageIO let
-  through and binned without a defined result, and more than 2^24 bins.
+- `histogram` refuses a range that is not finite, or whose span or bins per
+  unit is not finite in `f32`, and more than 2^24 bins. OpenImageIO let
+  these through and put every pixel in the first bin under a success, or
+  binned without a defined result.
 
 ## 0.4.0 — 2026-12-08
 

@@ -3,16 +3,21 @@
 //!
 //! OpenImageIO turns each extent into an int with `(int)ceilf`, which has no
 //! defined result for infinity or NaN, and sizes buffers from the result
-//! without a bound. resize keeps one float per tap on the thread's stack, so a
-//! `filter_width` of 10^6 on a 4096-wide resize ended the process with a stack
-//! overflow, and so did the default lanczos3 reducing a 1 by 100000 image to
-//! 1 by 1. The calls that did that run in a child process of this test binary,
-//! so a guard that stops refusing fails a test rather than ending the run.
+//! without a bound. resize keeps one float per vertical tap on the thread's
+//! stack, so a `filter_width` of 10^6 on a 4096-wide resize ended the process
+//! with a stack overflow, and so did the default lanczos3 reducing a 1 by
+//! 100000 image to 1 by 1. The calls that did that run in a child process of
+//! this test binary, so a guard that stops refusing fails a test rather than
+//! ending the run.
 
 use std::process::Command;
 
 use oiio::algo::{self, FitMode, WarpOptions};
-use oiio::{Error, ImageBuf, ImageSpec, PixelFormat};
+use oiio::{Error, ImageBuf, ImageSpec, PixelFormat, Wrap};
+use oiio_sys::imagebuf::{self as sysbuf, InitializePixels};
+use oiio_sys::imagebufalgo as sysalgo;
+use oiio_sys::imageio as sysio;
+use oiio_sys::typedesc::{typedesc_from_basetype_arraylen, BaseType};
 
 const CHILD: &str = "OIIO_BIND_FILTER_EXTENT_CHILD";
 
@@ -121,10 +126,10 @@ fn child_extents() {
     let strip = flat(1, 100_000, 1);
     let mut dst = flat(1, 1, 1);
     let result = algo::resize(&mut dst, &strip, Some("lanczos3"), None, None);
-    assert_refused("resize 1x100000 to 1x1", result, "65536 taps on an axis");
+    assert_refused("resize 1x100000 to 1x1", result, "per vertical tap");
 
-    // 60001 taps across is within the budget, but times 40000 columns it is
-    // past i32::MAX, the int OpenImageIO sizes their buffer in.
+    // 60001 taps across times 40000 columns is past i32::MAX, the int
+    // OpenImageIO sizes their buffer in.
     let spec = ImageSpec::new(4, 1, 1, PixelFormat::F32)
         .unwrap()
         .with_full_window([0, 0, 0], [400_000_000, 1, 1])
@@ -134,6 +139,61 @@ fn child_extents() {
     let mut dst = flat(40_000, 1, 1);
     let result = algo::resize(&mut dst, &narrow, Some("lanczos3"), None, None);
     assert_refused("resize at a ratio of 1e-4", result, "taps times columns");
+
+    sys_extents();
+}
+
+/// The shim refuses what the safe layer refuses, for a caller of `oiio-sys`.
+fn sys_extents() {
+    let float = typedesc_from_basetype_arraylen(BaseType::Float32, 0);
+    let spec = sysio::imagespec_new(64, 64, 1, float);
+    let source = sysbuf::imagebuf_new_from_spec(spec.as_ref().unwrap(), InitializePixels::Yes);
+    let whole = sysio::roi_new(0, 64, 0, 64, 0, 1, 0, 1);
+    for width in [f32::INFINITY, f32::NAN] {
+        let mut dst = sysbuf::imagebuf_default();
+        let succeeded = unsafe {
+            sysalgo::imagebufalgo_resize(
+                dst.pin_mut(),
+                source.as_ref().unwrap(),
+                "lanczos3",
+                width,
+                &whole,
+                1,
+            )
+        };
+        let message = sysbuf::imagebuf_geterror(dst.as_ref().unwrap(), true);
+        assert!(!succeeded, "sys resize {width}: accepted");
+        assert!(message.contains("finite"), "sys resize {width}: {message}");
+    }
+    for (start, end) in [
+        (f32::NAN, 1.0),
+        (0.0, f32::INFINITY),
+        (f32::MIN, f32::MAX),
+        (0.0, 1.0e-45),
+    ] {
+        let mut message = String::new();
+        let counts = unsafe {
+            sysalgo::imagebufalgo_histogram(
+                source.as_ref().unwrap(),
+                0,
+                4,
+                start,
+                end,
+                false,
+                &whole,
+                1,
+                &mut message,
+            )
+        };
+        assert!(
+            counts.is_empty(),
+            "sys histogram {start}..{end}: {counts:?}"
+        );
+        assert!(
+            message.contains("finite"),
+            "sys histogram {start}..{end}: {message}"
+        );
+    }
 }
 
 #[test]
@@ -152,12 +212,18 @@ fn an_unbounded_filter_extent_is_refused_without_ending_the_process() {
         .env(CHILD, "1")
         .output()
         .expect("the child process starts");
+    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success(),
         "the child exited with {:?}\nstdout:\n{}\nstderr:\n{}",
         output.status.code(),
-        String::from_utf8_lossy(&output.stdout),
+        stdout,
         String::from_utf8_lossy(&output.stderr)
+    );
+    // A child that matched no test would exit successfully too.
+    assert!(
+        stdout.contains("test child_extents ... ok") && stdout.contains("1 passed"),
+        "the child did not run child_extents:\n{stdout}"
     );
 }
 
@@ -194,6 +260,17 @@ fn ordinary_filter_widths_still_run() {
     let strip = flat(1, 10_000, 1);
     let mut dst = flat(1, 1, 1);
     algo::resize(&mut dst, &strip, Some("lanczos3"), None, None).unwrap();
+
+    // The horizontal taps are on the heap, so a wide reduction across is
+    // bounded only by taps times columns: 98305 and 600001 taps here.
+    for (width, height, to) in [(16_384, 4, 1), (100_000, 1, 1)] {
+        let source = flat(width, height, 1);
+        let mut dst = flat(to, height, 1);
+        algo::resize(&mut dst, &source, Some("lanczos3"), None, None)
+            .unwrap_or_else(|error| panic!("resize {width}x{height}: {error}"));
+        let value = dst.channel_at(0, 0, 0, Wrap::Black).unwrap();
+        assert!((value - 0.5).abs() < 1.0e-4, "{width}x{height}: {value}");
+    }
 }
 
 #[test]
@@ -212,8 +289,11 @@ fn kernel_extents_are_bounded_at_65534() {
 }
 
 /// OpenImageIO's only range check is `max <= min`, which NaN passes, and it
-/// then bins with `int((value - min) * ratio)`: a constant 0.7 over a NaN..1
-/// range came back as every pixel in bin 0, under a success.
+/// then bins with `int((value - min) * ratio)`, where `ratio` is
+/// `bins / (max - min)` in `f32`: a constant 0.7 over a NaN..1 range came back
+/// as every pixel in bin 0, under a success, and so did a constant 0.5 over
+/// `f32::MIN..f32::MAX`, where the span overflows and `ratio` is zero, and
+/// over `0.0..1e-45`, where `ratio` overflows.
 #[test]
 fn a_histogram_range_must_be_finite_and_its_bins_countable() {
     let source = flat(4, 4, 1);
@@ -222,6 +302,9 @@ fn a_histogram_range_must_be_finite_and_its_bins_countable() {
         0.0..f32::NAN,
         0.0..f32::INFINITY,
         f32::NEG_INFINITY..1.0,
+        f32::MIN..f32::MAX,
+        -3.0e38..3.0e38,
+        0.0..1.0e-45,
     ] {
         let error = algo::histogram(&source, 0, 4, range.clone(), false, None).unwrap_err();
         assert!(matches!(error, Error::InvalidImageSpec(_)), "{error:?}");

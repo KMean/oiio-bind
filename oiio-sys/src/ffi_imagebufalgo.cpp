@@ -536,12 +536,20 @@ imagebufalgo_histogram(const ImageBuf& src, int channel, int bins, float min,
     if (reject_deep(src, "histogram", error))
         return result;
     // histogram's only range check is max <= min (imagebufalgo_compare.cpp
-    // :970 at v3.2.3.0), which NaN passes, and it bins each value with
-    // int((val - min) * ratio) (:935), which has no defined result for
-    // NaN or infinity. An infinite end makes ratio zero or the product NaN.
-    if (!std::isfinite(min) || !std::isfinite(max)) {
+    // :970 at v3.2.3.0), which NaN passes. It takes ratio = bins / (max -
+    // min) in float (:920) and bins each value with int((val - min) * ratio)
+    // (:935), which has no defined result for NaN or infinity. An infinite
+    // end, or a span past the range of float, makes ratio zero or the
+    // product NaN, and a span so small that ratio overflows makes the
+    // product infinite. Each put every pixel in bin 0 under a success.
+    const float span  = max - min;
+    const float ratio = float(bins) / span;
+    if (!std::isfinite(min) || !std::isfinite(max) || !std::isfinite(span)
+        || !std::isfinite(ratio)) {
         error = rust::String::lossy(OIIO::Strutil::fmt::format(
-            "histogram: the range must be finite, got {} to {}", min, max));
+            "histogram: the range {} to {} must be finite, and so must its "
+            "span and {} bins divided by it",
+            min, max, bins));
         return result;
     }
 
@@ -1100,22 +1108,24 @@ refuse_nonfinite_extent(ImageBuf& dst, float extent, const char* parameter,
     return true;
 }
 
-// The most taps resize_ may span on one axis. It keeps one float per
-// vertical tap on the calling thread's stack, OIIO_ALLOCA(float, ytaps),
-// whose size check is an assert that release builds leave out (platform.h
-// :324-326), and precomputes the horizontal taps into
+// The most vertical taps resize_ may span. It keeps one float per vertical
+// tap on the calling thread's stack, OIIO_ALLOCA(float, ytaps), whose size
+// check is an assert that release builds leave out (platform.h :324-326),
+// and precomputes the horizontal taps on the heap, into
 // new float[xtaps * roi.width()], a product taken in int
 // (imagebufalgo_xform.cpp:620-633). Neither is bounded. A filter_width of
 // 10^6 at a scale of one overflowed the stack and ended the process, and so
 // did the default lanczos3 reducing a 1 by 100000 image to 1 by 1, where its
-// radius of 3 output pixels is 300000 source pixels. A product past INT_MAX
-// is a signed overflow, which has no defined result. roi there is the chunk
-// parallel_image gives a thread, split by rows, so its width is at most the
-// columns written. The budget is the one the median window has below, 65536
-// floats, half the smallest thread stack OpenImageIO runs on. The safe
-// wrapper applies it to a given width at a scale of one; this applies it to
-// the filter resize_ will build, at the scale it will use, which a default
-// width can exceed too.
+// radius of 3 output pixels is 300000 source rows. The vertical taps get the
+// budget the median window has below, 65536 floats, half the smallest thread
+// stack OpenImageIO runs on. The horizontal taps are bounded only by that
+// int: a product past INT_MAX is a signed overflow, which has no defined
+// result, and keeping it within INT_MAX also keeps both (int)ceilf
+// conversions defined. roi there is the chunk parallel_image gives a thread,
+// split by rows, so its width is at most the columns written. The safe
+// wrapper applies the budget to a given width at a scale of one; this
+// applies it to the filter resize_ will build, at the scale it will use,
+// which a default width can exceed too.
 constexpr double kFilterTapBudget = 65536.0;
 
 static bool
@@ -1129,17 +1139,16 @@ refuse_resize_taps(ImageBuf& dst, float filterwidth, float filterrad,
     const double xtaps   = 2.0 * std::ceil(double(reach_x)) + 1.0;
     const double ytaps   = 2.0 * std::ceil(double(reach_y)) + 1.0;
     const double columns = std::max(1, written.width());
+    const double int_max = double(std::numeric_limits<int>::max());
     if (std::isfinite(reach_x) && std::isfinite(reach_y)
-        && xtaps <= kFilterTapBudget && ytaps <= kFilterTapBudget
-        && xtaps * columns <= double(std::numeric_limits<int>::max()))
+        && ytaps <= kFilterTapBudget && xtaps * columns <= int_max)
         return false;
     dst.errorfmt(
         "{}: a filter {} wide, scaling by {} across and {} down, spans {} by "
-        "{} source pixels. OpenImageIO keeps one float per tap on the "
-        "thread's stack and sizes a buffer of taps times columns in int, so "
-        "the most it takes here is {} taps on an axis and {} taps times "
-        "columns. Use a smaller filter_width{}, or resize in more than one "
-        "step",
+        "{} source pixels. OpenImageIO keeps one float per vertical tap on "
+        "the thread's stack, at most {} here, and sizes a buffer of "
+        "horizontal taps times columns in int, at most {}. Resize in more "
+        "than one step, or use a smaller filter_width{}",
         operation, filterrad * 2.0f, xratio, yratio, xtaps, ytaps,
         kFilterTapBudget, std::numeric_limits<int>::max(),
         filterwidth > 0.0f ? "" : " than the filter's default");

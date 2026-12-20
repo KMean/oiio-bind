@@ -739,8 +739,8 @@ pub fn deep_holdout(
 /// is meant to sum to zero, such as `"laplacian"`.
 ///
 /// `width` and `height` must be finite and not negative; zero takes the
-/// filter's own width. Each is refused past 65534, which would span more than
-/// 65536 taps, and so is a kernel of more than `i32::MAX` taps in all.
+/// filter's own width. Each is refused past 65534, the limit a `filter_width`
+/// has, and so is a kernel of more than `i32::MAX` taps in all.
 pub fn make_kernel(name: &str, width: f32, height: f32, normalize: bool) -> Result<ImageBuf> {
     let width = filter_extent(
         "make kernel",
@@ -754,7 +754,9 @@ pub fn make_kernel(name: &str, width: f32, height: f32, normalize: bool) -> Resu
     )?;
     // The kernel is ceil(width) by ceil(height), each rounded up to odd, and
     // OpenImageIO's fallback box for an unknown name divides by their product
-    // taken in int (imagebufalgo.cpp:946-951 and :993 at v3.2.3.0).
+    // taken in int (imagebufalgo.cpp:946-951 and :993 at v3.2.3.0). This keeps
+    // that product defined. It does not keep the kernel's allocation from
+    // failing, which up to i32::MAX floats is about 8.6 GB.
     let side = |extent: f32| (extent.ceil().max(1.0) as u64) | 1;
     if side(width) * side(height) > i32::MAX as u64 {
         return Err(Error::InvalidImageSpec(format!(
@@ -966,12 +968,13 @@ fn window(operation: &str, width: u32, height: Option<u32>) -> Result<(i32, i32)
 ///
 /// OpenImageIO turns every extent into an int with `(int)ceilf`, which has no
 /// defined result for infinity or NaN, and sizes buffers from the result
-/// without a bound. resize keeps one float per tap on the thread's stack
-/// (`OIIO_ALLOCA(float, ytaps)`, imagebufalgo_xform.cpp:625 at v3.2.3.0), so a
-/// `filter_width` of 10^6 overflowed the stack and ended the process. This is
-/// the budget the median window has, 65536 floats, half the smallest thread
-/// stack OpenImageIO runs on. The shim applies it again to the filter resize
-/// builds, at the scale it uses.
+/// without a bound. resize keeps one float per vertical tap on the thread's
+/// stack (`OIIO_ALLOCA(float, ytaps)`, imagebufalgo_xform.cpp:625 at
+/// v3.2.3.0), so a `filter_width` of 10^6 overflowed the stack and ended the
+/// process. This is the budget the median window has, 65536 floats, half the
+/// smallest thread stack OpenImageIO runs on. A width applies to both axes,
+/// so it is held to this on both. The shim applies it again to the vertical
+/// taps of the filter resize builds, at the scale it uses.
 const MAX_FILTER_TAPS: f64 = 65536.0;
 
 /// Check a filter or kernel extent: finite, not negative, and within
@@ -1342,12 +1345,16 @@ const MAX_HISTOGRAM_BINS: u32 = 1 << 24;
 /// `ignore_empty` skips pixels that are zero in every channel of the region,
 /// which is how to exclude the transparent surround of a render.
 ///
-/// `range` must be finite and `bins` at most 2^24. OpenImageIO bins a value
-/// with `int((value - start) * ratio)` in `f32` (imagebufalgo_compare.cpp
-/// :935 at v3.2.3.0), which has no defined result for NaN or infinity,
-/// and its only range check, `end <= start`, lets NaN through. Past 2^24 an
-/// `f32` holds only even whole numbers, so some bins could never be counted
-/// into.
+/// `range` must be finite, and so must its span and `bins` divided by that
+/// span, both in `f32`; `bins` must be at most 2^24. OpenImageIO takes
+/// `ratio = bins / (end - start)` and bins a value with
+/// `int((value - start) * ratio)`, in `f32` (imagebufalgo_compare.cpp:920 and
+/// :935 at v3.2.3.0), which has no defined result for NaN or infinity, and
+/// its only range check, `end <= start`, lets NaN through. A span past
+/// `f32::MAX`, such as `f32::MIN..f32::MAX`, makes `ratio` zero, and a span
+/// so small that `ratio` overflows makes the product infinite: either put
+/// every pixel in the first bin under a success. Past 2^24 an `f32` holds
+/// only even whole numbers, so some bins could never be counted into.
 pub fn histogram(
     src: &ImageBuf,
     channel: u32,
@@ -1367,6 +1374,16 @@ pub fn histogram(
         return Err(Error::InvalidImageSpec(format!(
             "histogram: {bins} bins is more than the {MAX_HISTOGRAM_BINS} an f32 \
              index can tell apart"
+        )));
+    }
+    // The span and ratio OpenImageIO computes, in f32 as it does. bins is at
+    // most 2^24 here, so it converts exactly.
+    let span = range.end - range.start;
+    let ratio = bins as f32 / span;
+    if !span.is_finite() || !ratio.is_finite() {
+        return Err(Error::InvalidImageSpec(format!(
+            "histogram: the range {range:?} spans {span}, and {bins} bins over it \
+             are {ratio} per unit; both must be finite"
         )));
     }
     let bins = i32::try_from(bins)
@@ -2289,10 +2306,11 @@ pub enum ChannelSource {
 ///
 /// A given `filter_width` must be finite, above zero and at most 65534. The
 /// filter, given or default, is also refused when it would span more than
-/// 65536 source pixels on an axis at the scale factor, or more than
-/// `i32::MAX` taps times the columns written: OpenImageIO keeps the taps on a
-/// thread's stack and sizes their buffer in int. Reducing more than about
-/// 10000 times in one step with `"lanczos3"` meets that; resize in steps.
+/// 65536 source rows at the vertical scale factor, or more than `i32::MAX`
+/// horizontal taps times the columns written: OpenImageIO keeps one float per
+/// vertical tap on a thread's stack, and sizes the buffer of horizontal taps
+/// in int. Reducing the height more than about 10000 times in one step with
+/// `"lanczos3"` meets that; resize in steps.
 pub fn resize(
     dst: &mut ImageBuf,
     src: &ImageBuf,
