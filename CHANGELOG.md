@@ -14,6 +14,12 @@ This fork's changes, newest first.
   list that is not there.
 - The guard is in `oiio-sys/src/ffi_guard.h`, and CI checks the shims of each
   converted file for it with `.github/ci/check_shim_guards.py`.
+- `ImageBuf::set_pixel_at` returns an error when the deferred read of the
+  buffer's file fails or throws. It returned `Ok(())` for a file that is cut
+  short, with the value not written, and ended the process when the read threw.
+- `ImageCache::thumbnail` returns an error when an exception stops the
+  thumbnail from being read. It returned `Ok(None)`, as for a file without
+  one.
 
 ### Filter and kernel extents are bounded
 

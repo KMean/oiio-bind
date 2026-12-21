@@ -633,12 +633,19 @@ impl ImageCache {
                 thumb.inner_mut(),
                 subimage,
             );
-            let error = if filled {
-                String::new()
+            if filled {
+                return (true, String::new());
+            }
+            // What the cache recorded, or else what the thumbnail did: an
+            // exception leaves its reason there.
+            let on_thumb = thumb.take_error();
+            let on_cache = sys::imagecache::imagecache_geterror(cache, true);
+            let error = if on_cache.is_empty() {
+                on_thumb
             } else {
-                sys::imagecache::imagecache_geterror(cache, true)
+                on_cache
             };
-            (filled, error)
+            (false, error)
         });
         match (filled, error) {
             (true, _) => Ok(Some(thumb)),

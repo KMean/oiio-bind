@@ -1,4 +1,5 @@
 #include "ffi_imagebuf.h"
+#include "ffi_guard.h"
 #include "ffi_jpeg2000_guard.h"
 #include "ffi_pixel.h"
 #include "oiio-sys/src/imagebuf.rs.h"
@@ -409,8 +410,10 @@ void
 imagebuf_setpixel(ImageBuf& imagebuf, int x, int y, int z,
                   rust::Slice<const float> pixel)
 {
-    OIIO::cspan<float> c_pixel(pixel.data(), pixel.size());
-    imagebuf.setpixel(x, y, z, c_pixel);
+    detail::guarded<void>(imagebuf, "store pixel", [&] {
+        OIIO::cspan<float> c_pixel(pixel.data(), pixel.size());
+        imagebuf.setpixel(x, y, z, c_pixel);
+    });
 }
 
 void

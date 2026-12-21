@@ -14,6 +14,11 @@
 // declarations. A `noexcept` shim calls nothing that allocates, formats, locks
 // or reads a file.
 //
+// Only the lambda runs inside the try block. The arguments of the call are
+// evaluated before it and the value returned is converted after it, so no
+// argument may be able to throw, and the call names the shim's own return
+// type: `detail::guarded<rust::Str>(...)`.
+//
 // A guard sees only what reaches the calling thread:
 //
 //   - OpenImageIO's thread pool runs each task in a std::packaged_task and
@@ -27,13 +32,18 @@
 //     thread-local depth counter raised (parallel_for_chunked_id in
 //     thread.cpp), and later parallel work submitted from that thread runs on
 //     that thread alone.
-//   - A tile whose read throws stays in the ImageCache with no pixels
-//     (add_tile_to_cache and find_tile in libtexture). The next lookup of it
-//     dereferences null from the same thread and waits forever from another.
+//   - A tile whose read throws stays in the ImageCache and is never marked
+//     ready (ImageCacheTile::read and find_tile in libtexture). While it is
+//     one of the thread's two latest tiles, find_tile hands it out unchecked:
+//     the next read dereferences null if the tile's own allocation threw, and
+//     succeeds with uninitialised pixels if the file reader did. Any other
+//     lookup of it waits forever. After a caught exception, every later read
+//     of that file has to be refused.
 //
 // Nor does it cover a failed assertion, a stack overflow, an unchecked malloc
 // inside OpenImageIO, a throw in a destructor, or Rust's own allocator, which
-// aborts.
+// aborts. A `rust::String` allocates with it, so a failure whose reason goes
+// into one still ends the process when not even that much memory is left.
 
 #include <OpenImageIO/imageio.h>
 #include <OpenImageIO/strutil.h>
@@ -44,11 +54,18 @@
 #include <type_traits>
 #include <utility>
 
+// Keeps the handler out of the shims, so that a call that succeeds stays cheap.
+#if defined(_MSC_VER)
+#    define OIIO_BIND_COLD __declspec(noinline)
+#else
+#    define OIIO_BIND_COLD __attribute__((noinline, cold))
+#endif
+
 namespace oiio::detail {
 
 // "operation: reason" in a fixed buffer, cut short if it does not fit. The
-// handler building it is most often there because memory ran out, so it must
-// not allocate.
+// handler building it is most often there because memory ran out, so the text
+// is built without allocating. Storing it is up to the channel.
 class FailureText {
 public:
     FailureText(const char* operation, const char* reason) noexcept
@@ -76,7 +93,7 @@ private:
 
 // Where a failure is recorded, besides the value returned.
 //
-// A `rust::String& error` parameter. The lossy conversion is noexcept, and
+// A `rust::String& error` parameter. The lossy conversion does not throw, and
 // accepts text cut in the middle of a character.
 inline void
 record_failure(rust::String& error, const FailureText& text) noexcept
@@ -86,7 +103,11 @@ record_failure(rust::String& error, const FailureText& text) noexcept
 
 // An object with errorfmt: ImageBuf, ImageInput or ImageOutput. errorfmt
 // allocates and can throw in turn; the failure is then reported without a
-// message.
+// message. ImageCache and TextureSystem have no way to be handed an error, so
+// neither compiles as a channel.
+//
+// A shim returning nothing leaves the reason here and nowhere else, so its safe
+// caller looks for it after the call.
 template<typename Object>
 auto
 record_failure(const Object& object, const FailureText& text) noexcept
@@ -135,50 +156,88 @@ begin_call(const Channel&) noexcept
 {
 }
 
-// Run `body` and return what it returns. If it throws, record the reason in
-// `channel` and return `fallback`, which must be a value the caller takes for
-// a failure wherever the return type has one.
-template<typename Channel, typename Body>
-std::invoke_result_t<Body&>
-guarded(Channel&& channel, const char* operation,
-        std::enable_if_t<!std::is_void_v<std::invoke_result_t<Body&>>,
-                         std::invoke_result_t<Body&>>
-            fallback,
-        Body&& body) noexcept
+template<typename Channel>
+OIIO_BIND_COLD void
+report(Channel& channel, const char* operation, const char* reason) noexcept
 {
+    record_failure(channel, FailureText(operation, reason));
+}
+
+// Refuse a lambda whose result does not become a `Result` safely. The
+// constructors of rust::Str and rust::String from C++ text throw on invalid
+// UTF-8 and end the process on a null pointer, and a reference to a copy
+// dangles.
+template<typename Result, typename Body>
+constexpr void
+check_result() noexcept
+{
+    using Returned = std::invoke_result_t<Body&>;
+    if constexpr (std::is_reference_v<Result> || std::is_void_v<Result>
+                  || std::is_void_v<Returned>) {
+        static_assert(std::is_same_v<Returned, Result>,
+                      "the lambda does not return the shim's type; for a "
+                      "reference, declare it: [&]() -> const T& { ... }");
+    } else {
+        static_assert(std::is_same_v<Returned, Result>
+                          || std::is_nothrow_constructible_v<Result, Returned>,
+                      "the lambda's result needs a conversion that can throw; "
+                      "build the shim's return type inside the lambda");
+    }
+}
+
+// Run `body`, or `otherwise` if it throws.
+template<typename Result, typename Channel, typename Otherwise, typename Body>
+Result
+attempt(Channel& channel, const char* operation, const Otherwise& otherwise,
+        Body& body) noexcept
+{
+    check_result<Result, Body>();
     begin_call(channel);
     try {
         return body();
     } catch (const std::exception& exception) {
-        record_failure(channel, FailureText(operation, exception.what()));
+        report(channel, operation, exception.what());
     } catch (...) {
-        record_failure(channel,
-                       FailureText(operation,
-                                   "OpenImageIO raised an unrecognised "
-                                   "exception"));
+        report(channel, operation,
+               "OpenImageIO raised an unrecognised exception");
     }
-    return std::forward<std::invoke_result_t<Body&>>(fallback);
+    return otherwise();
+}
+
+// Run `body` and return what it returns, as the shim's return type `Result`.
+// If it throws, record the reason in `channel` and return `fallback`, which
+// must be a value the caller takes for a failure wherever the type has one.
+template<typename Result, typename Channel, typename Fallback, typename Body>
+Result
+guarded(Channel&& channel, const char* operation, Fallback&& fallback,
+        Body&& body) noexcept
+{
+    static_assert(!std::is_reference_v<Result>
+                      || std::is_lvalue_reference_v<Fallback>,
+                  "the fallback of a reference has static storage");
+    static_assert(std::is_nothrow_constructible_v<Result, Fallback>,
+                  "the fallback needs a conversion that can throw");
+    return attempt<Result>(
+        channel, operation,
+        [&fallback]() -> Result {
+            return static_cast<Result>(std::forward<Fallback>(fallback));
+        },
+        body);
 }
 
 // The same with the return type's empty value for a fallback: false, zero, a
 // null pointer, an empty string, vector or slice.
-template<typename Channel, typename Body>
-std::invoke_result_t<Body&>
+template<typename Result, typename Channel, typename Body>
+Result
 guarded(Channel&& channel, const char* operation, Body&& body) noexcept
 {
-    using Result = std::invoke_result_t<Body&>;
-    if constexpr (std::is_void_v<Result>) {
-        const auto run = [&body]() {
-            body();
-            return true;
-        };
-        guarded(channel, operation, false, run);
-    } else {
-        static_assert(!std::is_reference_v<Result>,
-                      "a shim returning a reference names its fallback");
-        return guarded(channel, operation, Result(),
-                       std::forward<Body>(body));
-    }
+    static_assert(!std::is_reference_v<Result>,
+                  "a shim returning a reference names its fallback");
+    static_assert(std::is_void_v<Result>
+                      || std::is_nothrow_default_constructible_v<Result>,
+                  "the empty value can throw; name a fallback");
+    return attempt<Result>(
+        channel, operation, []() -> Result { return Result(); }, body);
 }
 
 // For a shim whose returned string is itself an error message. An empty one
@@ -188,9 +247,9 @@ template<typename Body>
 rust::String
 guarded_message(const char* operation, Body&& body) noexcept
 {
-    rust::String message;
-    guarded(message, operation, [&message, &body]() { message = body(); });
-    return message;
+    rust::String failure;
+    return attempt<rust::String>(
+        failure, operation, [&failure]() { return std::move(failure); }, body);
 }
 
 }  // namespace oiio::detail

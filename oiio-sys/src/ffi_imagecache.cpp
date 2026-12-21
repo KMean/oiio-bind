@@ -1,4 +1,5 @@
 #include "ffi_imagecache.h"
+#include "ffi_guard.h"
 #include "ffi_pixel.h"
 #include "ffi_ripmap_guard.h"
 
@@ -422,20 +423,20 @@ imagecache_imagespec_with_handle(ImageCache& imagecache, ImageHandle* file,
     return imagecache.imagespec(file, thread_info, subimage, miplevel, native);
 }
 
+// False alone means that the file has no thumbnail. ImageCache has no way to be
+// handed an error, so the reason for a throw goes on the thumbnail instead.
 bool
 imagecache_get_thumbnail(ImageCache& imagecache, rust::Str filename,
                          ImageBuf& thumbnail, int subimage)
 {
-    OIIO::ustring c_filename(filename.data(), filename.size());
-    if (detail::malformed_udim_pattern(
-            OIIO::string_view(filename.data(), filename.size())))
-        return false;
-    // Regex barrier: see the note in imagecache_get_image_info.
-    try {
+    return detail::guarded<bool>(thumbnail, "decode thumbnail", [&] {
+        // Stopped before find_file: see the note in imagecache_get_image_info.
+        if (detail::malformed_udim_pattern(
+                OIIO::string_view(filename.data(), filename.size())))
+            return false;
+        OIIO::ustring c_filename(filename.data(), filename.size());
         return imagecache.get_thumbnail(c_filename, thumbnail, subimage);
-    } catch (const std::exception&) {
-        return false;
-    }
+    });
 }
 
 bool

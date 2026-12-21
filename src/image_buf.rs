@@ -1436,7 +1436,9 @@ impl ImageBuf {
         self.require_flat("write a pixel")?;
         self.require_inside("write a pixel", x, y)?;
         sys::imagebuf::imagebuf_setpixel(self.inner_mut(), x, y, 0, values);
-        Ok(())
+        // The write triggers the deferred file read, as the point reads do,
+        // and its failure is only on the buffer.
+        self.require_filled("write a pixel")
     }
 
     /// A bilinearly interpolated pixel at a continuous coordinate, written

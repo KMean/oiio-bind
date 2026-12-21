@@ -936,6 +936,10 @@ fn a_failed_read_cannot_leak_through_point_access_or_write_to() {
         .is_err());
     assert!(blended.iter().all(|value| *value == 0.0), "scrubbed");
 
+    // A write triggers the same read, and used to report success.
+    let mut buffer = ImageBuf::from_path(&cut).unwrap();
+    assert!(buffer.set_pixel_at(0, 0, &[1.0; 3]).is_err());
+
     let mut buffer = ImageBuf::from_path(&cut).unwrap();
     let mut output = oiio::ImageOutput::create(&scratch.file("published.exr"), &spec).unwrap();
     assert!(
