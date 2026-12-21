@@ -576,6 +576,28 @@ fn a_deep_paste_that_misses_its_destination_changes_nothing() {
         .expect("the flat path succeeds for the same arguments");
 }
 
+/// The deep path computes its destination region the same way the flat one
+/// does, in `int`. A position that moves the source past `i32::MAX` is
+/// refused; one that ends exactly there is pasted with every sample.
+#[test]
+fn a_deep_paste_is_bounded_by_i32() {
+    let src = deep_image(8, 4, 2);
+
+    let mut dst = ImageBuf::empty().unwrap();
+    let error = algo::paste(&mut dst, [i32::MAX - 3, 0, 0], 0, &src, None)
+        .expect_err("the region would end past i32::MAX");
+    assert!(error.to_string().contains("paste position"), "{error}");
+    assert!(
+        !dst.is_initialized(),
+        "a refused paste sized the destination"
+    );
+
+    let position = [i32::MAX - 8, i32::MAX - 4, 0];
+    algo::paste(&mut dst, position, 0, &src, None).expect("a region that ends at i32::MAX");
+    assert_eq!(dst.spec().unwrap().origin(), position);
+    assert_eq!(samples_in(&dst), 8 * 4 * 2);
+}
+
 /// A source channel subset cannot be honoured either, for the same reason a
 /// channel offset cannot: the deep copy is whole-pixel.
 ///

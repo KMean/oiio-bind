@@ -2,6 +2,74 @@
 
 This fork's changes, newest first.
 
+## Unreleased
+
+### Filter and kernel extents are bounded
+
+- A `filter_width` given to `resize`, `fit`, `warp`, `rotate` or `st_warp`
+  must be finite and not negative, and is refused past 65534. OpenImageIO
+  turns the width into an int without a defined result for infinity or NaN,
+  and `resize` keeps one float per vertical tap on the thread's stack: a
+  `filter_width` of 10^6 ended the process with a stack overflow on 3.2.3.0
+  and 3.1.12.
+- `Some(0.0)` still selects the filter's own width, as `None` does. Negative
+  widths, which also selected it, are now refused.
+- The extents of `make_kernel` and the width of `unsharp_mask` must be
+  finite and not negative, and are refused past 65534, the same limit;
+  zero still takes the filter's own width. `make_kernel` also refuses a
+  kernel of more than `i32::MAX` taps.
+- `resize` and inexact `fit` refuse a filter, given or default, that spans
+  more than 65536 source rows at the vertical scale factor, or more than
+  `i32::MAX` horizontal taps times the columns written. The default lanczos3
+  reducing a 1 by 100000 image to 1 by 1 overflowed the stack the same way.
+- `histogram` refuses a range that is not finite, or whose span or bins per
+  unit is not finite in `f32`, and more than 2^24 bins. OpenImageIO let
+  these through and put every pixel in the first bin under a success, or
+  binned without a defined result.
+
+### Process-wide settings
+
+- The setters in `oiio::config` now take one lock of the crate's own.
+  OpenImageIO resizes its thread pool before taking its attribute lock, and
+  several threads calling `set_threads`, or setting `options` to a string
+  naming `threads`, at once crashed the process. Changing the thread count
+  while OpenImageIO parallel work runs on another thread is still a race,
+  and the module documentation now says so.
+- `set_attribute_string("options", ...)` is refused when the string would
+  set a refused name, so `imagebuf:use_imagecache` can no longer be turned on
+  that way. `ImageBuf::from_path`, `from_path_at` and the read methods of a
+  buffer attached to a file return an error while that attribute is on, which
+  the `OPENIMAGEIO_OPTIONS` environment variable can still do when
+  OpenImageIO loads, and code calling OpenImageIO directly can do at any time.
+
+### Window ends past `i32::MAX`
+
+- A spec whose data or display window ends past `i32::MAX` on any axis is
+  refused with `Error::InvalidImageSpec` by `ImageBuf::new`, `DeepImage::new`,
+  `ImageOutput::create` and the other calls that hand a spec to
+  OpenImageIO. OpenImageIO computes the end as origin plus size in `int`,
+  which overflowed and wrapped below the beginning. An end of exactly
+  `i32::MAX`, and negative origins, are accepted.
+- `ImageSpec::with_full_window` returns that error itself for a display
+  window that ends past `i32::MAX`, rather than leaving it to the call that
+  uses the spec.
+- `ImageBuf::set_origin`, through `oiio-sys`'s `imagebuf_set_origin`,
+  refuses such an origin and leaves the buffer unchanged. It still returns
+  nothing; the reason is recorded on the buffer and reported by the next
+  failing operation on it.
+- New `ImageBuf::try_set_origin`, which makes the same check and returns
+  `Error::InvalidImageSpec`, leaving the buffer unchanged.
+- `algo::paste` refuses a position that moves the source region past
+  `i32::MAX` or below `i32::MIN` on any axis, with
+  `Error::InvalidImageSpec`, and `oiio-sys`'s `imagebufalgo_paste` refuses
+  the same on both its flat and deep paths. OpenImageIO computes the
+  destination region in `int`; a flat paste into an empty destination at
+  `x = i32::MAX - 3` built a destination whose window ended past
+  `i32::MAX` and reported success with nothing copied.
+- The error for a pixel coordinate outside the data window no longer
+  overflows while computing the window's end, which panicked in a debug
+  build.
+
 ## 0.4.0 — 2026-12-08
 
 `oiio` moves to 0.4.0 and `oiio-sys` to 0.5.0. Both are minor bumps, which

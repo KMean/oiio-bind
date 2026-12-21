@@ -737,7 +737,33 @@ pub fn deep_holdout(
 ///
 /// `normalize` scales the kernel to sum to one. Leave it off for a kernel that
 /// is meant to sum to zero, such as `"laplacian"`.
+///
+/// `width` and `height` must be finite and not negative; zero takes the
+/// filter's own width. Each is refused past 65534, the limit a `filter_width`
+/// has, and so is a kernel of more than `i32::MAX` taps in all.
 pub fn make_kernel(name: &str, width: f32, height: f32, normalize: bool) -> Result<ImageBuf> {
+    let width = filter_extent(
+        "make kernel",
+        &format!("the {name:?} kernel's width"),
+        width,
+    )?;
+    let height = filter_extent(
+        "make kernel",
+        &format!("the {name:?} kernel's height"),
+        height,
+    )?;
+    // The kernel is ceil(width) by ceil(height), each rounded up to odd, and
+    // OpenImageIO's fallback box for an unknown name divides by their product
+    // taken in int (imagebufalgo.cpp:946-951 and :993 at v3.2.3.0). This keeps
+    // that product defined. It does not keep the kernel's allocation from
+    // failing, which up to i32::MAX floats is about 8.6 GB.
+    let side = |extent: f32| (extent.ceil().max(1.0) as u64) | 1;
+    if side(width) * side(height) > i32::MAX as u64 {
+        return Err(Error::InvalidImageSpec(format!(
+            "make kernel: a {name:?} kernel of {width} by {height} has more than \
+             i32::MAX taps"
+        )));
+    }
     let mut kernel = ImageBuf::empty()?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_make_kernel(
@@ -810,7 +836,8 @@ pub fn laplacian(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result
 /// source and, for a wider destination type, read past its end.
 ///
 /// A `"median"` width must be above 1, and a `"binomial"` width at most 127,
-/// whose taps still sum within the range of `f32`.
+/// whose taps still sum within the range of `f32`. Any width must be finite,
+/// not negative, and at most 65534, as [`make_kernel`] describes.
 pub fn unsharp_mask(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -820,6 +847,11 @@ pub fn unsharp_mask(
     threshold: f32,
     roi: Option<Roi>,
 ) -> Result<()> {
+    let width = filter_extent(
+        "unsharp mask",
+        &format!("the {kernel:?} blur's width"),
+        width,
+    )?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_unsharp_mask(
@@ -929,6 +961,49 @@ fn window(operation: &str, width: u32, height: Option<u32>) -> Result<(i32, i32)
         to_i32(width)?,
         height.map(to_i32).transpose()?.unwrap_or(-1),
     ))
+}
+
+/// The most taps a filter or kernel extent may span on one axis, counted as
+/// resize counts them at a scale of one: `2 * ceil(extent / 2) + 1`.
+///
+/// OpenImageIO turns every extent into an int with `(int)ceilf`, which has no
+/// defined result for infinity or NaN, and sizes buffers from the result
+/// without a bound. resize keeps one float per vertical tap on the thread's
+/// stack (`OIIO_ALLOCA(float, ytaps)`, imagebufalgo_xform.cpp:625 at
+/// v3.2.3.0), so a `filter_width` of 10^6 overflowed the stack and ended the
+/// process. This is the budget the median window has, 65536 floats, half the
+/// smallest thread stack OpenImageIO runs on. A width applies to both axes,
+/// so it is held to this on both. The shim applies it again to the vertical
+/// taps of the filter resize builds, at the scale it uses.
+const MAX_FILTER_TAPS: f64 = 65536.0;
+
+/// Check a filter or kernel extent: finite, not negative, and within
+/// [`MAX_FILTER_TAPS`]. Zero is passed on; where OpenImageIO accepts it, it
+/// means the filter's own width.
+fn filter_extent(operation: &str, parameter: &str, extent: f32) -> Result<f32> {
+    if !extent.is_finite() || extent < 0.0 {
+        return Err(Error::InvalidImageSpec(format!(
+            "{operation}: {parameter} must be finite and not negative, got {extent}"
+        )));
+    }
+    let taps = 2.0 * (f64::from(extent) / 2.0).ceil() + 1.0;
+    if taps > MAX_FILTER_TAPS {
+        return Err(Error::InvalidImageSpec(format!(
+            "{operation}: {parameter} {extent} spans {taps} taps, and the most \
+             OpenImageIO is given here is {MAX_FILTER_TAPS}"
+        )));
+    }
+    Ok(extent)
+}
+
+/// A `filter_width` as the shims take it: `None` is 0, which selects the
+/// filter's own width, and so does `Some(0.0)`. A given width must be finite,
+/// not negative and within [`MAX_FILTER_TAPS`].
+fn checked_filter_width(operation: &str, width: Option<f32>) -> Result<f32> {
+    match width {
+        None => Ok(0.0),
+        Some(width) => filter_extent(operation, "filter_width", width),
+    }
 }
 
 /// Transform one channel into the frequency domain.
@@ -1253,6 +1328,10 @@ pub fn pixel_stats(src: &ImageBuf, roi: Option<Roi>) -> Result<PixelStats> {
     })
 }
 
+/// The most bins [`histogram`] takes: 2^24. An `f32` holds every whole number
+/// up to it, and only even ones past it.
+const MAX_HISTOGRAM_BINS: u32 = 1 << 24;
+
 /// Count how many pixels of one channel fall in each of `bins` equal buckets
 /// spanning `range`.
 ///
@@ -1261,6 +1340,17 @@ pub fn pixel_stats(src: &ImageBuf, roi: Option<Roi>) -> Result<PixelStats> {
 ///
 /// `ignore_empty` skips pixels that are zero in every channel of the region,
 /// which is how to exclude the transparent surround of a render.
+///
+/// `range` must be finite, and so must its span and `bins` divided by that
+/// span, both in `f32`; `bins` must be at most 2^24. OpenImageIO takes
+/// `ratio = bins / (end - start)` and bins a value with
+/// `int((value - start) * ratio)`, in `f32` (imagebufalgo_compare.cpp:920 and
+/// :935 at v3.2.3.0), which has no defined result for NaN or infinity, and
+/// its only range check, `end <= start`, lets NaN through. A span past
+/// `f32::MAX`, such as `f32::MIN..f32::MAX`, makes `ratio` zero, and a span
+/// so small that `ratio` overflows makes the product infinite: either put
+/// every pixel in the first bin under a success. Past 2^24 an `f32` holds
+/// only even whole numbers, so some bins could never be counted into.
 pub fn histogram(
     src: &ImageBuf,
     channel: u32,
@@ -1271,6 +1361,27 @@ pub fn histogram(
 ) -> Result<Vec<u64>> {
     let channel = i32::try_from(channel)
         .map_err(|_| Error::InvalidImageSpec("channel exceeds i32::MAX".to_owned()))?;
+    if !range.start.is_finite() || !range.end.is_finite() {
+        return Err(Error::InvalidImageSpec(format!(
+            "histogram: the range must be finite, got {range:?}"
+        )));
+    }
+    if bins > MAX_HISTOGRAM_BINS {
+        return Err(Error::InvalidImageSpec(format!(
+            "histogram: {bins} bins is more than the {MAX_HISTOGRAM_BINS} an f32 \
+             index can tell apart"
+        )));
+    }
+    // The span and ratio OpenImageIO computes, in f32 as it does. bins is at
+    // most 2^24 here, so it converts exactly.
+    let span = range.end - range.start;
+    let ratio = bins as f32 / span;
+    if !span.is_finite() || !ratio.is_finite() {
+        return Err(Error::InvalidImageSpec(format!(
+            "histogram: the range {range:?} spans {span}, and {bins} bins over it \
+             are {ratio} per unit; both must be finite"
+        )));
+    }
     let bins = i32::try_from(bins)
         .map_err(|_| Error::InvalidImageSpec("bin count exceeds i32::MAX".to_owned()))?;
     let roi = region_in(roi, src)?;
@@ -1515,7 +1626,8 @@ pub fn reorient(dst: &mut ImageBuf, src: &ImageBuf) -> Result<()> {
 pub struct WarpOptions<'a> {
     /// The reconstruction filter's name. `None` means `lanczos3`.
     pub filter: Option<&'a str>,
-    /// The filter's width. `None` means that filter's own.
+    /// The filter's width. `None` or `Some(0.0)` means that filter's own. A
+    /// given width must be finite, not negative and at most 65534.
     pub filter_width: Option<f32>,
     /// What lies outside the source: `"black"`, `"clamp"`, `"periodic"` or
     /// `"mirror"`. `None` leaves OpenImageIO's default.
@@ -1558,6 +1670,7 @@ pub fn rotate(
                 .to_owned(),
         ));
     }
+    let filter_width = checked_filter_width("rotate", options.filter_width)?;
     let roi = region_in(roi, dst)?;
     let [center_x, center_y] = center.unwrap_or([0.0, 0.0]);
     let succeeded = unsafe {
@@ -1569,7 +1682,7 @@ pub fn rotate(
             center_x,
             center_y,
             options.filter.unwrap_or_default(),
-            options.filter_width.unwrap_or(0.0),
+            filter_width,
             options.recompute_region,
             &roi,
             ALL_THREADS,
@@ -1590,6 +1703,7 @@ pub fn warp(
     options: &WarpOptions<'_>,
     roi: Option<Roi>,
 ) -> Result<()> {
+    let filter_width = checked_filter_width("warp", options.filter_width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_warp(
@@ -1597,7 +1711,7 @@ pub fn warp(
             src.inner(),
             matrix,
             options.filter.unwrap_or_default(),
-            options.filter_width.unwrap_or(0.0),
+            filter_width,
             options.wrap.unwrap_or_default(),
             options.edge_clamp,
             options.recompute_region,
@@ -1634,6 +1748,7 @@ pub fn st_warp(
         i32::try_from(value)
             .map_err(|_| Error::InvalidImageSpec(format!("{name} exceeds i32::MAX")))
     };
+    let filter_width = checked_filter_width("st_warp", options.filter_width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_st_warp(
@@ -1641,7 +1756,7 @@ pub fn st_warp(
             src.inner(),
             coordinates.inner(),
             options.filter.unwrap_or_default(),
-            options.filter_width.unwrap_or(0.0),
+            filter_width,
             index("s channel", channels[0])?,
             index("t channel", channels[1])?,
             flip[0],
@@ -1979,6 +2094,15 @@ pub fn saturate(
 /// destination's first. It may not be negative enough to put every source
 /// channel outside the destination: OpenImageIO would size the destination
 /// from a negative channel count and terminate the process.
+///
+/// The source region moved by `position` must stay within `i32` on every
+/// axis, so its end may be at most `i32::MAX` and its begin at least
+/// `i32::MIN`. OpenImageIO computes that region in `int`, where it would
+/// wrap; a position outside those bounds returns
+/// [`Error::InvalidImageSpec`] and leaves `dst` unchanged. A region that
+/// begins at x = `i32::MIN` cannot size an empty destination, because
+/// OpenImageIO uses that value to mark a region as undefined; paste it into
+/// an allocated one.
 pub fn paste(
     dst: &mut ImageBuf,
     position: [i32; 3],
@@ -1986,6 +2110,7 @@ pub fn paste(
     src: &ImageBuf,
     src_roi: Option<Roi>,
 ) -> Result<()> {
+    paste_region_fits(position, src, src_roi.as_ref())?;
     let src_roi = region(src_roi);
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_paste(
@@ -2000,6 +2125,43 @@ pub fn paste(
         )
     };
     finish(dst, "paste", succeeded)
+}
+
+/// Check that the source region of a paste, moved by `position`, lands
+/// within `i32` on every axis.
+///
+/// OpenImageIO computes the destination region in `int` as the source
+/// region's begin plus the position, and that plus the width
+/// (`imagebufalgo_copy.cpp:148-150` at v3.2.3.0). A source that is not
+/// allocated and has no region is left to the shim, which applies the same
+/// check.
+fn paste_region_fits(position: [i32; 3], src: &ImageBuf, src_roi: Option<&Roi>) -> Result<()> {
+    let span = |range: std::ops::Range<i32>| (i64::from(range.start), i64::from(range.end));
+    let ranges = match src_roi {
+        Some(roi) => [span(roi.x()), span(roi.y()), span(roi.z())],
+        None if src.is_initialized() => {
+            let spec = src.spec()?;
+            let mut ranges = [(0, 0); 3];
+            for ((range, origin), size) in
+                ranges.iter_mut().zip(spec.origin()).zip(spec.dimensions())
+            {
+                *range = (i64::from(origin), i64::from(origin) + i64::from(size));
+            }
+            ranges
+        }
+        None => return Ok(()),
+    };
+    for ((axis, offset), (start, end)) in ["x", "y", "z"].into_iter().zip(position).zip(ranges) {
+        let landed_begin = start + i64::from(offset);
+        let landed_end = end + i64::from(offset);
+        if landed_begin < i64::from(i32::MIN) || landed_end > i64::from(i32::MAX) {
+            return Err(Error::InvalidImageSpec(format!(
+                "paste position {position:?} puts the source's {axis} range \
+                 {start}..{end} at {landed_begin}..{landed_end}, outside the range of i32"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Extract a region and move it to the origin.
@@ -2184,6 +2346,15 @@ pub enum ChannelSource {
 /// disk reaches a source pixel from every output pixel. A non-separable filter
 /// (`"disk"`, `"radial-lanczos3"`) is also refused when the two scale factors
 /// give it a different radius, in whole source pixels, across than down.
+///
+/// A `filter_width` of `None` or `Some(0.0)` selects the filter's own width,
+/// and a given one must be finite, not negative and at most 65534. The
+/// filter, given or default, is also refused when it would span more than
+/// 65536 source rows at the vertical scale factor, or more than `i32::MAX`
+/// horizontal taps times the columns written: OpenImageIO keeps one float per
+/// vertical tap on a thread's stack, and sizes the buffer of horizontal taps
+/// in int. Reducing the height more than about 10000 times in one step with
+/// `"lanczos3"` meets that; resize in steps.
 pub fn resize(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -2191,13 +2362,14 @@ pub fn resize(
     filter_width: Option<f32>,
     roi: Option<Roi>,
 ) -> Result<()> {
+    let filter_width = checked_filter_width("resize", filter_width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_resize(
             dst.inner_mut(),
             src.inner(),
             filter_name.unwrap_or(""),
-            filter_width.unwrap_or(0.0),
+            filter_width,
             &roi,
             ALL_THREADS,
         )
@@ -2210,7 +2382,9 @@ pub fn resize(
 /// With `exact` false the image is resized to whole pixels by the same code
 /// as [`resize`], and refused in the same cases: a filter that reaches no
 /// source pixel from some output pixels, or a non-separable filter whose
-/// radius differs across and down.
+/// radius differs across and down, or a filter too wide for the scale factor.
+/// A `filter_width` of `None` or `Some(0.0)` selects the filter's own width,
+/// and a given one must be finite, not negative and at most 65534.
 pub fn fit(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -2220,13 +2394,14 @@ pub fn fit(
     exact: bool,
     roi: Option<Roi>,
 ) -> Result<()> {
+    let filter_width = checked_filter_width("fit", filter_width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_fit(
             dst.inner_mut(),
             src.inner(),
             filter_name.unwrap_or(""),
-            filter_width.unwrap_or(0.0),
+            filter_width,
             mode.name(),
             exact,
             &roi,
