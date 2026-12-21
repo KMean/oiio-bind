@@ -14,7 +14,7 @@ use std::time::Duration;
 use common::child::{is_alone, limit_memory, run_alone};
 use common::ScratchDir;
 use oiio::{
-    Derivatives, ImageCache, ImageOutput, ImageSpec, PixelFormat, Roi, TextureOptions,
+    Derivatives, ImageBuf, ImageCache, ImageOutput, ImageSpec, PixelFormat, Roi, TextureOptions,
     TextureSystem,
 };
 
@@ -70,7 +70,6 @@ fn read_through_a_cache(headroom: usize) {
         .unwrap();
 
     if !limit_memory(headroom) {
-        eprintln!("skipping: this system does not limit a process's memory");
         return;
     }
     let error = cache
@@ -108,6 +107,11 @@ fn read_through_a_cache(headroom: usize) {
     let error = cache
         .exists(&small)
         .expect_err("the failed cache answered a query");
+    assert!(error.to_string().contains(REFUSED), "{error}");
+    let error = cache
+        .handle(&small)
+        .map(drop)
+        .expect_err("the failed cache gave out a handle");
     assert!(error.to_string().contains(REFUSED), "{error}");
 
     // Another cache is unaffected, before and after the failed one goes.
@@ -160,7 +164,11 @@ fn child_texture_lookup() {
     let scratch = ScratchDir::new("exceptiontexture");
     let large = write_single_tile(&scratch, "large.tif", 8192);
     let small = write_single_tile(&scratch, "small.tif", 16);
-    let textures = TextureSystem::new().unwrap();
+    let mut textures = TextureSystem::new().unwrap();
+    for tile in ["1001", "1002"] {
+        write_single_tile(&scratch, &format!("set.{tile}.tif"), 16);
+    }
+    let set = scratch.file("set.<UDIM>.tif");
     let handle = textures.handle(&large).unwrap();
     // With a missing color, a lookup that hid the exception would succeed.
     let options = TextureOptions::default().with_missing_color(Some(vec![0.25; 4]));
@@ -171,7 +179,6 @@ fn child_texture_lookup() {
         .unwrap();
 
     if !limit_memory(200 * MIB) {
-        eprintln!("skipping: this system does not limit a process's memory");
         return;
     }
     let error = textures
@@ -190,13 +197,26 @@ fn child_texture_lookup() {
         .texture(&options, 0.5, 0.5, point, &mut texel)
         .expect_err("the unfinished tile was sampled by handle");
     assert!(error.to_string().contains(REFUSED), "{error}");
-    let error = textures
-        .resolution(&small)
-        .expect_err("the failed texture system answered a query");
-    assert!(error.to_string().contains(REFUSED), "{error}");
+    let queries = [
+        ("resolution", textures.resolution(&small).map(drop)),
+        ("is_udim", textures.is_udim(&set).map(drop)),
+        (
+            "resolve_udim",
+            textures.resolve_udim(&set, 0.5, 0.5).map(drop),
+        ),
+        ("inventory_udim", textures.inventory_udim(&set).map(drop)),
+        ("handle", textures.handle(&small).map(drop)),
+    ];
+    for (query, result) in queries {
+        let error = result.expect_err(query);
+        assert!(error.to_string().contains(REFUSED), "{query}: {error}");
+    }
 
     let other = TextureSystem::new().unwrap();
     assert_eq!(other.resolution(&small).unwrap(), [16, 16]);
+    assert!(other.is_udim(&set).unwrap());
+    let error = textures.invalidate(&small, true).unwrap_err();
+    assert!(error.to_string().contains(REFUSED), "{error}");
 }
 
 #[test]
@@ -220,7 +240,6 @@ fn child_image_write() {
     let mut output = ImageOutput::create(&scratch.file("large.tif"), &spec).unwrap();
     let pixels = vec![200_u8; 64 * MIB];
     if !limit_memory(16 * MIB) {
-        eprintln!("skipping: this system does not limit a process's memory");
         return;
     }
     let result = output.write_image(&pixels);
@@ -238,5 +257,79 @@ fn child_image_write() {
 fn an_image_that_cannot_be_written_is_an_error() {
     if !is_alone() {
         run_alone("child_image_write");
+    }
+}
+
+/// A thumbnail to write is an image like another, and may be a file that is
+/// still to be read. This one is 16 by 16 pixels in a tile of 4096 by 4096.
+#[test]
+fn child_thumbnail_write() {
+    if !is_alone() {
+        return;
+    }
+    let scratch = ScratchDir::new("exceptionthumbnail");
+    let path = scratch.file("tile.tif");
+    let pixels = [200_u8; 16 * 16 * 4];
+    let spec = ImageSpec::new(16, 16, 4, PixelFormat::U8).unwrap();
+    let tiled = spec.clone().with_tile_size([4096, 4096, 1]).unwrap();
+    common::write_image(&path, &tiled, &pixels).unwrap();
+    let thumbnail = ImageBuf::from_path(&path).unwrap();
+    let mut output = ImageOutput::create(&scratch.file("image.tga"), &spec).unwrap();
+    if !limit_memory(12 * MIB) {
+        return;
+    }
+    for _ in 0..2 {
+        let error = output
+            .set_thumbnail(&thumbnail)
+            .expect_err("a thumbnail with no room to be read was stored");
+        assert!(error.to_string().contains("store thumbnail: "), "{error}");
+        assert!(!thumbnail.pixels_valid());
+    }
+    output.write_image(&pixels).unwrap();
+    output.close().unwrap();
+}
+
+#[test]
+fn a_thumbnail_that_cannot_be_read_is_not_stored() {
+    if !is_alone() {
+        run_alone("child_thumbnail_write");
+    }
+}
+
+/// The cache asks an open file for its thumbnail, and opens it again if it was
+/// closed for others in the meantime. The PNM reader opens a file by reading
+/// all of it, here 48 MiB.
+#[test]
+fn child_cached_thumbnail() {
+    if !is_alone() {
+        return;
+    }
+    let scratch = ScratchDir::new("exceptioncachethumb");
+    let path = scratch.file("large.ppm");
+    let spec = ImageSpec::new(4096, 4096, 3, PixelFormat::U8).unwrap();
+    common::write_image(&path, &spec, &vec![200_u8; 48 * MIB]).unwrap();
+    let cache = ImageCache::builder().max_open_files(1).build().unwrap();
+    assert!(cache.thumbnail(&path, 0).unwrap().is_none());
+    for number in 0..3 {
+        let other = write_single_tile(&scratch, &format!("other{number}.tif"), 16);
+        assert!(cache.exists(&other).unwrap());
+    }
+    if !limit_memory(16 * MIB) {
+        return;
+    }
+    let Err(error) = cache.thumbnail(&path, 0) else {
+        panic!("a file with no room to be read answered about its thumbnail");
+    };
+    assert!(error.to_string().contains("alloc"), "{error}");
+    let Err(error) = cache.thumbnail(&path, 0) else {
+        panic!("the failed cache answered about a thumbnail");
+    };
+    assert!(error.to_string().contains(REFUSED), "{error}");
+}
+
+#[test]
+fn a_cached_file_that_cannot_be_opened_for_its_thumbnail_is_an_error() {
+    if !is_alone() {
+        run_alone("child_cached_thumbnail");
     }
 }

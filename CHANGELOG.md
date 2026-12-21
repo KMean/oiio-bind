@@ -20,6 +20,16 @@ This fork's changes, newest first.
   the `ImageBuf` methods, for `algo` and for `make_texture_from_buffer`.
   Changes made to the buffer's specification since it was opened are lost with
   the pixels.
+- The same holds for a deep `ImageBuf`. OpenImageIO kept sample arrays shorter
+  than the image when memory ran out for them, and the next access, such as
+  `ImageBuf::deep_sample_count`, went past their end.
+- An `ImageBuf` that was empty before an `algo` call is empty again when an
+  exception stops the call, and so is one whose new image was only partly
+  made. A deep image with no room for its samples was left on the destination
+  of `paste`, `copy`, `crop`, `deep_merge` and `deepen`, and crashed the next
+  access.
+- On 3.2, a flat result that `algo` has no room for is taken off its
+  destination too. The next pixel access divided by zero.
 - The `algo` functions read the file of an unread `ImageBuf` before
   OpenImageIO splits the work over its thread pool. An exception from a read
   inside the pool is dropped, and on 3.1.12 `algo::pixel_stats` of a 4096 by
@@ -28,6 +38,11 @@ This fork's changes, newest first.
   every later read, with an error that says so. OpenImageIO keeps the
   unfinished tile, and reading it again was an access violation or returned
   uninitialised pixels. Create a new cache to go on.
+- `TextureSystem::is_udim`, `resolve_udim`, `inventory_udim` and `invalidate`,
+  and `ImageCache::invalidate`, return an error when an exception stops them,
+  or when one stopped the texture system or cache before. The answer they had
+  then was the one for a name with no tiles. `handle` on both now gives
+  OpenImageIO's reason for a name it cannot resolve.
 - `ImageBuf::set_pixel_at` returns an error when the deferred read of the
   buffer's file fails or throws. It returned `Ok(())` for a file that is cut
   short, with the value not written, and ended the process when the read threw.
@@ -46,6 +61,11 @@ What the guard does not cover:
   `DeepImage::merge_overlap_samples` returns `Ok(())` with the samples
   unmerged when there is no memory to merge them, and the `ColorConfig`
   queries answer as they do for a name that is not there.
+  `ImageBuf::deep_sample_count` returns 0 when the samples cannot be read.
+- A flat image too large to allocate can still end the process inside
+  OpenImageIO, which goes on without its pixels. On 3.1 it does so for the
+  results of `algo::resample`, `resize`, `copy`, `crop` and `add`, and on 3.2
+  for that of `copy` when OpenImageIO was built with its contract checks.
 
 ### Filter and kernel extents are bounded
 

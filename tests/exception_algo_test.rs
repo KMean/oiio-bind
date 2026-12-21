@@ -16,7 +16,7 @@ use oiio::algo::{
     self, ChannelSource, FitMode, MosaicPattern, Noise, NonFiniteFix, OcioOptions, Operand,
 };
 use oiio::{
-    make_texture, make_texture_from_buffer, ImageBuf, ImageSpec, PixelFormat, Result,
+    make_texture, make_texture_from_buffer, ImageBuf, ImageSpec, PixelFormat, Result, Roi,
     TextureConfig, TextureMode, Wrap,
 };
 
@@ -27,19 +27,6 @@ fn image(width: u32, height: u32, channels: u32, value: f32) -> ImageBuf {
     let mut image = ImageBuf::new(&spec).unwrap();
     algo::fill(&mut image, &[value], None).unwrap();
     image
-}
-
-/// Limit the memory, or say that this system cannot and return false.
-///
-/// OpenImageIO starts its thread pool with the first image large enough to
-/// split, so one is filled before there is no room for the threads.
-fn limited(headroom: usize) -> bool {
-    image(256, 256, 1, 0.0);
-    let limited = limit_memory(headroom);
-    if !limited {
-        eprintln!("skipping: this system does not limit a process's memory");
-    }
-    limited
 }
 
 /// The call failed, and its error names the shim that caught the exception.
@@ -53,6 +40,55 @@ fn assert_caught<T>(result: Result<T>, reason: &str) {
     );
 }
 
+/// A result there is no room for is not left on its destination without the
+/// pixels, which the next access would go looking for. 3.1 marks such pixels as
+/// valid and crashes before the call returns. So does `algo::copy` on a 3.2
+/// built with its contract checks, and it is not called here.
+#[test]
+fn child_result_without_room() {
+    if !is_alone() {
+        return;
+    }
+    if !common::released_on_3_2_from(0) {
+        eprintln!("skipping: this OpenImageIO crashes in the call");
+        return;
+    }
+    let small = image(64, 64, 4, 0.5);
+    let large = ImageBuf::new(&ImageSpec::new(4096, 4096, 1, PixelFormat::U8).unwrap()).unwrap();
+    let roi = Roi::new(0..8192, 0..8192, 0..1, 0..4).unwrap();
+    type Call = fn(&mut ImageBuf, &ImageBuf, &ImageBuf, Roi) -> Result<()>;
+    let calls: [(&str, Call); 4] = [
+        ("resample", |d, s, _, roi| {
+            algo::resample(d, s, false, Some(roi))
+        }),
+        ("resize", |d, s, _, roi| {
+            algo::resize(d, s, None, None, Some(roi))
+        }),
+        ("crop", |d, s, _, roi| algo::crop(d, s, Some(roi))),
+        ("add", |d, _, l, _| algo::add(d, l, l, None)),
+    ];
+    if !limit_memory(12 * MIB) {
+        return;
+    }
+    for (name, call) in calls {
+        let mut result = ImageBuf::empty().unwrap();
+        assert!(call(&mut result, &small, &large, roi).is_err(), "{name}");
+        assert!(!result.is_initialized(), "{name}");
+        let mut pixel = [1.0; 4];
+        if result.pixel_at_into(3, 3, Wrap::Black, &mut pixel).is_ok() {
+            assert_eq!(pixel, [0.0; 4], "{name}");
+        }
+        assert!(result.set_pixel_at(3, 3, &[1.0; 4]).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn a_result_that_cannot_be_allocated_leaves_an_empty_image() {
+    if !is_alone() {
+        run_alone("child_result_without_room");
+    }
+}
+
 /// 2^24 bins are 128 MiB of counts, and the reason comes back through the
 /// shim's `error` parameter.
 #[test]
@@ -61,7 +97,7 @@ fn child_histogram() {
         return;
     }
     let small = image(4, 4, 1, 0.5);
-    if !limited(64 * MIB) {
+    if !limit_memory(64 * MIB) {
         return;
     }
     assert_caught(
@@ -88,7 +124,7 @@ fn child_resize() {
     }
     let wide = image(1 << 20, 1, 1, 0.5);
     let mut narrow = image(512, 1, 1, 0.0);
-    if !limited(12 * MIB) {
+    if !limit_memory(12 * MIB) {
         return;
     }
     assert_caught(
@@ -259,7 +295,7 @@ fn child_unreadable_file() {
     let input = open(4);
 
     // The smallest tile, of one channel, is 16 MiB.
-    if !limited(12 * MIB) {
+    if !limit_memory(12 * MIB) {
         return;
     }
     for ((channels, reason, call), (dst, src)) in READING.iter().zip(&mut reading) {
@@ -315,7 +351,7 @@ fn child_unreadable_large_file() {
     write_image(&path, &spec, &vec![200_u8; 64 * MIB]).unwrap();
     let source = ImageBuf::from_path(&path).unwrap();
     let mut destination = ImageBuf::from_path(&path).unwrap();
-    if !limited(80 * MIB) {
+    if !limit_memory(80 * MIB) {
         return;
     }
     for _ in 0..2 {
@@ -343,7 +379,7 @@ fn child_long_names() {
     let mut result = ImageBuf::empty().unwrap();
     let config = TextureConfig::default();
     let name = "a".repeat(256 * MIB);
-    if !limited(64 * MIB) {
+    if !limit_memory(64 * MIB) {
         return;
     }
     let path = Path::new(&name);

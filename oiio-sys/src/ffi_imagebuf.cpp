@@ -174,8 +174,9 @@ void
 imagebuf_reset_from_spec(ImageBuf& imagebuf, const ImageSpec& spec,
                          InitializePixels zero)
 {
-    detail::guarded<void>(imagebuf, "allocate image",
-                          [&] { imagebuf.reset(spec, zero); });
+    detail::guarded<void>(imagebuf, "allocate image", [&] {
+        detail::replacing_image(imagebuf, [&] { imagebuf.reset(spec, zero); });
+    });
 }
 
 void
@@ -414,7 +415,8 @@ bool
 imagebuf_copy(ImageBuf& imagebuf, const ImageBuf& src, TypeDesc format)
 {
     return detail::guarded<bool>(imagebuf, "copy image", [&] {
-        return detail::reading_pixels(src, [&] {
+        const detail::ReadFirst reads(src);
+        return detail::replacing_image(imagebuf, [&] {
             return imagebuf.copy(src, format);
         });
     });

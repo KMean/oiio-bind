@@ -39,9 +39,11 @@
 //     succeeds with uninitialised pixels if the file reader did. Any other
 //     lookup of it waits forever. The cache and texture shims therefore refuse
 //     a cache that an exception came out of (ffi_imagecache.h).
-//   - An ImageBuf whose file read throws can go on calling its pixels valid.
-//     A shim that may read one declares detail::PixelReads first, and one that
-//     hands it to the pool detail::ReadFirst (ffi_pixel_read_guard.h).
+//   - An ImageBuf whose file read throws can go on calling its pixels valid,
+//     and one whose deep image could not be allocated reports it all the same.
+//     A shim that may read or replace one declares detail::PixelReads first,
+//     and one that hands it to the pool detail::ReadFirst
+//     (ffi_pixel_read_guard.h).
 //
 // Nor does it cover a failed assertion, a stack overflow, an unchecked malloc
 // inside OpenImageIO, a throw in a destructor, or Rust's own allocator, which

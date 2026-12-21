@@ -187,22 +187,34 @@ impl ImageCache {
     /// lookup, which is worth doing when one image is read many times.
     pub fn handle(&self, image_path: &Path) -> Result<ImageHandle<'_>> {
         let filename = readable_path(image_path)?;
-        let inner = self.with_cache(|cache| {
+        let (inner, error) = self.with_cache(|mut cache| {
+            // Drained first, for a message about this call.
+            let _ = sys::imagecache::imagecache_geterror(cache.as_mut(), true);
             // SAFETY: a null per-thread pointer asks the cache to use its own
             // record, and a null options pointer requests the defaults.
-            unsafe {
+            let inner = unsafe {
                 sys::imagecache::imagecache_get_image_handle(
-                    cache,
+                    cache.as_mut(),
                     filename,
                     std::ptr::null_mut(),
                     std::ptr::null(),
                 )
-            }
+            };
+            let error = if inner.is_null() {
+                sys::imagecache::imagecache_geterror(cache, true)
+            } else {
+                String::new()
+            };
+            (inner, error)
         });
         if inner.is_null() {
+            let mut message = "the image cache could not resolve the file".to_owned();
+            if !error.is_empty() {
+                message = format!("{message}: {error}");
+            }
             return Err(Error::OpenImage {
                 path: image_path.to_path_buf(),
-                message: "the image cache could not resolve the file".to_owned(),
+                message,
             });
         }
 
@@ -390,10 +402,18 @@ impl ImageCache {
     /// makes both into compile errors rather than reads of freed memory.
     pub fn invalidate(&mut self, image_path: &Path, force: bool) -> Result<()> {
         let filename = path_to_utf8(image_path)?;
-        self.with_cache(|cache| {
-            sys::imagecache::imagecache_invalidate(cache, filename, force);
+        // Invalidating records no error of its own, so one that is there after
+        // it is the exception that stopped it.
+        let error = self.with_cache(|mut cache| {
+            let _ = sys::imagecache::imagecache_geterror(cache.as_mut(), true);
+            sys::imagecache::imagecache_invalidate(cache.as_mut(), filename, force);
+            sys::imagecache::imagecache_geterror(cache, true)
         });
-        Ok(())
+        if error.is_empty() {
+            Ok(())
+        } else {
+            Err(Error::operation("invalidate cached image", error))
+        }
     }
 
     /// Invalidate every image held by this cache.

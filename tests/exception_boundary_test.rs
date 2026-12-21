@@ -23,7 +23,6 @@ fn child_colour_configuration() {
     }
     let name = "a".repeat(256 * MIB);
     if !limit_memory(64 * MIB) {
-        eprintln!("skipping: this system does not limit a process's memory");
         return;
     }
     let result = ColorConfig::from_path(Path::new(&name));
@@ -65,7 +64,6 @@ fn child_pixel_write() {
     let mut image = ImageBuf::from_path(&path).unwrap();
 
     if !limit_memory(16 * MIB) {
-        eprintln!("skipping: this system does not limit a process's memory");
         return;
     }
     let error = image

@@ -1039,6 +1039,25 @@ imageinput_read_tiles_span(ImageInput& imageinput, int subimage, int miplevel,
 // machine can hold throws `std::bad_alloc` or `std::length_error` out of the
 // reader. The reason goes in `error`, because these hand their message back
 // directly.
+namespace {
+// A read that stops while it sizes the arrays of `data` leaves a pixel count
+// they do not reach, so `data` is emptied (ffi_pixel_read_guard.h).
+template<typename Read>
+bool
+read_deep_or_free(DeepData& data, Read&& read)
+{
+    try {
+        const bool succeeded = read();
+        if (!succeeded && !detail::deep_arrays_complete(data))
+            data.free();
+        return succeeded;
+    } catch (...) {
+        data.free();
+        throw;
+    }
+}
+}  // namespace
+
 bool
 imageinput_read_native_deep_scanlines(ImageInput& imageinput, int subimage,
                                       int miplevel, int ybegin, int yend, int z,
@@ -1046,9 +1065,11 @@ imageinput_read_native_deep_scanlines(ImageInput& imageinput, int subimage,
                                       rust::String& error)
 {
     return detail::guarded<bool>(error, "read deep scanlines", [&] {
-        return imageinput.read_native_deep_scanlines(subimage, miplevel, ybegin,
-                                                     yend, z, chbegin, chend,
-                                                     data);
+        return read_deep_or_free(data, [&] {
+            return imageinput.read_native_deep_scanlines(subimage, miplevel,
+                                                         ybegin, yend, z,
+                                                         chbegin, chend, data);
+        });
     });
 }
 
@@ -1060,9 +1081,12 @@ imageinput_read_native_deep_tiles(ImageInput& imageinput, int subimage,
                                   rust::String& error)
 {
     return detail::guarded<bool>(error, "read deep tiles", [&] {
-        return imageinput.read_native_deep_tiles(subimage, miplevel, xbegin,
-                                                 xend, ybegin, yend, zbegin,
-                                                 zend, chbegin, chend, data);
+        return read_deep_or_free(data, [&] {
+            return imageinput.read_native_deep_tiles(subimage, miplevel, xbegin,
+                                                     xend, ybegin, yend, zbegin,
+                                                     zend, chbegin, chend,
+                                                     data);
+        });
     });
 }
 
@@ -1072,7 +1096,9 @@ imageinput_read_native_deep_image(ImageInput& imageinput, int subimage,
                                   rust::String& error)
 {
     return detail::guarded<bool>(error, "read deep image", [&] {
-        return imageinput.read_native_deep_image(subimage, miplevel, data);
+        return read_deep_or_free(data, [&] {
+            return imageinput.read_native_deep_image(subimage, miplevel, data);
+        });
     });
 }
 

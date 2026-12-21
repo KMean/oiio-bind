@@ -1105,21 +1105,17 @@ impl ImageBuf {
                 format!("{x},{y} is outside the data window"),
             ));
         }
+        // A file-backed buffer reads its pixels on first use, which this call
+        // runs. If that read throws there is no DeepData; if it fails, the
+        // spec still says deep but the DeepData was never initialised, and its
+        // channel queries would dereference a null implementation.
+        //
         // SAFETY: a deep ImageBuf owns its DeepData for as long as it lives,
         // and the exclusive borrow of self keeps anything else from reaching
         // it while this runs. The pointer is checked for null before use.
-        let deep = unsafe { sys::imagebuf::imagebuf_deepdata_mut(self.inner_mut()).as_mut() };
+        let deep = unsafe { sys::imagebuf::imagebuf_deepdata_mut(self.inner_mut()).as_mut() }
+            .filter(|deep| sys::deepdata::deepdata_initialized(deep));
         let Some(deep) = deep else {
-            return Err(Error::operation(
-                OPERATION,
-                "the image has no deep data".to_owned(),
-            ));
-        };
-        // A file-backed buffer reads its pixels on first use, which the call
-        // above ran. If that read failed, the spec still says deep but the
-        // DeepData was never initialised, and its channel queries would
-        // dereference a null implementation.
-        if !sys::deepdata::deepdata_initialized(deep) {
             let why = self.take_error();
             return Err(Error::operation(
                 OPERATION,
@@ -1129,7 +1125,7 @@ impl ImageBuf {
                     format!("the deep pixels could not be read: {why}")
                 },
             ));
-        }
+        };
         // SAFETY: DeepData is a C++ object that is never moved out of here.
         let mut deep = unsafe { std::pin::Pin::new_unchecked(deep) };
         if sys::deepdata::deepdata_z_channel(&deep) < 0 {

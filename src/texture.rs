@@ -1065,15 +1065,29 @@ impl TextureSystem {
     /// [`TextureOptions::missing_color`] when one is set.
     pub fn handle(&self, texture_path: &Path) -> Result<TextureHandle<'_>> {
         let filename = readable_path(texture_path)?;
-        let inner = self.with_system(|system| {
+        let (inner, error) = self.with_system(|mut system| {
+            // Drained first, as in answered.
+            let _ = sys::texture::texturesystem_geterror(system.as_mut());
             // SAFETY: the name is a plain string; the returned pointer is
             // owned by the texture system, not the caller.
-            unsafe { sys::texture::texturesystem_get_texture_handle(system, filename) }
+            let inner = unsafe {
+                sys::texture::texturesystem_get_texture_handle(system.as_mut(), filename)
+            };
+            let error = if inner.is_null() {
+                sys::texture::texturesystem_geterror(system)
+            } else {
+                String::new()
+            };
+            (inner, error)
         });
         if inner.is_null() {
+            let mut message = "the texture system could not resolve the name".to_owned();
+            if !error.is_empty() {
+                message = format!("{message}: {error}");
+            }
             return Err(Error::OpenImage {
                 path: texture_path.to_path_buf(),
-                message: "the texture system could not resolve the name".to_owned(),
+                message,
             });
         }
         let handle = TextureHandle {
@@ -1097,7 +1111,9 @@ impl TextureSystem {
     /// `%(UDIM)d`, `<u>`/`<v>`/`<U>`/`<V>` and `_u##v##` spellings.
     pub fn is_udim(&self, texture_path: &Path) -> Result<bool> {
         let filename = path_to_utf8(texture_path)?;
-        Ok(self.with_system(|system| sys::texture::texturesystem_is_udim(system, filename)))
+        self.answered("query UDIM", |system| {
+            sys::texture::texturesystem_is_udim(system, filename)
+        })
     }
 
     /// The concrete tile file a UDIM pattern refers to at these texture
@@ -1108,8 +1124,9 @@ impl TextureSystem {
     /// column's tile, not `None`.
     pub fn resolve_udim(&self, pattern: &Path, s: f32, t: f32) -> Result<Option<PathBuf>> {
         let filename = path_to_utf8(pattern)?;
-        let resolved = self
-            .with_system(|system| sys::texture::texturesystem_resolve_udim(system, filename, s, t));
+        let resolved = self.answered("resolve UDIM tile", |system| {
+            sys::texture::texturesystem_resolve_udim(system, filename, s, t)
+        })?;
         Ok((!resolved.is_empty()).then(|| PathBuf::from(resolved)))
     }
 
@@ -1119,7 +1136,7 @@ impl TextureSystem {
         let mut filenames = Vec::new();
         let mut u_tiles = 0_i32;
         let mut v_tiles = 0_i32;
-        self.with_system(|system| {
+        self.answered("list UDIM tiles", |system| {
             sys::texture::texturesystem_inventory_udim(
                 system,
                 filename,
@@ -1127,7 +1144,7 @@ impl TextureSystem {
                 &mut u_tiles,
                 &mut v_tiles,
             );
-        });
+        })?;
         Ok(UdimInventory {
             tiles: filenames
                 .into_iter()
@@ -1210,10 +1227,9 @@ impl TextureSystem {
     /// holding references into; see the `Sync` justification on this type.
     pub fn invalidate(&mut self, texture_path: &Path, force: bool) -> Result<()> {
         let filename = path_to_utf8(texture_path)?;
-        self.with_system(|system| {
+        self.answered("invalidate texture", |system| {
             sys::texture::texturesystem_invalidate(system, filename, force);
-        });
-        Ok(())
+        })
     }
 
     /// Forget every texture.
@@ -1250,6 +1266,28 @@ impl TextureSystem {
             ));
         }
         Ok(Self { inner })
+    }
+
+    /// Run a call that always has an answer, and return an error instead when
+    /// an exception stopped it. The answer it left is then the one for a name
+    /// that is not there, and only the error channel tells the two apart.
+    fn answered<R>(
+        &self,
+        operation: &'static str,
+        call: impl FnOnce(std::pin::Pin<&mut sys::texture::TextureSystem>) -> R,
+    ) -> Result<R> {
+        let (answer, error) = self.with_system(|mut system| {
+            // Drained first, so that an earlier call's message is not taken
+            // for one from this call.
+            let _ = sys::texture::texturesystem_geterror(system.as_mut());
+            let answer = call(system.as_mut());
+            (answer, sys::texture::texturesystem_geterror(system))
+        });
+        if error.is_empty() {
+            Ok(answer)
+        } else {
+            Err(Error::operation(operation, error))
+        }
     }
 
     fn with_system<R>(

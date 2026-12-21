@@ -605,6 +605,18 @@ texturesystem_geterror(TextureSystem& texturesystem)
     });
 }
 
+namespace {
+// The three UDIM queries below have an answer for a file that cannot be read,
+// so what OpenImageIO recorded about it is no failure of the query. Without it,
+// texturesystem_geterror returns something after one of them only when an
+// exception stopped it.
+void
+drop_error(TextureSystem& texturesystem)
+{
+    static_cast<void>(texturesystem.geterror(true));
+}
+}  // namespace
+
 bool
 texturesystem_is_udim(TextureSystem& texturesystem, const rust::Str filename)
 {
@@ -615,8 +627,11 @@ texturesystem_is_udim(TextureSystem& texturesystem, const rust::Str filename)
         if (detail::malformed_udim_pattern(to_string_view(filename)))
             return false;
         const OIIO::ustring name(filename.data(), filename.size());
-        return detail::use_cache(texturesystem,
-                                 [&] { return texturesystem.is_udim(name); });
+        return detail::use_cache(texturesystem, [&] {
+            const bool answer = texturesystem.is_udim(name);
+            drop_error(texturesystem);
+            return answer;
+        });
     });
 }
 
@@ -632,6 +647,7 @@ texturesystem_resolve_udim(TextureSystem& texturesystem,
             return detail::use_cache(texturesystem, [&] {
                 OIIO::TextureSystem::TextureHandle* handle
                     = texturesystem.resolve_udim(name, s, t);
+                drop_error(texturesystem);
                 if (!handle)
                     return rust::String();
                 const OIIO::ustring resolved
@@ -659,6 +675,7 @@ texturesystem_inventory_udim(TextureSystem& texturesystem,
         int up     = 0;
         detail::use_cache(texturesystem, [&] {
             texturesystem.inventory_udim(name, tiles, across, up);
+            drop_error(texturesystem);
         });
         rust::Vec<rust::String> found;
         found.reserve(tiles.size());

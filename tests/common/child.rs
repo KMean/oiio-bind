@@ -1,10 +1,18 @@
 //! Running one test in a process of its own, and limiting that process's
 //! memory so that an allocation inside OpenImageIO fails on demand.
 
-use std::process::Command;
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use oiio::{algo, ImageBuf, ImageSpec, PixelFormat};
 
 /// Set in the environment of a process started by [`run_alone`].
 const ALONE: &str = "OIIO_BIND_TEST_ALONE";
+
+/// How long a child may run. The slowest takes a few seconds, so one that is
+/// still there is waiting for something that will not come.
+const TIME_LIMIT: Duration = Duration::from_secs(300);
 
 /// Whether this process was started by [`run_alone`].
 pub fn is_alone() -> bool {
@@ -13,22 +21,48 @@ pub fn is_alone() -> bool {
 
 /// Run the test `name` of this binary in a process of its own, and fail
 /// unless it ran there and passed. A shim that lets an exception out ends
-/// that process, which fails the calling test and not the whole run.
+/// that process, which fails the calling test and not the whole run. A child
+/// that hangs is stopped, and fails it too.
 ///
 /// The named test returns at once unless [`is_alone`].
 pub fn run_alone(name: &str) {
     let exe = std::env::current_exe().expect("the test binary has a path");
-    let output = Command::new(exe)
+    let mut child = Command::new(exe)
         .args([name, "--exact", "--nocapture", "--test-threads=1"])
         .env(ALONE, "1")
-        .output()
+        // The test runs on a thread of its own, for which glibc reserves a
+        // 64 MiB heap. It counts in the size limit_memory starts from, so the
+        // child could go on allocating out of it.
+        .env("MALLOC_ARENA_MAX", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .expect("the child process starts");
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    // Read elsewhere, or a child with much to say would wait for a reader.
+    let stdout = collect(child.stdout.take().expect("stdout is piped"));
+    let stderr = collect(child.stderr.take().expect("stderr is piped"));
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the child can be waited for") {
+            break Some(status);
+        }
+        if started.elapsed() > TIME_LIMIT {
+            child.kill().expect("the child can be stopped");
+            child.wait().expect("the child can be waited for");
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let stdout = stdout.join().expect("stdout is readable");
+    let stderr = stderr.join().expect("stderr is readable");
+    let ended = match status {
+        Some(status) => format!("ended with {status}"),
+        None => format!("was stopped after {TIME_LIMIT:?}"),
+    };
     assert!(
-        output.status.success(),
-        "{name} ended with {}\nstdout:\n{stdout}\nstderr:\n{}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr)
+        status.is_some_and(|status| status.success()),
+        "{name} {ended}\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
     // A child that matched no test would exit successfully too.
     assert!(
@@ -37,13 +71,36 @@ pub fn run_alone(name: &str) {
     );
 }
 
+fn collect(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        pipe.read_to_end(&mut bytes).expect("the pipe is readable");
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
 /// Let this process allocate `headroom` bytes more than it holds now, and no
 /// more. A larger request then fails: `std::bad_alloc` in C++, an abort in
 /// Rust. The limit cannot be lifted, so only a child process calls this.
 ///
-/// False where the system does not enforce such a limit, as on macOS.
+/// On Linux what the process holds is its address space, which includes what
+/// the allocator has reserved and not handed out. [`run_alone`] keeps that
+/// small.
+///
+/// False where the system does not enforce such a limit, as on macOS. The
+/// child then has nothing to check, which this reports.
 pub fn limit_memory(headroom: usize) -> bool {
-    imp::limit_memory(headroom)
+    // OpenImageIO starts its thread pool with the first image large enough to
+    // split. With no room for a thread's stack that never returns on Linux, so
+    // it is started here.
+    let spec = ImageSpec::new(256, 256, 1, PixelFormat::F32).unwrap();
+    algo::fill(&mut ImageBuf::new(&spec).unwrap(), &[0.0], None).unwrap();
+
+    let limited = imp::limit_memory(headroom);
+    if !limited {
+        eprintln!("skipping: this system does not limit a process's memory");
+    }
+    limited
 }
 
 #[cfg(windows)]
