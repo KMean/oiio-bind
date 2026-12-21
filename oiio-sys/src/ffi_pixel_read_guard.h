@@ -9,6 +9,10 @@
 #include <OpenImageIO/imagebuf.h>
 #include <OpenImageIO/ustring.h>
 
+#include <array>
+#include <cstddef>
+#include <exception>
+
 namespace oiio::detail {
 
 using OIIO::ImageBuf;
@@ -48,20 +52,82 @@ discard_unread_pixels(const ImageBuf& imagebuf) noexcept
     }
 }
 
-// Run a call that may read the buffer's file on the way, as every pixel access
-// does the first time. Pixels that were there before it are left alone.
+// Declared first inside a guard, for the buffers whose files the rest of it may
+// read on the way, as every pixel access does the first time. When an exception
+// leaves the scope, those that had no pixels at its start are put back.
+template<std::size_t Count>
+class PixelReads {
+public:
+    template<typename... Buffers>
+    explicit PixelReads(const Buffers&... buffers) noexcept
+        : m_buffers { { (buffers.pixels_valid() ? nullptr : &buffers)... } }
+        , m_exceptions(std::uncaught_exceptions())
+    {
+    }
+
+    ~PixelReads()
+    {
+        if (std::uncaught_exceptions() <= m_exceptions)
+            return;
+        for (const ImageBuf* buffer : m_buffers)
+            if (buffer != nullptr)
+                discard_unread_pixels(*buffer);
+    }
+
+    PixelReads(const PixelReads&)            = delete;
+    PixelReads& operator=(const PixelReads&) = delete;
+
+private:
+    std::array<const ImageBuf*, Count> m_buffers;
+    int m_exceptions;
+};
+
+template<typename... Buffers>
+explicit PixelReads(const Buffers&...) -> PixelReads<sizeof...(Buffers)>;
+
+// The same for a call that splits its work over the thread pool, as those of
+// ImageBufAlgo do, and reads the files at once.
+//
+// Left to itself, OpenImageIO reads a source in whichever thread touches it
+// first. For an image large enough to split that is mostly a pool thread, where
+// an exception is dropped, and 3.1 then works on pixels that were never filled
+// and reports success.
+template<std::size_t Count>
+class ReadFirst {
+public:
+    template<typename... Buffers>
+    explicit ReadFirst(const Buffers&... buffers)
+        : m_reads(buffers...)
+    {
+        (read(buffers), ...);
+    }
+
+private:
+    // A failure that is no exception is left to the function, which finds and
+    // records it again.
+    static void read(const ImageBuf& buffer)
+    {
+        if (buffer.pixels_valid())
+            return;
+        const bool had_error = buffer.has_error();
+        static_cast<void>(buffer.localpixels());
+        if (!had_error && !buffer.pixels_valid())
+            static_cast<void>(buffer.geterror(true));
+    }
+
+    PixelReads<Count> m_reads;
+};
+
+template<typename... Buffers>
+explicit ReadFirst(const Buffers&...) -> ReadFirst<sizeof...(Buffers)>;
+
+// PixelReads around a single call.
 template<typename Body>
 auto
 reading_pixels(const ImageBuf& imagebuf, Body&& body) -> decltype(body())
 {
-    const bool held = imagebuf.pixels_valid();
-    try {
-        return body();
-    } catch (...) {
-        if (!held)
-            discard_unread_pixels(imagebuf);
-        throw;
-    }
+    const PixelReads reads(imagebuf);
+    return body();
 }
 
 // Run a call that reads the file again over pixels the buffer already has.

@@ -396,8 +396,7 @@ impl ImageBuf {
 
         // An empty or reversed range must not reach C++: OpenImageIO sizes
         // the buffer as chend - chbegin, so an inverted range turns a
-        // negative count into a huge resize whose length_error is
-        // std::terminate under the noexcept shim, and an equal pair
+        // negative count into a huge resize that throws, and an equal pair
         // allocates zero channels that the reader then writes one channel
         // of every pixel into.
         if channels.start >= channels.end {

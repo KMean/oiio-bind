@@ -859,6 +859,10 @@ impl Derivatives {
 
 /// A filtered texture reader.
 ///
+/// It reads through an image cache of its own, and after a C++ exception inside
+/// a lookup it refuses every later one, as [`ImageCache`](crate::ImageCache)
+/// does.
+///
 /// ```no_run
 /// use oiio::{Derivatives, TextureOptions, TextureSystem};
 /// use std::path::Path;

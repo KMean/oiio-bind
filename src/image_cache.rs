@@ -9,6 +9,10 @@ use crate::{
 ///
 /// Use [`ImageCache::builder`] to configure a private cache. Private caches do
 /// not interfere with process-wide cache state.
+///
+/// A C++ exception inside a read, as when memory runs out, can leave an
+/// unfinished tile behind. The cache then refuses every later read, of any file
+/// and on every thread; create a new one to go on.
 pub struct ImageCache {
     inner: cxx::SharedPtr<sys::imagecache::ImageCache>,
 }

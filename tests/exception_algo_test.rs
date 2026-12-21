@@ -3,7 +3,7 @@
 //!
 //! As in `exception_boundary_test.rs`, the exceptions are real ones: each
 //! child process limits its own memory and then makes calls that need more
-//! than is left. The images are small enough for OpenImageIO to work on the
+//! than is left. Most images are small enough for OpenImageIO to work on the
 //! calling thread, since it drops an exception thrown in its thread pool.
 
 mod common;
@@ -229,8 +229,9 @@ const IDENTITY: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
 
 /// OpenImageIO reads the file of a buffer in the first operation that needs
 /// its pixels. These files hold 16 by 16 pixels in one tile of 4096 by 4096,
-/// so the pixels fit and the buffer for the tile does not. Each buffer is used
-/// once: what it holds after its read has thrown is unspecified.
+/// so the pixels fit and the buffer for the tile does not. Each call is made
+/// twice, because the second finds what the first left behind: pixels that were
+/// allocated and never filled.
 #[test]
 fn child_unreadable_file() {
     if !is_alone() {
@@ -262,16 +263,25 @@ fn child_unreadable_file() {
         return;
     }
     for ((channels, reason, call), (dst, src)) in READING.iter().zip(&mut reading) {
-        let result = call(dst, src, &floats[*channels as usize - 1]);
-        assert_caught(result, &format!("{reason}: "));
+        for _ in 0..2 {
+            let result = call(dst, src, &floats[*channels as usize - 1]);
+            assert_caught(result, &format!("{reason}: "));
+            assert!(!src.pixels_valid(), "{reason} left unread pixels");
+        }
     }
     for ((reason, call), dst) in WRITING.iter().zip(&mut writing) {
-        assert_caught(call(dst), &format!("{reason}: "));
+        for _ in 0..2 {
+            assert_caught(call(dst), &format!("{reason}: "));
+            assert!(!dst.pixels_valid(), "{reason} left unread pixels");
+        }
     }
-    assert_caught(
-        make_texture_from_buffer(TextureMode::Texture, &input, &texture, &config),
-        "make_texture: ",
-    );
+    for _ in 0..2 {
+        assert_caught(
+            make_texture_from_buffer(TextureMode::Texture, &input, &texture, &config),
+            "make_texture: ",
+        );
+        assert!(!input.pixels_valid(), "make_texture left unread pixels");
+    }
     assert_caught(
         make_texture(TextureMode::Texture, &paths[3], &texture, &config),
         "make_texture: ",
@@ -286,6 +296,40 @@ fn child_unreadable_file() {
 fn a_file_that_cannot_be_read_is_an_error() {
     if !is_alone() {
         run_alone("child_unreadable_file");
+    }
+}
+
+/// OpenImageIO splits an image of this size over its thread pool, which would
+/// read the file there and drop the exception. The pixels take 64 MiB, and the
+/// tile they come from as much again.
+#[test]
+fn child_unreadable_large_file() {
+    if !is_alone() {
+        return;
+    }
+    let scratch = ScratchDir::new("exceptionalgolarge");
+    let path = scratch.file("large.tif");
+    let spec = ImageSpec::new(4096, 4096, 4, PixelFormat::U8)
+        .and_then(|spec| spec.with_tile_size([4112, 4112, 1]))
+        .unwrap();
+    write_image(&path, &spec, &vec![200_u8; 64 * MIB]).unwrap();
+    let source = ImageBuf::from_path(&path).unwrap();
+    let mut destination = ImageBuf::from_path(&path).unwrap();
+    if !limited(80 * MIB) {
+        return;
+    }
+    for _ in 0..2 {
+        assert_caught(algo::pixel_stats(&source, None), "pixel statistics: ");
+        assert!(!source.pixels_valid());
+        assert_caught(algo::fill(&mut destination, &[1.0], None), "fill: ");
+        assert!(!destination.pixels_valid());
+    }
+}
+
+#[test]
+fn a_large_file_that_cannot_be_read_is_an_error() {
+    if !is_alone() {
+        run_alone("child_unreadable_large_file");
     }
 }
 

@@ -17,8 +17,8 @@ No function may call a guarded shim: the inner guard takes the exception, and
 the caller never learns the reason.
 
 Usage:
-  check_shim_guards.py              check every file that is not in PENDING
-  check_shim_guards.py FILE...      check these files, PENDING or not
+  check_shim_guards.py              check every file
+  check_shim_guards.py FILE...      check these files
   check_shim_guards.py --list       print the kind of every shim
   check_shim_guards.py --self-test  check the checker on known sources
 
@@ -30,19 +30,6 @@ import sys
 from pathlib import Path
 
 SOURCES = Path(__file__).resolve().parents[2] / "oiio-sys" / "src"
-
-# Files whose shims are not converted yet. Remove a file's line in the commit
-# that converts it; a line that is no longer needed is an error.
-PENDING = {
-    "ffi_deepdata.cpp",
-    "ffi_filesystem.cpp",
-    "ffi_imagebuf.cpp",
-    "ffi_imagebufalgo.cpp",
-    "ffi_imagecache.cpp",
-    "ffi_imageio.cpp",
-    "ffi_texture.cpp",
-    "ffi_typedesc.cpp",
-}
 
 # Signs that a body marked noexcept can throw after all. The list is a net for
 # mistakes, not a proof: whoever marks a shim noexcept reads what it calls.
@@ -510,25 +497,17 @@ def main(arguments):
         return 0
 
     named = {Path(argument).name for argument in arguments}
-    unknown = (named or PENDING) - set(sources)
+    unknown = named - set(sources)
     if unknown:
         print(f"no such source file: {', '.join(sorted(unknown))}")
         return 1
-    checked = named or set(sources) - PENDING
+    checked = named or set(sources)
     messages = errors.get("bridge", [])
     messages += [m for file in sorted(checked) for m in errors[file]]
-    messages += [
-        f"{file}: every shim passes; remove it from PENDING"
-        for file in sorted(PENDING - checked)
-        if not errors[file]
-    ]
     for message in messages:
         print(message)
     count = sum(file in checked for file, _, _, _ in shims)
-    print(
-        f"{count} of {len(shims)} shims checked, {len(messages)} problems, "
-        f"{len(PENDING - checked)} files pending"
-    )
+    print(f"{count} of {len(shims)} shims checked, {len(messages)} problems")
     return 1 if messages else 0
 
 

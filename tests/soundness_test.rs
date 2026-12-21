@@ -532,7 +532,7 @@ fn a_spec_too_large_to_allocate_is_an_error_not_an_abort() {
 
     // DeepImage::new reaches the same DeepData::init and needs the same cap:
     // 65536 x 65536 pixels truncate to a negative int, and the resize that
-    // negative reaches throws out of a noexcept shim -- std::terminate.
+    // negative reaches throws.
     assert!(
         DeepImage::new(&deep).is_err(),
         "a deep image past the int pixel cap should be refused, not truncated"

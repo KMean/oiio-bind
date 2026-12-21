@@ -4,22 +4,48 @@ This fork's changes, newest first.
 
 ## Unreleased
 
-### A guard for C++ exceptions, first in `ColorConfig`
+### C++ exceptions no longer end the process
 
-- An exception thrown while `ColorConfig` opens or queries a configuration no
-  longer ends the process. cxx makes every shim that does not return a
-  `Result` `noexcept`, so one that let an exception out was
-  `std::terminate`. `ColorConfig::new` and `from_path` return an error; the
-  queries, which have no error to return, answer as they do for a name or a
-  list that is not there.
-- The guard is in `oiio-sys/src/ffi_guard.h`, and CI checks the shims of each
-  converted file for it with `.github/ci/check_shim_guards.py`.
+- A C++ exception that reaches a shim, `std::bad_alloc` when memory runs out
+  for one, is now caught there. cxx makes every shim that does not return a
+  `Result` `noexcept`, so an exception that left one was `std::terminate`.
+  Every shim now catches exceptions, or is `noexcept` because nothing in it can
+  throw. Most calls that return a `Result` give the reason in their error; the
+  end of this section says which do not.
+- The guard is in `oiio-sys/src/ffi_guard.h`, and CI checks every shim for it
+  with `.github/ci/check_shim_guards.py`.
+- An `ImageBuf` whose file read is stopped by an exception goes back to being
+  unread. OpenImageIO could leave its pixels marked valid with nothing in them,
+  and the next access returned uninitialised memory or crashed. This holds for
+  the `ImageBuf` methods, for `algo` and for `make_texture_from_buffer`.
+  Changes made to the buffer's specification since it was opened are lost with
+  the pixels.
+- The `algo` functions read the file of an unread `ImageBuf` before
+  OpenImageIO splits the work over its thread pool. An exception from a read
+  inside the pool is dropped, and on 3.1.12 `algo::pixel_stats` of a 4096 by
+  4096 file there was no memory to read returned `Ok` with every value zero.
+- An `ImageCache` or `TextureSystem` that an exception came out of refuses
+  every later read, with an error that says so. OpenImageIO keeps the
+  unfinished tile, and reading it again was an access violation or returned
+  uninitialised pixels. Create a new cache to go on.
 - `ImageBuf::set_pixel_at` returns an error when the deferred read of the
   buffer's file fails or throws. It returned `Ok(())` for a file that is cut
   short, with the value not written, and ended the process when the read threw.
 - `ImageCache::thumbnail` returns an error when an exception stops the
   thumbnail from being read. It returned `Ok(None)`, as for a file without
   one.
+- Failed writes to a deep image now read `store deep sample: bad allocation`,
+  with the operation before the reason.
+
+What the guard does not cover:
+
+- An exception in one of OpenImageIO's pool threads does not reach the caller.
+  OpenImageIO drops it, so a call that runs out of memory there can return `Ok`
+  with pixels missing.
+- Some calls have no error to return, or do not see the one that was caught.
+  `DeepImage::merge_overlap_samples` returns `Ok(())` with the samples
+  unmerged when there is no memory to merge them, and the `ColorConfig`
+  queries answer as they do for a name that is not there.
 
 ### Filter and kernel extents are bounded
 

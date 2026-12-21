@@ -3,6 +3,7 @@
 #include "ffi_jpeg2000_guard.h"
 #include "ffi_null_query_guard.h"
 #include "ffi_pixel.h"
+#include "ffi_pixel_read_guard.h"
 #include "ffi_plugin_catalog.h"
 #include "ffi_ripmap_guard.h"
 #include "ffi_version.h"
@@ -1587,6 +1588,7 @@ bool
 imageoutput_set_thumbnail(ImageOutput& imageoutput, const ImageBuf& thumb)
 {
     return detail::guarded<bool>(imageoutput, "store thumbnail", [&] {
+        const detail::PixelReads reads(thumb);
         return imageoutput.set_thumbnail(thumb);
     });
 }

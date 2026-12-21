@@ -405,11 +405,8 @@ bool
 imagebuf_copy_pixels(ImageBuf& imagebuf, const ImageBuf& src)
 {
     return detail::guarded<bool>(imagebuf, "copy pixels", [&] {
-        return detail::reading_pixels(imagebuf, [&] {
-            return detail::reading_pixels(src, [&] {
-                return imagebuf.copy_pixels(src);
-            });
-        });
+        const detail::ReadFirst reads(imagebuf, src);
+        return imagebuf.copy_pixels(src);
     });
 }
 

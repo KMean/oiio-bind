@@ -111,9 +111,8 @@ impl DeepImage {
 
         // DeepData::init indexes its per-pixel sample vectors with an int, so a
         // pixel count past i32::MAX truncates to a negative one and the resize
-        // below throws out of a shim cxx wraps noexcept -- std::terminate. This
-        // is the same cap ImageBuf::new applies to a deep spec; DeepImage was
-        // the other half of it.
+        // below throws. This is the same cap ImageBuf::new applies to a deep
+        // spec; DeepImage was the other half of it.
         let pixels = spec.pixel_count()?;
         if pixels > i32::MAX as usize {
             return Err(Error::InvalidImageSpec(format!(

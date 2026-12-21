@@ -37,8 +37,11 @@
 //     one of the thread's two latest tiles, find_tile hands it out unchecked:
 //     the next read dereferences null if the tile's own allocation threw, and
 //     succeeds with uninitialised pixels if the file reader did. Any other
-//     lookup of it waits forever. After a caught exception, every later read
-//     of that file has to be refused.
+//     lookup of it waits forever. The cache and texture shims therefore refuse
+//     a cache that an exception came out of (ffi_imagecache.h).
+//   - An ImageBuf whose file read throws can go on calling its pixels valid.
+//     A shim that may read one declares detail::PixelReads first, and one that
+//     hands it to the pool detail::ReadFirst (ffi_pixel_read_guard.h).
 //
 // Nor does it cover a failed assertion, a stack overflow, an unchecked malloc
 // inside OpenImageIO, a throw in a destructor, or Rust's own allocator, which
