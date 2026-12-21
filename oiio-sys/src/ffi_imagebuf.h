@@ -169,10 +169,10 @@ imagebuf_set_pixels_span(ImageBuf& imagebuf, const ROI& roi, TypeDesc format,
                          rust::Slice<const uint8_t> data);
 
 bool
-imagebuf_initialized(const ImageBuf& imagebuf);
+imagebuf_initialized(const ImageBuf& imagebuf) noexcept;
 
 IBStorage
-imagebuf_storage(const ImageBuf& imagebuf);
+imagebuf_storage(const ImageBuf& imagebuf) noexcept;
 
 const ImageSpec&
 imagebuf_spec(const ImageBuf& imagebuf);
@@ -202,13 +202,13 @@ rust::Str
 imagebuf_file_format_name(const ImageBuf& imagebuf);
 
 int
-imagebuf_subimage(const ImageBuf& imagebuf);
+imagebuf_subimage(const ImageBuf& imagebuf) noexcept;
 
 int
 imagebuf_nsubimages(const ImageBuf& imagebuf);
 
 int
-imagebuf_miplevel(const ImageBuf& imagebuf);
+imagebuf_miplevel(const ImageBuf& imagebuf) noexcept;
 
 int
 imagebuf_nmiplevels(const ImageBuf& imagebuf);
@@ -302,7 +302,7 @@ bool
 imagebuf_contains_roi(const ImageBuf& imagebuf, ROI roi);
 
 bool
-imagebuf_pixels_valid(const ImageBuf& imagebuf);
+imagebuf_pixels_valid(const ImageBuf& imagebuf) noexcept;
 
 TypeDesc
 imagebuf_pixeltype(const ImageBuf& imagebuf);
@@ -327,10 +327,10 @@ bool
 imagebuf_contiguous(const ImageBuf& imagebuf);
 
 bool
-imagebuf_cachedpixels(const ImageBuf& imagebuf);
+imagebuf_cachedpixels(const ImageBuf& imagebuf) noexcept;
 
 std::shared_ptr<ImageCache>
-imagebuf_imagecache(const ImageBuf& imagebuf);
+imagebuf_imagecache(const ImageBuf& imagebuf) noexcept;
 
 const uint8_t*
 imagebuf_pixeladdr(const ImageBuf& imagebuf, int x, int y, int z, int ch);
@@ -348,16 +348,16 @@ imagebuf_merge_metadata(ImageBuf& imagebuf, const ImageBuf& src,
                         rust::String& error);
 
 int
-imagebuf_threads(const ImageBuf& imagebuf);
+imagebuf_threads(const ImageBuf& imagebuf) noexcept;
 
 void
-imagebuf_set_threads(ImageBuf& imagebuf, int count);
+imagebuf_set_threads(ImageBuf& imagebuf, int count) noexcept;
 
 void
 imagebuf_error(const ImageBuf& imagebuf, rust::Str message);
 
 bool
-imagebuf_has_error(const ImageBuf& imagebuf);
+imagebuf_has_error(const ImageBuf& imagebuf) noexcept;
 
 rust::String
 imagebuf_geterror(const ImageBuf& imagebuf, bool clear);
@@ -424,32 +424,32 @@ wrapmode_from_string(rust::Str name);
 #pragma region ImageBuf::IteratorBase
 
 int
-imagebuf_iterator_x(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_x(const ImageBufIteratorBase& iterator) noexcept;
 
 int
-imagebuf_iterator_y(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_y(const ImageBufIteratorBase& iterator) noexcept;
 
 int
-imagebuf_iterator_z(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_z(const ImageBufIteratorBase& iterator) noexcept;
 
 bool
-imagebuf_iterator_valid(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_valid(const ImageBufIteratorBase& iterator) noexcept;
 
 bool
 imagebuf_iterator_valid_coordianates(const ImageBufIteratorBase& iterator,
-                                     int x, int y, int z);
+                                     int x, int y, int z) noexcept;
 
 bool
-imagebuf_iterator_exists(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_exists(const ImageBufIteratorBase& iterator) noexcept;
 
 bool
-imagebuf_iterator_done(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_done(const ImageBufIteratorBase& iterator) noexcept;
 
 int
 imagebuf_iterator_deep_samples(const ImageBufIteratorBase& iterator);
 
 WrapMode
-imagebuf_iterator_wrap(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_wrap(const ImageBufIteratorBase& iterator) noexcept;
 
 void
 imagebuf_iterator_pos(ImageBufIteratorBase& iterator, int x, int y, int z);
@@ -458,7 +458,7 @@ void
 imagebuf_iterator_next(ImageBufIteratorBase& iterator);
 
 ROI
-imagebuf_iterator_range(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_range(const ImageBufIteratorBase& iterator) noexcept;
 
 void
 imagebuf_iterator_rerange(ImageBufIteratorBase& iterator, int xbegin, int xend,
@@ -466,7 +466,7 @@ imagebuf_iterator_rerange(ImageBufIteratorBase& iterator, int xbegin, int xend,
                           WrapMode wrap);
 
 const uint8_t*
-imagebuf_iterator_rawptr(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_rawptr(const ImageBufIteratorBase& iterator) noexcept;
 
 float
 imagebuf_iterator_deep_value(const ImageBufIteratorBase& iterator, int c,
@@ -477,12 +477,12 @@ imagebuf_iterator_deep_value_uint(const ImageBufIteratorBase& iterator, int c,
                                   int s);
 
 bool
-imagebuf_iterator_localpixels(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_localpixels(const ImageBufIteratorBase& iterator) noexcept;
 
 bool
-imagebuf_iterator_has_error(const ImageBufIteratorBase& iterator);
+imagebuf_iterator_has_error(const ImageBufIteratorBase& iterator) noexcept;
 
 void
-imagebuf_iterator_clear_error(ImageBufIteratorBase& iterator);
+imagebuf_iterator_clear_error(ImageBufIteratorBase& iterator) noexcept;
 #pragma endregion ImageBuf::IteratorBase
 }  // namespace oiio

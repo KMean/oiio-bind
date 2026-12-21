@@ -25,10 +25,10 @@ deepdata_clone_with_channeltypes(const DeepData& src,
                                  rust::Slice<const TypeDesc> channeltypes);
 
 void
-deepdata_clear(DeepData& deepdata);
+deepdata_clear(DeepData& deepdata) noexcept;
 
 void
-deepdata_free(DeepData& deepdata);
+deepdata_free(DeepData& deepdata) noexcept;
 
 void
 deepdata_init(DeepData& deepdata, int64_t npix, int nchan,
@@ -40,52 +40,53 @@ deepdata_init_from_spec(DeepData& deepdata, const ImageSpec& spec,
                         rust::String& error);
 
 bool
-deepdata_initialized(const DeepData& deepdata);
+deepdata_initialized(const DeepData& deepdata) noexcept;
 
 bool
-deepdata_allocated(const DeepData& deepdata);
+deepdata_allocated(const DeepData& deepdata) noexcept;
 
 int64_t
-deepdata_pixels(const DeepData& deepdata);
+deepdata_pixels(const DeepData& deepdata) noexcept;
 
 int
-deepdata_channels(const DeepData& deepdata);
+deepdata_channels(const DeepData& deepdata) noexcept;
 
 int
-deepdata_z_channel(const DeepData& deepdata);
+deepdata_z_channel(const DeepData& deepdata) noexcept;
 
 int
-deepdata_z_back_channel(const DeepData& deepdata);
+deepdata_z_back_channel(const DeepData& deepdata) noexcept;
 
 int
-deepdata_a_channel(const DeepData& deepdata);
+deepdata_a_channel(const DeepData& deepdata) noexcept;
 
 int
-deepdata_ar_channel(const DeepData& deepdata);
+deepdata_ar_channel(const DeepData& deepdata) noexcept;
 
 int
-deepdata_ag_channel(const DeepData& deepdata);
+deepdata_ag_channel(const DeepData& deepdata) noexcept;
 
 int
-deepdata_ab_channel(const DeepData& deepdata);
+deepdata_ab_channel(const DeepData& deepdata) noexcept;
 
 rust::String
 deepdata_channelname(const DeepData& deepdata, int c);
 
 TypeDesc
-deepdata_channeltype(const DeepData& deepdata, int c);
+deepdata_channeltype(const DeepData& deepdata, int c) noexcept;
 
 size_t
-deepdata_channelsize(const DeepData& deepdata, int c);
+deepdata_channelsize(const DeepData& deepdata, int c) noexcept;
 
 size_t
-deepdata_samplesize(const DeepData& deepdata);
+deepdata_samplesize(const DeepData& deepdata) noexcept;
 
 bool
-deepdata_same_channeltypes(const DeepData& deepdata, const DeepData& other);
+deepdata_same_channeltypes(const DeepData& deepdata,
+                           const DeepData& other) noexcept;
 
 int
-deepdata_samples(const DeepData& deepdata, int64_t pixel);
+deepdata_samples(const DeepData& deepdata, int64_t pixel) noexcept;
 
 bool
 deepdata_set_samples(DeepData& deepdata, int64_t pixel, int samps,
@@ -101,22 +102,23 @@ deepdata_set_capacity(DeepData& deepdata, int64_t pixel, int samps,
                       rust::String& error);
 
 int
-deepdata_capacity(const DeepData& deepdata, int64_t pixel);
+deepdata_capacity(const DeepData& deepdata, int64_t pixel) noexcept;
 
 bool
 deepdata_insert_samples(DeepData& deepdata, int64_t pixel, int samplepos, int n,
                         rust::String& error);
 
 void
-deepdata_erase_samples(DeepData& deepdata, int64_t pixel, int samplepos, int n);
+deepdata_erase_samples(DeepData& deepdata, int64_t pixel, int samplepos,
+                       int n) noexcept;
 
 float
 deepdata_deep_value(const DeepData& deepdata, int64_t pixel, int channel,
-                    int sample);
+                    int sample) noexcept;
 
 uint32_t
 deepdata_deep_value_uint(const DeepData& deepdata, int64_t pixel, int channel,
-                         int sample);
+                         int sample) noexcept;
 
 bool
 deepdata_set_deep_value(DeepData& deepdata, int64_t pixel, int channel,
@@ -132,13 +134,13 @@ deepdata_mut_data_ptr(DeepData& deepdata, int64_t pixel, int channel,
 
 const uint8_t*
 deepdata_data_ptr(const DeepData& deepdata, int64_t pixel, int channel,
-                  int sample);
+                  int sample) noexcept;
 
 rust::Slice<const TypeDesc>
-deepdata_all_channeltypes(const DeepData& deepdata);
+deepdata_all_channeltypes(const DeepData& deepdata) noexcept;
 
 rust::Slice<const unsigned int>
-deepdata_all_samples(const DeepData& deepdata);
+deepdata_all_samples(const DeepData& deepdata) noexcept;
 
 rust ::Slice<const char>
 deepdata_all_data(const DeepData& deepdata);
@@ -169,7 +171,7 @@ deepdata_merge_deep_pixels(DeepData& deepdata, int64_t pixel,
                            rust::String& error);
 
 float
-deepdata_opaque_z(const DeepData& deepdata, int64_t pixel);
+deepdata_opaque_z(const DeepData& deepdata, int64_t pixel) noexcept;
 
 void
 deepdata_occlusion_cull(DeepData& deepdata, int64_t pixel);
