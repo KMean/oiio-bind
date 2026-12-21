@@ -57,6 +57,7 @@ fn main() -> Result<()> {
     println!("cargo:rerun-if-changed=src/ffi_pixel.h");
     println!("cargo:rerun-if-changed=src/ffi_version.h");
     println!("cargo:rerun-if-changed=src/ffi_deep_guard.h");
+    println!("cargo:rerun-if-changed=src/ffi_guard.h");
     println!("cargo:rerun-if-changed=src/ffi_jpeg2000_guard.h");
     println!("cargo:rerun-if-changed=src/ffi_null_query_guard.h");
     println!("cargo:rerun-if-changed=src/ffi_plugin_catalog.h");

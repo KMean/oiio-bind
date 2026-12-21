@@ -17,7 +17,7 @@ std::unique_ptr<ColorConfig>
 colorconfig_from_file(const rust::Str filename);
 
 bool
-colorconfig_supports_opencolorio();
+colorconfig_supports_opencolorio() noexcept;
 
 rust::String
 colorconfig_name(const ColorConfig& config);

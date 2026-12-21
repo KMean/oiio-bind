@@ -4,6 +4,17 @@ This fork's changes, newest first.
 
 ## Unreleased
 
+### A guard for C++ exceptions, first in `ColorConfig`
+
+- An exception thrown while `ColorConfig` opens or queries a configuration no
+  longer ends the process. cxx makes every shim that does not return a
+  `Result` `noexcept`, so one that let an exception out was
+  `std::terminate`. `ColorConfig::new` and `from_path` return an error; the
+  queries, which have no error to return, answer as they do for a name or a
+  list that is not there.
+- The guard is in `oiio-sys/src/ffi_guard.h`, and CI checks the shims of each
+  converted file for it with `.github/ci/check_shim_guards.py`.
+
 ### Filter and kernel extents are bounded
 
 - A `filter_width` given to `resize`, `fit`, `warp`, `rotate` or `st_warp`

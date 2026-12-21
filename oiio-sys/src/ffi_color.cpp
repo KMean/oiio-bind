@@ -1,4 +1,5 @@
 #include "ffi_color.h"
+#include "ffi_guard.h"
 
 #include <string>
 
@@ -21,21 +22,27 @@ to_rust_string(const char* text)
 }
 }  // namespace
 
+// A null configuration is the failure; ColorConfig has no way to be handed a
+// message.
 std::unique_ptr<ColorConfig>
 colorconfig_default()
 {
-    return std::make_unique<ColorConfig>();
+    return detail::guarded(detail::no_channel, "open colour configuration",
+                           [&] { return std::make_unique<ColorConfig>(); });
 }
 
 std::unique_ptr<ColorConfig>
 colorconfig_from_file(const rust::Str filename)
 {
-    return std::make_unique<ColorConfig>(
-        std::string(filename.data(), filename.size()));
+    return detail::guarded(detail::no_channel, "open colour configuration",
+                           [&] {
+                               return std::make_unique<ColorConfig>(std::string(
+                                   filename.data(), filename.size()));
+                           });
 }
 
 bool
-colorconfig_supports_opencolorio()
+colorconfig_supports_opencolorio() noexcept
 {
     return OIIO::ColorConfig::supportsOpenColorIO();
 }
@@ -43,17 +50,24 @@ colorconfig_supports_opencolorio()
 rust::String
 colorconfig_name(const ColorConfig& config)
 {
-    const std::string name = config.configname();
-    return rust::String::lossy(name.data(), name.size());
+    return detail::guarded(detail::no_channel, "name colour configuration", [&] {
+        const std::string name = config.configname();
+        return rust::String::lossy(name.data(), name.size());
+    });
 }
 
+// From 3.2.2.0 OpenImageIO loads the configuration in the first call that
+// needs it, which is this one when the safe crate opens it.
 rust::String
 colorconfig_geterror(const ColorConfig& config)
 {
-    const std::string error = config.geterror(true);
-    return rust::String::lossy(error.data(), error.size());
+    return detail::guarded_message("load colour configuration", [&] {
+        const std::string error = config.geterror(true);
+        return rust::String::lossy(error.data(), error.size());
+    });
 }
 
+// A lookup that throws answers -1, as for a name that is not there.
 int
 colorconfig_color_space_index(const ColorConfig& config, rust::Str name)
 {
@@ -66,34 +80,45 @@ colorconfig_color_space_index(const ColorConfig& config, rust::Str name)
     // matches here too, just as it does in colorconvert. Comparing against
     // the enumerated names instead rejected every alias, every casing
     // difference, and every role that colorconvert accepts.
-    const std::string_view c_name(name.data(), name.size());
-    return config.getColorSpaceIndex(c_name);
+    return detail::guarded(detail::no_channel, "find colour space", -1, [&] {
+        const std::string_view c_name(name.data(), name.size());
+        return config.getColorSpaceIndex(c_name);
+    });
 }
 
+// A list that cannot be read comes back empty, never cut short.
 rust::Vec<rust::String>
 colorconfig_color_space_names(const ColorConfig& config)
 {
-    rust::Vec<rust::String> names;
-    const int count = config.getNumColorSpaces();
-    for (int index = 0; index < count; ++index)
-        names.push_back(to_rust_string(config.getColorSpaceNameByIndex(index)));
-    return names;
+    return detail::guarded(detail::no_channel, "list colour spaces", [&] {
+        rust::Vec<rust::String> names;
+        const int count = config.getNumColorSpaces();
+        for (int index = 0; index < count; ++index)
+            names.push_back(
+                to_rust_string(config.getColorSpaceNameByIndex(index)));
+        return names;
+    });
 }
 
 rust::Vec<rust::String>
 colorconfig_role_names(const ColorConfig& config)
 {
-    rust::Vec<rust::String> names;
-    const int count = config.getNumRoles();
-    for (int index = 0; index < count; ++index)
-        names.push_back(to_rust_string(config.getRoleByIndex(index)));
-    return names;
+    return detail::guarded(detail::no_channel, "list colour roles", [&] {
+        rust::Vec<rust::String> names;
+        const int count = config.getNumRoles();
+        for (int index = 0; index < count; ++index)
+            names.push_back(to_rust_string(config.getRoleByIndex(index)));
+        return names;
+    });
 }
 
 rust::String
 colorconfig_color_space_for_role(const ColorConfig& config, const rust::Str role)
 {
-    return to_rust_string(config.getColorSpaceNameByRole(to_string_view(role)));
+    return detail::guarded(detail::no_channel, "resolve colour role", [&] {
+        return to_rust_string(
+            config.getColorSpaceNameByRole(to_string_view(role)));
+    });
 }
 
 }  // namespace oiio
