@@ -1,5 +1,6 @@
 #include "ffi_imagebufalgo.h"
 #include "ffi_deep_guard.h"
+#include "ffi_guard.h"
 #include "ffi_null_query_guard.h"
 #include "ffi_version.h"
 #include "oiio-sys/src/imagebufalgo.rs.h"
@@ -475,8 +476,8 @@ color_region(ImageBuf& dst, const ImageBuf& src, const ROI& roi, ROI& bounded,
 
 }  // namespace
 
-PixelStatistics
-imagebufalgo_pixel_stats(const ImageBuf& src, const ROI& roi, int nthreads)
+static PixelStatistics
+pixel_stats_checked(const ImageBuf& src, const ROI& roi, int nthreads)
 {
     PixelStatistics result;
     result.ok = false;
@@ -528,10 +529,27 @@ imagebufalgo_pixel_stats(const ImageBuf& src, const ROI& roi, int nthreads)
     return result;
 }
 
-rust::Vec<uint64_t>
-imagebufalgo_histogram(const ImageBuf& src, int channel, int bins, float min,
-                       float max, bool ignore_empty, const ROI& roi,
-                       int nthreads, rust::String& error)
+// The structure returned holds the reason, and a guard cannot write into its
+// own fallback. The inner guard hands the reason over as text instead.
+PixelStatistics
+imagebufalgo_pixel_stats(const ImageBuf& src, const ROI& roi, int nthreads)
+{
+    return detail::guarded<PixelStatistics>(
+        detail::no_channel, "pixel statistics", [&] {
+            rust::String reason;
+            PixelStatistics result = detail::guarded<PixelStatistics>(
+                reason, "pixel statistics",
+                [&] { return pixel_stats_checked(src, roi, nthreads); });
+            if (!reason.empty())
+                result.error = std::move(reason);
+            return result;
+        });
+}
+
+static rust::Vec<uint64_t>
+histogram_checked(const ImageBuf& src, int channel, int bins, float min,
+                  float max, bool ignore_empty, const ROI& roi,
+                  int nthreads, rust::String& error)
 {
     rust::Vec<uint64_t> result;
     if (reject_deep(src, "histogram", error))
@@ -573,10 +591,21 @@ imagebufalgo_histogram(const ImageBuf& src, int channel, int bins, float min,
     return result;
 }
 
-bool
-imagebufalgo_is_constant_color(const ImageBuf& src, float threshold,
-                               rust::Slice<float> color, const ROI& roi,
-                               int nthreads, rust::String& error)
+rust::Vec<uint64_t>
+imagebufalgo_histogram(const ImageBuf& src, int channel, int bins, float min,
+                       float max, bool ignore_empty, const ROI& roi,
+                       int nthreads, rust::String& error)
+{
+    return detail::guarded<rust::Vec<uint64_t>>(error, "histogram", [&] {
+        return histogram_checked(src, channel, bins, min, max, ignore_empty,
+                                 roi, nthreads, error);
+    });
+}
+
+static bool
+is_constant_color_checked(const ImageBuf& src, float threshold,
+                          rust::Slice<float> color, const ROI& roi,
+                          int nthreads, rust::String& error)
 {
     if (reject_deep(src, "is_constant_color", error))
         return false;
@@ -608,75 +637,90 @@ imagebufalgo_is_constant_color(const ImageBuf& src, float threshold,
 }
 
 bool
+imagebufalgo_is_constant_color(const ImageBuf& src, float threshold,
+                               rust::Slice<float> color, const ROI& roi,
+                               int nthreads, rust::String& error)
+{
+    return detail::guarded<bool>(error, "is_constant_color", [&] {
+        return is_constant_color_checked(src, threshold, color, roi, nthreads,
+                                         error);
+    });
+}
+
+bool
 imagebufalgo_is_constant_channel(const ImageBuf& src, int channel, float value,
                                  float threshold, const ROI& roi, int nthreads,
                                  rust::String& error)
 {
-    if (reject_deep(src, "is_constant_channel", error))
-        return false;
-    if (channel < 0 || channel >= src.nchannels()) {
-        // OpenImageIO returns false here and records nothing, which is
-        // indistinguishable from "the channel is not constant".
-        error = rust::String::lossy("is_constant_channel: channel "
-                             + std::to_string(channel) + " is outside the "
-                             + std::to_string(src.nchannels())
-                             + " the image has");
-        return false;
-    }
+    return detail::guarded<bool>(error, "is_constant_channel", [&] {
+        if (reject_deep(src, "is_constant_channel", error))
+            return false;
+        if (channel < 0 || channel >= src.nchannels()) {
+            // OpenImageIO returns false here and records nothing, which is
+            // indistinguishable from "the channel is not constant".
+            error = rust::String::lossy(
+                "is_constant_channel: channel " + std::to_string(channel)
+                + " is outside the " + std::to_string(src.nchannels())
+                + " the image has");
+            return false;
+        }
 
-    src.geterror(true);
-    const bool constant
-        = OIIO::ImageBufAlgo::isConstantChannel(src, channel, value, threshold,
-                                                bounded_to_source(src, roi),
-                                                nthreads);
-    if (!constant) {
-        const std::string message = src.geterror(true);
-        if (!message.empty())
-            error = rust::String::lossy(message);
-    }
-    return constant;
+        src.geterror(true);
+        const bool constant = OIIO::ImageBufAlgo::isConstantChannel(
+            src, channel, value, threshold, bounded_to_source(src, roi),
+            nthreads);
+        if (!constant) {
+            const std::string message = src.geterror(true);
+            if (!message.empty())
+                error = rust::String::lossy(message);
+        }
+        return constant;
+    });
 }
 
 bool
 imagebufalgo_is_monochrome(const ImageBuf& src, float threshold, const ROI& roi,
                            int nthreads, rust::String& error)
 {
-    if (reject_deep(src, "is_monochrome", error))
-        return false;
+    return detail::guarded<bool>(error, "is_monochrome", [&] {
+        if (reject_deep(src, "is_monochrome", error))
+            return false;
 
-    src.geterror(true);
-    const bool monochrome
-        = OIIO::ImageBufAlgo::isMonochrome(src, threshold,
-                                           bounded_to_source(src, roi),
-                                           nthreads);
-    if (!monochrome) {
-        const std::string message = src.geterror(true);
-        if (!message.empty())
-            error = rust::String::lossy(message);
-    }
-    return monochrome;
+        src.geterror(true);
+        const bool monochrome = OIIO::ImageBufAlgo::isMonochrome(
+            src, threshold, bounded_to_source(src, roi), nthreads);
+        if (!monochrome) {
+            const std::string message = src.geterror(true);
+            if (!message.empty())
+                error = rust::String::lossy(message);
+        }
+        return monochrome;
+    });
 }
 
 ROI
 imagebufalgo_nonzero_region(const ImageBuf& src, const ROI& roi, int nthreads,
                             rust::String& error)
 {
-    const ROI bounded = bounded_to_source(src, roi);
-    if (bounded.chbegin != 0) {
-        // nonzero_region trims by calling isConstantColor, so it inherits that
-        // function's out-of-bounds write for a region above channel zero.
-        error = rust::String::lossy(
-            "nonzero_region: the region must begin at channel zero; "
-            "OpenImageIO writes past its own buffer otherwise");
-        return ROI();
-    }
-    src.geterror(true);
-    return OIIO::ImageBufAlgo::nonzero_region(src, bounded, nthreads);
+    return detail::guarded<ROI>(error, "nonzero_region", [&] {
+        const ROI bounded = bounded_to_source(src, roi);
+        if (bounded.chbegin != 0) {
+            // nonzero_region trims by calling isConstantColor, so it inherits
+            // that function's out-of-bounds write for a region above channel
+            // zero.
+            error = rust::String::lossy(
+                "nonzero_region: the region must begin at channel zero; "
+                "OpenImageIO writes past its own buffer otherwise");
+            return ROI();
+        }
+        src.geterror(true);
+        return OIIO::ImageBufAlgo::nonzero_region(src, bounded, nthreads);
+    });
 }
 
-rust::String
-imagebufalgo_pixel_hash_sha1(const ImageBuf& src, const rust::Str extrainfo,
-                             const ROI& roi, int nthreads, rust::String& error)
+static rust::String
+pixel_hash_sha1_checked(const ImageBuf& src, const rust::Str extrainfo,
+                        const ROI& roi, int nthreads, rust::String& error)
 {
     if (reject_deep(src, "pixel_hash_sha1", error))
         return rust::String();
@@ -755,27 +799,42 @@ imagebufalgo_pixel_hash_sha1(const ImageBuf& src, const rust::Str extrainfo,
     return rust::String::lossy(digest);
 }
 
+rust::String
+imagebufalgo_pixel_hash_sha1(const ImageBuf& src, const rust::Str extrainfo,
+                             const ROI& roi, int nthreads, rust::String& error)
+{
+    return detail::guarded<rust::String>(error, "pixel_hash_sha1", [&] {
+        return pixel_hash_sha1_checked(src, extrainfo, roi, nthreads, error);
+    });
+}
+
 bool
 imagebufalgo_zero(ImageBuf& dst, const ROI& roi, int nthreads)
 {
-    return OIIO::ImageBufAlgo::zero(dst, roi, nthreads);
+    return detail::guarded<bool>(dst, "zero", [&] {
+        return OIIO::ImageBufAlgo::zero(dst, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_fill(ImageBuf& dst, rust::Slice<const float> values, const ROI& roi,
                   int nthreads)
 {
-    return OIIO::ImageBufAlgo::fill(dst, to_cspan(values), roi, nthreads);
+    return detail::guarded<bool>(dst, "fill", [&] {
+        return OIIO::ImageBufAlgo::fill(dst, to_cspan(values), roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_add_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                         const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "add")
-        || refuse_deep_mismatch(dst, a, b, "add"))
-        return false;
-    return OIIO::ImageBufAlgo::add(dst, a, b, roi, nthreads);
+    return detail::guarded<bool>(dst, "add", [&] {
+        if (refuse_distant_pair(dst, a, b, "add")
+            || refuse_deep_mismatch(dst, a, b, "add"))
+            return false;
+        return OIIO::ImageBufAlgo::add(dst, a, b, roi, nthreads);
+    });
 }
 
 bool
@@ -783,17 +842,21 @@ imagebufalgo_add_constant(ImageBuf& dst, const ImageBuf& a,
                           rust::Slice<const float> values, const ROI& roi,
                           int nthreads)
 {
-    return OIIO::ImageBufAlgo::add(dst, a, to_cspan(values), roi, nthreads);
+    return detail::guarded<bool>(dst, "add", [&] {
+        return OIIO::ImageBufAlgo::add(dst, a, to_cspan(values), roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_sub_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                         const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "sub")
-        || refuse_deep_mismatch(dst, a, b, "sub"))
-        return false;
-    return OIIO::ImageBufAlgo::sub(dst, a, b, roi, nthreads);
+    return detail::guarded<bool>(dst, "sub", [&] {
+        if (refuse_distant_pair(dst, a, b, "sub")
+            || refuse_deep_mismatch(dst, a, b, "sub"))
+            return false;
+        return OIIO::ImageBufAlgo::sub(dst, a, b, roi, nthreads);
+    });
 }
 
 bool
@@ -801,17 +864,21 @@ imagebufalgo_sub_constant(ImageBuf& dst, const ImageBuf& a,
                           rust::Slice<const float> values, const ROI& roi,
                           int nthreads)
 {
-    return OIIO::ImageBufAlgo::sub(dst, a, to_cspan(values), roi, nthreads);
+    return detail::guarded<bool>(dst, "sub", [&] {
+        return OIIO::ImageBufAlgo::sub(dst, a, to_cspan(values), roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_mul_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                         const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "mul")
-        || refuse_deep_mismatch(dst, a, b, "mul"))
-        return false;
-    return OIIO::ImageBufAlgo::mul(dst, a, b, roi, nthreads);
+    return detail::guarded<bool>(dst, "mul", [&] {
+        if (refuse_distant_pair(dst, a, b, "mul")
+            || refuse_deep_mismatch(dst, a, b, "mul"))
+            return false;
+        return OIIO::ImageBufAlgo::mul(dst, a, b, roi, nthreads);
+    });
 }
 
 bool
@@ -819,17 +886,21 @@ imagebufalgo_mul_constant(ImageBuf& dst, const ImageBuf& a,
                           rust::Slice<const float> values, const ROI& roi,
                           int nthreads)
 {
-    return OIIO::ImageBufAlgo::mul(dst, a, to_cspan(values), roi, nthreads);
+    return detail::guarded<bool>(dst, "mul", [&] {
+        return OIIO::ImageBufAlgo::mul(dst, a, to_cspan(values), roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_div_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                         const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "div")
-        || refuse_deep_mismatch(dst, a, b, "div"))
-        return false;
-    return OIIO::ImageBufAlgo::div(dst, a, b, roi, nthreads);
+    return detail::guarded<bool>(dst, "div", [&] {
+        if (refuse_distant_pair(dst, a, b, "div")
+            || refuse_deep_mismatch(dst, a, b, "div"))
+            return false;
+        return OIIO::ImageBufAlgo::div(dst, a, b, roi, nthreads);
+    });
 }
 
 bool
@@ -837,30 +908,36 @@ imagebufalgo_div_constant(ImageBuf& dst, const ImageBuf& a,
                           rust::Slice<const float> values, const ROI& roi,
                           int nthreads)
 {
-    return OIIO::ImageBufAlgo::div(dst, a, to_cspan(values), roi, nthreads);
+    return detail::guarded<bool>(dst, "div", [&] {
+        return OIIO::ImageBufAlgo::div(dst, a, to_cspan(values), roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_abs(ImageBuf& dst, const ImageBuf& a, const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, a, roi, "abs"))
-        return false;
-    return OIIO::ImageBufAlgo::abs(dst, a, roi, nthreads);
+    return detail::guarded<bool>(dst, "abs", [&] {
+        if (refuse_empty_region(dst, a, roi, "abs"))
+            return false;
+        return OIIO::ImageBufAlgo::abs(dst, a, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_absdiff_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                             const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "absdiff")
-        || refuse_deep_mismatch(dst, a, b, "absdiff"))
-        return false;
-    return OIIO::ImageBufAlgo::absdiff(dst, a, b, roi, nthreads);
+    return detail::guarded<bool>(dst, "absdiff", [&] {
+        if (refuse_distant_pair(dst, a, b, "absdiff")
+            || refuse_deep_mismatch(dst, a, b, "absdiff"))
+            return false;
+        return OIIO::ImageBufAlgo::absdiff(dst, a, b, roi, nthreads);
+    });
 }
 
-bool
-imagebufalgo_copy(ImageBuf& dst, const ImageBuf& src, TypeDesc convert,
-                  const ROI& roi, int nthreads)
+static bool
+copy_checked(ImageBuf& dst, const ImageBuf& src, TypeDesc convert,
+             const ROI& roi, int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "copy"))
         return false;
@@ -911,43 +988,60 @@ imagebufalgo_copy(ImageBuf& dst, const ImageBuf& src, TypeDesc convert,
 }
 
 bool
+imagebufalgo_copy(ImageBuf& dst, const ImageBuf& src, TypeDesc convert,
+                  const ROI& roi, int nthreads)
+{
+    return detail::guarded<bool>(dst, "copy", [&] {
+        return copy_checked(dst, src, convert, roi, nthreads);
+    });
+}
+
+bool
 imagebufalgo_crop(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                   int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "crop"))
-        return false;
-    return OIIO::ImageBufAlgo::crop(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "crop", [&] {
+        if (refuse_empty_region(dst, src, roi, "crop"))
+            return false;
+        return OIIO::ImageBufAlgo::crop(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_flip(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                   int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "flip")
-        || refuse_wide_region(dst, src, roi, "flip"))
-        return false;
-    return OIIO::ImageBufAlgo::flip(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "flip", [&] {
+        if (refuse_empty_region(dst, src, roi, "flip")
+            || refuse_wide_region(dst, src, roi, "flip"))
+            return false;
+        return OIIO::ImageBufAlgo::flip(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_flop(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                   int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "flop")
-        || refuse_wide_region(dst, src, roi, "flop"))
-        return false;
-    return OIIO::ImageBufAlgo::flop(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "flop", [&] {
+        if (refuse_empty_region(dst, src, roi, "flop")
+            || refuse_wide_region(dst, src, roi, "flop"))
+            return false;
+        return OIIO::ImageBufAlgo::flop(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_transpose(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                        int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "transpose"))
-        return false;
-    if (refuse_deep(dst, src, "transpose", "source"))
-        return false;
-    return OIIO::ImageBufAlgo::transpose(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "transpose", [&] {
+        if (refuse_empty_region(dst, src, roi, "transpose"))
+            return false;
+        if (refuse_deep(dst, src, "transpose", "source"))
+            return false;
+        return OIIO::ImageBufAlgo::transpose(dst, src, roi, nthreads);
+    });
 }
 
 bool
@@ -955,17 +1049,19 @@ imagebufalgo_colorconvert(ImageBuf& dst, const ImageBuf& src,
                           const rust::Str fromspace, const rust::Str tospace,
                           bool unpremult, const ROI& roi, int nthreads)
 {
-    ROI bounded;
-    if (!color_region(dst, src, roi, bounded, "colorconvert"))
-        return false;
+    return detail::guarded<bool>(dst, "colorconvert", [&] {
+        ROI bounded;
+        if (!color_region(dst, src, roi, bounded, "colorconvert"))
+            return false;
 
-    const std::string from(to_string_view(fromspace));
-    const std::string to(to_string_view(tospace));
-    if (!OIIO::ImageBufAlgo::colorconvert(dst, src, from, to, unpremult, "", "",
-                                          &default_color_config(), bounded,
-                                          nthreads))
-        return false;
-    return repair_leftover_channels(dst, src, bounded, nthreads);
+        const std::string from(to_string_view(fromspace));
+        const std::string to(to_string_view(tospace));
+        if (!OIIO::ImageBufAlgo::colorconvert(dst, src, from, to, unpremult, "",
+                                              "", &default_color_config(),
+                                              bounded, nthreads))
+            return false;
+        return repair_leftover_channels(dst, src, bounded, nthreads);
+    });
 }
 
 bool
@@ -973,25 +1069,27 @@ imagebufalgo_colormatrixtransform(ImageBuf& dst, const ImageBuf& src,
                                   rust::Slice<const float> matrix,
                                   bool unpremult, const ROI& roi, int nthreads)
 {
-    if (matrix.size() != 16) {
-        dst.errorfmt("colour matrix transform: the matrix needs sixteen "
-                     "values, got {}",
-                     matrix.size());
-        return false;
-    }
-    ROI bounded;
-    if (!color_region(dst, src, roi, bounded, "colour matrix transform"))
-        return false;
+    return detail::guarded<bool>(dst, "colour matrix transform", [&] {
+        if (matrix.size() != 16) {
+            dst.errorfmt("colour matrix transform: the matrix needs sixteen "
+                         "values, got {}",
+                         matrix.size());
+            return false;
+        }
+        ROI bounded;
+        if (!color_region(dst, src, roi, bounded, "colour matrix transform"))
+            return false;
 
-    float m[4][4];
-    for (std::size_t row = 0; row < 4; ++row)
-        for (std::size_t column = 0; column < 4; ++column)
-            m[row][column] = matrix[row * 4 + column];
+        float m[4][4];
+        for (std::size_t row = 0; row < 4; ++row)
+            for (std::size_t column = 0; column < 4; ++column)
+                m[row][column] = matrix[row * 4 + column];
 
-    if (!OIIO::ImageBufAlgo::colormatrixtransform(dst, src, m, unpremult,
-                                                  bounded, nthreads))
-        return false;
-    return repair_leftover_channels(dst, src, bounded, nthreads);
+        if (!OIIO::ImageBufAlgo::colormatrixtransform(dst, src, m, unpremult,
+                                                      bounded, nthreads))
+            return false;
+        return repair_leftover_channels(dst, src, bounded, nthreads);
+    });
 }
 
 bool
@@ -1002,21 +1100,23 @@ imagebufalgo_ociolook(ImageBuf& dst, const ImageBuf& src,
                       const rust::Str context_value, const ROI& roi,
                       int nthreads)
 {
-    const std::string look_list(to_string_view(looks));
-    const std::string from(to_string_view(fromspace));
-    const std::string to(to_string_view(tospace));
-    const std::string key(to_string_view(context_key));
-    const std::string value(to_string_view(context_value));
+    return detail::guarded<bool>(dst, "ociolook", [&] {
+        const std::string look_list(to_string_view(looks));
+        const std::string from(to_string_view(fromspace));
+        const std::string to(to_string_view(tospace));
+        const std::string key(to_string_view(context_key));
+        const std::string value(to_string_view(context_value));
 
-    ROI bounded;
-    if (!color_region(dst, src, roi, bounded, "ociolook"))
-        return false;
-    if (!OIIO::ImageBufAlgo::ociolook(dst, src, look_list, from, to, unpremult,
-                                      inverse, key, value,
-                                      &default_color_config(), bounded,
-                                      nthreads))
-        return false;
-    return repair_leftover_channels(dst, src, bounded, nthreads);
+        ROI bounded;
+        if (!color_region(dst, src, roi, bounded, "ociolook"))
+            return false;
+        if (!OIIO::ImageBufAlgo::ociolook(dst, src, look_list, from, to,
+                                          unpremult, inverse, key, value,
+                                          &default_color_config(), bounded,
+                                          nthreads))
+            return false;
+        return repair_leftover_channels(dst, src, bounded, nthreads);
+    });
 }
 
 bool
@@ -1028,22 +1128,25 @@ imagebufalgo_ociodisplay(ImageBuf& dst, const ImageBuf& src,
                          const rust::Str context_value, const ROI& roi,
                          int nthreads)
 {
-    const std::string display_name(to_string_view(display));
-    const std::string view_name(to_string_view(view));
-    const std::string from(to_string_view(fromspace));
-    const std::string look_list(to_string_view(looks));
-    const std::string key(to_string_view(context_key));
-    const std::string value(to_string_view(context_value));
+    return detail::guarded<bool>(dst, "ociodisplay", [&] {
+        const std::string display_name(to_string_view(display));
+        const std::string view_name(to_string_view(view));
+        const std::string from(to_string_view(fromspace));
+        const std::string look_list(to_string_view(looks));
+        const std::string key(to_string_view(context_key));
+        const std::string value(to_string_view(context_value));
 
-    ROI bounded;
-    if (!color_region(dst, src, roi, bounded, "ociodisplay"))
-        return false;
-    if (!OIIO::ImageBufAlgo::ociodisplay(dst, src, display_name, view_name,
-                                         from, look_list, unpremult, inverse,
-                                         key, value, &default_color_config(),
-                                         bounded, nthreads))
-        return false;
-    return repair_leftover_channels(dst, src, bounded, nthreads);
+        ROI bounded;
+        if (!color_region(dst, src, roi, bounded, "ociodisplay"))
+            return false;
+        if (!OIIO::ImageBufAlgo::ociodisplay(dst, src, display_name, view_name,
+                                             from, look_list, unpremult,
+                                             inverse, key, value,
+                                             &default_color_config(), bounded,
+                                             nthreads))
+            return false;
+        return repair_leftover_channels(dst, src, bounded, nthreads);
+    });
 }
 
 bool
@@ -1051,22 +1154,25 @@ imagebufalgo_ociofiletransform(ImageBuf& dst, const ImageBuf& src,
                                const rust::Str name, bool unpremult,
                                bool inverse, const ROI& roi, int nthreads)
 {
-    // OpenImageIO hands this straight to OCIO through c_str(string_view),
-    // which reads one byte past a view that is not NUL-terminated. A Rust
-    // &str never is, so it becomes a std::string here first.
-    const std::string transform(to_string_view(name));
-    if (transform.empty()) {
-        dst.errorfmt("colour file transform: no transform file was named");
-        return false;
-    }
-    ROI bounded;
-    if (!color_region(dst, src, roi, bounded, "ociofiletransform"))
-        return false;
-    if (!OIIO::ImageBufAlgo::ociofiletransform(dst, src, transform, unpremult,
-                                               inverse, &default_color_config(),
-                                               bounded, nthreads))
-        return false;
-    return repair_leftover_channels(dst, src, bounded, nthreads);
+    return detail::guarded<bool>(dst, "ociofiletransform", [&] {
+        // OpenImageIO hands this straight to OCIO through c_str(string_view),
+        // which reads one byte past a view that is not NUL-terminated. A Rust
+        // &str never is, so it becomes a std::string here first.
+        const std::string transform(to_string_view(name));
+        if (transform.empty()) {
+            dst.errorfmt("colour file transform: no transform file was named");
+            return false;
+        }
+        ROI bounded;
+        if (!color_region(dst, src, roi, bounded, "ociofiletransform"))
+            return false;
+        if (!OIIO::ImageBufAlgo::ociofiletransform(dst, src, transform,
+                                                   unpremult, inverse,
+                                                   &default_color_config(),
+                                                   bounded, nthreads))
+            return false;
+        return repair_leftover_channels(dst, src, bounded, nthreads);
+    });
 }
 
 bool
@@ -1076,19 +1182,20 @@ imagebufalgo_ocionamedtransform(ImageBuf& dst, const ImageBuf& src,
                                 const rust::Str context_value, const ROI& roi,
                                 int nthreads)
 {
-    const std::string transform(to_string_view(name));
-    const std::string key(to_string_view(context_key));
-    const std::string value(to_string_view(context_value));
+    return detail::guarded<bool>(dst, "ocionamedtransform", [&] {
+        const std::string transform(to_string_view(name));
+        const std::string key(to_string_view(context_key));
+        const std::string value(to_string_view(context_value));
 
-    ROI bounded;
-    if (!color_region(dst, src, roi, bounded, "ocionamedtransform"))
-        return false;
-    if (!OIIO::ImageBufAlgo::ocionamedtransform(dst, src, transform, unpremult,
-                                                inverse, key, value,
-                                                &default_color_config(),
-                                                bounded, nthreads))
-        return false;
-    return repair_leftover_channels(dst, src, bounded, nthreads);
+        ROI bounded;
+        if (!color_region(dst, src, roi, bounded, "ocionamedtransform"))
+            return false;
+        if (!OIIO::ImageBufAlgo::ocionamedtransform(
+                dst, src, transform, unpremult, inverse, key, value,
+                &default_color_config(), bounded, nthreads))
+            return false;
+        return repair_leftover_channels(dst, src, bounded, nthreads);
+    });
 }
 
 // A filter extent reaches an int conversion, (int)ceilf in resize_ (:620-621
@@ -1356,10 +1463,10 @@ refuse_misfiltered_resize(ImageBuf& dst, const ImageSpec& srcspec,
     return true;
 }
 
-bool
-imagebufalgo_resize(ImageBuf& dst, const ImageBuf& src,
-                    const rust::Str filtername, float filterwidth,
-                    const ROI& roi, int nthreads)
+static bool
+resize_checked(ImageBuf& dst, const ImageBuf& src,
+               const rust::Str filtername, float filterwidth,
+               const ROI& roi, int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "resize"))
         return false;
@@ -1400,9 +1507,19 @@ imagebufalgo_resize(ImageBuf& dst, const ImageBuf& src,
 }
 
 bool
-imagebufalgo_fit(ImageBuf& dst, const ImageBuf& src, const rust::Str filtername,
-                 float filterwidth, const rust::Str fillmode, bool exact,
-                 const ROI& roi, int nthreads)
+imagebufalgo_resize(ImageBuf& dst, const ImageBuf& src,
+                    const rust::Str filtername, float filterwidth,
+                    const ROI& roi, int nthreads)
+{
+    return detail::guarded<bool>(dst, "resize", [&] {
+        return resize_checked(dst, src, filtername, filterwidth, roi, nthreads);
+    });
+}
+
+static bool
+fit_checked(ImageBuf& dst, const ImageBuf& src, const rust::Str filtername,
+            float filterwidth, const rust::Str fillmode, bool exact,
+            const ROI& roi, int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "fit"))
         return false;
@@ -1472,12 +1589,26 @@ imagebufalgo_fit(ImageBuf& dst, const ImageBuf& src, const rust::Str filtername,
 }
 
 bool
+imagebufalgo_fit(ImageBuf& dst, const ImageBuf& src, const rust::Str filtername,
+                 float filterwidth, const rust::Str fillmode, bool exact,
+                 const ROI& roi, int nthreads)
+{
+    return detail::guarded<bool>(dst, "fit", [&] {
+        return fit_checked(dst, src, filtername, filterwidth, fillmode, exact,
+                           roi, nthreads);
+    });
+}
+
+bool
 imagebufalgo_resample(ImageBuf& dst, const ImageBuf& src, bool interpolate,
                       const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "resample"))
-        return false;
-    return OIIO::ImageBufAlgo::resample(dst, src, interpolate, roi, nthreads);
+    return detail::guarded<bool>(dst, "resample", [&] {
+        if (refuse_empty_region(dst, src, roi, "resample"))
+            return false;
+        return OIIO::ImageBufAlgo::resample(dst, src, interpolate, roi,
+                                            nthreads);
+    });
 }
 
 // The alpha or depth channel an image designates, or -1 when the designation
@@ -1537,9 +1668,9 @@ refuse_phantom_channel(ImageBuf& dst, const ImageBuf& image,
     return false;
 }
 
-bool
-imagebufalgo_over(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
-                  const ROI& roi, int nthreads)
+static bool
+over_checked(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
+             const ROI& roi, int nthreads)
 {
     if (refuse_distant_pair(dst, a, b, "over")
         || refuse_deep_mismatch(dst, a, b, "over")
@@ -1596,6 +1727,15 @@ imagebufalgo_over(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
     return OIIO::ImageBufAlgo::over(dst, a, b, roi, nthreads);
 }
 
+bool
+imagebufalgo_over(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
+                  const ROI& roi, int nthreads)
+{
+    return detail::guarded<bool>(dst, "over", [&] {
+        return over_checked(dst, a, b, roi, nthreads);
+    });
+}
+
 // premult and unpremult, given a source with no alpha channel, document that
 // they "just copy instead of dividing by alpha" — and implement that copy as
 //
@@ -1607,106 +1747,117 @@ imagebufalgo_over(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
 // as allocated. Measured on a 4x1 RGB image at origin 5,7 — every pixel of the
 // result came back empty, and the call reported success.
 //
-// The copy is the intent, so do the copy -- but through `imagebufalgo_copy`
-// rather than `OIIO::ImageBufAlgo::copy`, so that the guards that shim applies
-// to a direct `copy` apply here too. Calling the library function directly
-// routed around the channel guard at the top of this file, which made
-// `premult` and `unpremult` on an alpha-less source the one public way into the
-// unchecked read past the source's pixel: measured on a 4x4 one-channel ramp
-// into a pre-allocated 4x4 five-channel destination, pixel 0,0 came back as the
-// source's next four pixels and pixel 3,3 read past the end of its allocation,
-// both under a success return. The policy belongs in one place.
+// The copy is the intent, so do the copy -- but through `copy_checked` rather
+// than `OIIO::ImageBufAlgo::copy`, so that the refusals `imagebufalgo_copy`
+// applies to a direct `copy` apply here too. Calling the library function
+// directly routed around the channel guard at the top of this file, which made
+// `premult` and `unpremult` on an alpha-less source the one public way into
+// the unchecked read past the source's pixel: measured on a 4x4 one-channel
+// ramp into a pre-allocated 4x4 five-channel destination, pixel 0,0 came back
+// as the source's next four pixels and pixel 3,3 read past the end of its
+// allocation, both under a success return. The policy belongs in one place.
 bool
 copy_instead_of_alpha_division(ImageBuf& dst, const ImageBuf& src,
                                const ROI& roi, int nthreads)
 {
-    return imagebufalgo_copy(dst, src, OIIO::TypeDesc(), roi, nthreads);
+    return copy_checked(dst, src, OIIO::TypeDesc(), roi, nthreads);
 }
 
 bool
 imagebufalgo_premult(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                      int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "premult"))
-        return false;
-    // An alpha designation past the source's last channel is no alpha
-    // channel, which is how ImageSpec::alpha_channel reports it, so it takes
-    // the no-alpha copy rather than reaching OpenImageIO, whose test is only
-    // for a negative one. premult_ takes both designations from the source,
-    // and depth only ever as a channel to skip, so neither the destination's
-    // designations nor the source's depth can send it out of the pixel.
-    if (designated_channel(src.spec().alpha_channel, src.nchannels()) < 0)
-        return copy_instead_of_alpha_division(dst, src, roi, nthreads);
-    return OIIO::ImageBufAlgo::premult(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "premult", [&] {
+        if (refuse_empty_region(dst, src, roi, "premult"))
+            return false;
+        // An alpha designation past the source's last channel is no alpha
+        // channel, which is how ImageSpec::alpha_channel reports it, so it
+        // takes the no-alpha copy rather than reaching OpenImageIO, whose test
+        // is only for a negative one. premult_ takes both designations from
+        // the source, and depth only ever as a channel to skip, so neither the
+        // destination's designations nor the source's depth can send it out of
+        // the pixel.
+        if (designated_channel(src.spec().alpha_channel, src.nchannels()) < 0)
+            return copy_instead_of_alpha_division(dst, src, roi, nthreads);
+        return OIIO::ImageBufAlgo::premult(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_unpremult(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                        int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "unpremult"))
-        return false;
-    // As premult: an alpha designation past the last channel is none.
-    if (designated_channel(src.spec().alpha_channel, src.nchannels()) < 0)
-        return copy_instead_of_alpha_division(dst, src, roi, nthreads);
-    return OIIO::ImageBufAlgo::unpremult(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "unpremult", [&] {
+        if (refuse_empty_region(dst, src, roi, "unpremult"))
+            return false;
+        // As premult: an alpha designation past the last channel is none.
+        if (designated_channel(src.spec().alpha_channel, src.nchannels()) < 0)
+            return copy_instead_of_alpha_division(dst, src, roi, nthreads);
+        return OIIO::ImageBufAlgo::unpremult(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_repremult(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                        int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "repremult"))
-        return false;
-    // Unlike premult/unpremult, whose no-alpha fallback is a documented copy,
-    // repremult with no alpha channel silently degenerates to a paste that
-    // this file already documents as broken for offset origins. An image with
-    // no alpha cannot be re-premultiplied; say so. As for premult, an alpha
-    // designation past the last channel is none.
-    if (designated_channel(src.spec().alpha_channel, src.nchannels()) < 0) {
-        dst.errorfmt("repremult: the source has no alpha channel to "
-                     "re-premultiply by");
-        return false;
-    }
-    return OIIO::ImageBufAlgo::repremult(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "repremult", [&] {
+        if (refuse_empty_region(dst, src, roi, "repremult"))
+            return false;
+        // Unlike premult/unpremult, whose no-alpha fallback is a documented
+        // copy, repremult with no alpha channel silently degenerates to a
+        // paste that this file already documents as broken for offset origins.
+        // An image with no alpha cannot be re-premultiplied; say so. As for
+        // premult, an alpha designation past the last channel is none.
+        if (designated_channel(src.spec().alpha_channel, src.nchannels()) < 0) {
+            dst.errorfmt("repremult: the source has no alpha channel to "
+                         "re-premultiply by");
+            return false;
+        }
+        return OIIO::ImageBufAlgo::repremult(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_zover(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                    bool z_zeroisinf, const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "zover")
-        || refuse_deep_mismatch(dst, a, b, "zover")
-        || refuse_narrow_destination(dst, a, "zover")
-        || refuse_channel_mismatch(dst, a, b, "zover")
-        || refuse_phantom_channel(dst, a, "zover", "first source")
-        || refuse_phantom_channel(dst, b, "zover", "second source")
-        || refuse_phantom_channel(dst, dst, "zover", "destination"))
-        return false;
-    return OIIO::ImageBufAlgo::zover(dst, a, b, z_zeroisinf, roi, nthreads);
+    return detail::guarded<bool>(dst, "zover", [&] {
+        if (refuse_distant_pair(dst, a, b, "zover")
+            || refuse_deep_mismatch(dst, a, b, "zover")
+            || refuse_narrow_destination(dst, a, "zover")
+            || refuse_channel_mismatch(dst, a, b, "zover")
+            || refuse_phantom_channel(dst, a, "zover", "first source")
+            || refuse_phantom_channel(dst, b, "zover", "second source")
+            || refuse_phantom_channel(dst, dst, "zover", "destination"))
+            return false;
+        return OIIO::ImageBufAlgo::zover(dst, a, b, z_zeroisinf, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_scale(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                    const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "scale")
-        || refuse_deep_mismatch(dst, a, b, "scale"))
-        return false;
-    // A pre-allocated destination wider than the multi-channel input makes
-    // the kernel read a[c] past that input's last pixel: IBAprep clamps the
-    // channel range only to max(dst, a, b), and scale_impl loops it over
-    // the wide operand unchecked. Same class the mad and copy guards close.
-    const int wide = std::max(a.nchannels(), b.nchannels());
-    if (dst.initialized() && !dst.deep() && dst.nchannels() != wide) {
-        dst.errorfmt("scale: the destination is allocated with {} channels "
-                     "and the wider source has {}; use an empty destination "
-                     "or matching channel counts",
-                     dst.nchannels(), wide);
-        return false;
-    }
-    // The KWArgs parameter is reserved and ignored in 3.1; not forwarded.
-    return OIIO::ImageBufAlgo::scale(dst, a, b, {}, roi, nthreads);
+    return detail::guarded<bool>(dst, "scale", [&] {
+        if (refuse_distant_pair(dst, a, b, "scale")
+            || refuse_deep_mismatch(dst, a, b, "scale"))
+            return false;
+        // A pre-allocated destination wider than the multi-channel input makes
+        // the kernel read a[c] past that input's last pixel: IBAprep clamps the
+        // channel range only to max(dst, a, b), and scale_impl loops it over
+        // the wide operand unchecked. Same class the mad and copy guards close.
+        const int wide = std::max(a.nchannels(), b.nchannels());
+        if (dst.initialized() && !dst.deep() && dst.nchannels() != wide) {
+            dst.errorfmt("scale: the destination is allocated with {} channels "
+                         "and the wider source has {}; use an empty destination "
+                         "or matching channel counts",
+                         dst.nchannels(), wide);
+            return false;
+        }
+        // The KWArgs parameter is reserved and ignored in 3.1; not forwarded.
+        return OIIO::ImageBufAlgo::scale(dst, a, b, {}, roi, nthreads);
+    });
 }
 
 bool
@@ -1714,70 +1865,81 @@ imagebufalgo_fix_non_finite(ImageBuf& dst, const ImageBuf& src, int mode,
                             int64_t& pixels_fixed, const ROI& roi,
                             int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "fix_non_finite"))
-        return false;
-    // The kernel iterates Iterator<T,T> over the destination's type while
-    // reading the source; a pre-allocated destination of a different width
-    // walks the source at the wrong stride. Same guard unsharp_mask carries.
-    if (dst.initialized() && !dst.deep()
-        && dst.spec().format != src.spec().format) {
-        dst.errorfmt("fix_non_finite: the destination is allocated as {} and "
-                     "the source is {}; use an empty destination or matching "
-                     "formats",
-                     dst.spec().format, src.spec().format);
-        return false;
-    }
-    int fixed    = 0;
-    bool ok      = OIIO::ImageBufAlgo::fixNonFinite(
-        dst, src, OIIO::ImageBufAlgo::NonFiniteFixMode(mode), &fixed, roi,
-        nthreads);
-    pixels_fixed = fixed;
-    return ok;
+    return detail::guarded<bool>(dst, "fix_non_finite", [&] {
+        if (refuse_empty_region(dst, src, roi, "fix_non_finite"))
+            return false;
+        // The kernel iterates Iterator<T,T> over the destination's type while
+        // reading the source; a pre-allocated destination of a different width
+        // walks the source at the wrong stride. Same guard unsharp_mask
+        // carries.
+        if (dst.initialized() && !dst.deep()
+            && dst.spec().format != src.spec().format) {
+            dst.errorfmt(
+                "fix_non_finite: the destination is allocated as {} and "
+                "the source is {}; use an empty destination or matching "
+                "formats",
+                dst.spec().format, src.spec().format);
+            return false;
+        }
+        int fixed = 0;
+        bool ok   = OIIO::ImageBufAlgo::fixNonFinite(
+            dst, src, OIIO::ImageBufAlgo::NonFiniteFixMode(mode), &fixed, roi,
+            nthreads);
+        pixels_fixed = fixed;
+        return ok;
+    });
 }
 
 bool
 imagebufalgo_rangecompress(ImageBuf& dst, const ImageBuf& src, bool use_luma,
                            const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "rangecompress"))
-        return false;
-    return OIIO::ImageBufAlgo::rangecompress(dst, src, use_luma, roi,
-                                             nthreads);
+    return detail::guarded<bool>(dst, "rangecompress", [&] {
+        if (refuse_empty_region(dst, src, roi, "rangecompress"))
+            return false;
+        return OIIO::ImageBufAlgo::rangecompress(dst, src, use_luma, roi,
+                                                 nthreads);
+    });
 }
 
 bool
 imagebufalgo_rangeexpand(ImageBuf& dst, const ImageBuf& src, bool use_luma,
                          const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "rangeexpand"))
-        return false;
-    return OIIO::ImageBufAlgo::rangeexpand(dst, src, use_luma, roi, nthreads);
+    return detail::guarded<bool>(dst, "rangeexpand", [&] {
+        if (refuse_empty_region(dst, src, roi, "rangeexpand"))
+            return false;
+        return OIIO::ImageBufAlgo::rangeexpand(dst, src, use_luma, roi,
+                                               nthreads);
+    });
 }
 
 bool
 imagebufalgo_channel_append(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                             int nthreads)
 {
-    // channel_append never calls IBAprep: it derives the union region and
-    // writes both inputs' channels through iterators over the destination it
-    // shaped itself. A deep input has no flat pixels for those iterators, and
-    // a pre-allocated destination keeps its own shape while the kernel writes
-    // the union's — scratch writes into blackpixel storage shared across
-    // threads. Refuse both; the caller-supplied region is not forwarded
-    // because upstream disregards it.
-    if (a.deep() || b.deep() || dst.deep()) {
-        dst.errorfmt("channel_append: deep images are not supported");
-        return false;
-    }
-    if (dst.initialized()) {
-        dst.errorfmt("channel_append: use an empty destination; a "
-                     "pre-allocated one keeps its shape while the kernel "
-                     "writes the union of the sources");
-        return false;
-    }
-    if (refuse_distant_pair(dst, a, b, "channel_append"))
-        return false;
-    return OIIO::ImageBufAlgo::channel_append(dst, a, b, {}, nthreads);
+    return detail::guarded<bool>(dst, "channel_append", [&] {
+        // channel_append never calls IBAprep: it derives the union region and
+        // writes both inputs' channels through iterators over the destination
+        // it shaped itself. A deep input has no flat pixels for those
+        // iterators, and a pre-allocated destination keeps its own shape while
+        // the kernel writes the union's — scratch writes into blackpixel
+        // storage shared across threads. Refuse both; the caller-supplied
+        // region is not forwarded because upstream disregards it.
+        if (a.deep() || b.deep() || dst.deep()) {
+            dst.errorfmt("channel_append: deep images are not supported");
+            return false;
+        }
+        if (dst.initialized()) {
+            dst.errorfmt("channel_append: use an empty destination; a "
+                         "pre-allocated one keeps its shape while the kernel "
+                         "writes the union of the sources");
+            return false;
+        }
+        if (refuse_distant_pair(dst, a, b, "channel_append"))
+            return false;
+        return OIIO::ImageBufAlgo::channel_append(dst, a, b, {}, nthreads);
+    });
 }
 
 // maxchan and minchan reduce across channels into one; neither is IBAprep'd
@@ -1852,31 +2014,34 @@ bool
 imagebufalgo_maxchan(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                      int nthreads)
 {
-    ROI walked = roi;
-    if (refuse_bad_chan_reduce(dst, src, roi, "maxchan")
-        || clip_reduction_to_destination(dst, src, walked, "maxchan"))
-        return false;
-    return OIIO::ImageBufAlgo::maxchan(dst, src, walked, nthreads);
+    return detail::guarded<bool>(dst, "maxchan", [&] {
+        ROI walked = roi;
+        if (refuse_bad_chan_reduce(dst, src, roi, "maxchan")
+            || clip_reduction_to_destination(dst, src, walked, "maxchan"))
+            return false;
+        return OIIO::ImageBufAlgo::maxchan(dst, src, walked, nthreads);
+    });
 }
 
 bool
 imagebufalgo_minchan(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                      int nthreads)
 {
-    ROI walked = roi;
-    if (refuse_bad_chan_reduce(dst, src, roi, "minchan")
-        || clip_reduction_to_destination(dst, src, walked, "minchan"))
-        return false;
-    return OIIO::ImageBufAlgo::minchan(dst, src, walked, nthreads);
+    return detail::guarded<bool>(dst, "minchan", [&] {
+        ROI walked = roi;
+        if (refuse_bad_chan_reduce(dst, src, roi, "minchan")
+            || clip_reduction_to_destination(dst, src, walked, "minchan"))
+            return false;
+        return OIIO::ImageBufAlgo::minchan(dst, src, walked, nthreads);
+    });
 }
 
-bool
-imagebufalgo_demosaic(ImageBuf& dst, const ImageBuf& src, rust::Str pattern,
-                      rust::Str algorithm, rust::Str layout,
-                      rust::Slice<const float> white_balance, int nthreads,
-                      rust::String& error)
+static bool
+demosaic_checked(ImageBuf& dst, const ImageBuf& src, rust::Str pattern,
+                 rust::Str algorithm, rust::Str layout,
+                 rust::Slice<const float> white_balance, int nthreads,
+                 rust::String& error)
 {
-    error = rust::String();
     if (src.deep()) {
         error = rust::String::lossy("demosaic: deep images are not supported");
         return false;
@@ -1927,11 +2092,22 @@ imagebufalgo_demosaic(ImageBuf& dst, const ImageBuf& src, rust::Str pattern,
 }
 
 bool
-imagebufalgo_normalize(ImageBuf& dst, const ImageBuf& src, float in_center,
-                       float out_center, float scale, const ROI& roi,
-                       int nthreads, rust::String& error)
+imagebufalgo_demosaic(ImageBuf& dst, const ImageBuf& src, rust::Str pattern,
+                      rust::Str algorithm, rust::Str layout,
+                      rust::Slice<const float> white_balance, int nthreads,
+                      rust::String& error)
 {
-    error = rust::String();
+    return detail::guarded<bool>(error, "demosaic", [&] {
+        return demosaic_checked(dst, src, pattern, algorithm, layout,
+                                white_balance, nthreads, error);
+    });
+}
+
+static bool
+normalize_checked(ImageBuf& dst, const ImageBuf& src, float in_center,
+                  float out_center, float scale, const ROI& roi,
+                  int nthreads, rust::String& error)
+{
     if (refuse_empty_region(dst, src, roi, "normalize"))
         return false;
     // The kernel reads the source through an iterator of the destination's
@@ -1975,16 +2151,27 @@ imagebufalgo_normalize(ImageBuf& dst, const ImageBuf& src, float in_center,
 }
 
 bool
-imagebufalgo_fillholes_pushpull(ImageBuf& dst, const ImageBuf& src,
-                                int nthreads)
+imagebufalgo_normalize(ImageBuf& dst, const ImageBuf& src, float in_center,
+                       float out_center, float scale, const ROI& roi,
+                       int nthreads, rust::String& error)
+{
+    return detail::guarded<bool>(error, "normalize", [&] {
+        return normalize_checked(dst, src, in_center, out_center, scale, roi,
+                                 nthreads, error);
+    });
+}
+
+static bool
+fillholes_pushpull_checked(ImageBuf& dst, const ImageBuf& src,
+                           int nthreads)
 {
     // The push-pull pyramid always processes the whole source — a caller's
     // region would be quietly ignored, so the shim does not take one. Its
     // internal paste/resize/over returns are discarded upstream, which turns
     // an allocation failure part way down into a silently black result under
     // a success return; the error state check catches what the return does
-    // not, and the try/catch covers the pyramid's own float allocations
-    // (roughly twice the image again) escaping through this noexcept shim.
+    // not. The pyramid's own float allocations, roughly twice the image again,
+    // can throw as well, which the guard reports.
     if (src.deep() || dst.deep()) {
         dst.errorfmt("fillholes_pushpull: deep images are not supported");
         return false;
@@ -1993,32 +2180,28 @@ imagebufalgo_fillholes_pushpull(ImageBuf& dst, const ImageBuf& src,
         || refuse_phantom_channel(dst, dst, "fillholes_pushpull",
                                   "destination"))
         return false;
-    try {
-        dst.geterror(true);
-        const bool ok = OIIO::ImageBufAlgo::fillholes_pushpull(dst, src, {},
-                                                               nthreads);
-        if (!ok)
-            return false;
-        if (dst.has_error())
-            return false;
-        return true;
-    } catch (const std::exception& exception) {
-        const std::string recorded = exception.what();
-        dst.errorfmt("fillholes_pushpull: {}",
-                     recorded.empty() ? "the pyramid could not be allocated"
-                                      : recorded.c_str());
-        return false;
-    }
+    dst.geterror(true);
+    const bool ok = OIIO::ImageBufAlgo::fillholes_pushpull(dst, src, {},
+                                                           nthreads);
+    return ok && !dst.has_error();
 }
 
 bool
-imagebufalgo_color_range_check(const ImageBuf& src,
-                               rust::Slice<const float> low,
-                               rust::Slice<const float> high,
-                               RangeCheckCounts& counts, const ROI& roi,
-                               int nthreads, rust::String& error)
+imagebufalgo_fillholes_pushpull(ImageBuf& dst, const ImageBuf& src,
+                                int nthreads)
 {
-    error = rust::String();
+    return detail::guarded<bool>(dst, "fillholes_pushpull", [&] {
+        return fillholes_pushpull_checked(dst, src, nthreads);
+    });
+}
+
+static bool
+color_range_check_checked(const ImageBuf& src,
+                          rust::Slice<const float> low,
+                          rust::Slice<const float> high,
+                          RangeCheckCounts& counts, const ROI& roi,
+                          int nthreads, rust::String& error)
+{
     // The kernel iterates flat pixels; a deep source has none, and this
     // measurement is never IBAprep'd against one.
     if (src.deep()) {
@@ -2055,9 +2238,22 @@ imagebufalgo_color_range_check(const ImageBuf& src,
 }
 
 bool
-imagebufalgo_color_map(ImageBuf& dst, const ImageBuf& src, int srcchannel,
-                       int nknots, int channels, rust::Slice<const float> knots,
-                       const ROI& roi, int nthreads)
+imagebufalgo_color_range_check(const ImageBuf& src,
+                               rust::Slice<const float> low,
+                               rust::Slice<const float> high,
+                               RangeCheckCounts& counts, const ROI& roi,
+                               int nthreads, rust::String& error)
+{
+    return detail::guarded<bool>(error, "color_range_check", [&] {
+        return color_range_check_checked(src, low, high, counts, roi, nthreads,
+                                         error);
+    });
+}
+
+static bool
+color_map_checked(ImageBuf& dst, const ImageBuf& src, int srcchannel,
+                  int nknots, int channels, rust::Slice<const float> knots,
+                  const ROI& roi, int nthreads)
 {
     if (src.deep()) {
         dst.errorfmt("color_map: deep images are not supported");
@@ -2092,30 +2288,43 @@ imagebufalgo_color_map(ImageBuf& dst, const ImageBuf& src, int srcchannel,
 }
 
 bool
+imagebufalgo_color_map(ImageBuf& dst, const ImageBuf& src, int srcchannel,
+                       int nknots, int channels, rust::Slice<const float> knots,
+                       const ROI& roi, int nthreads)
+{
+    return detail::guarded<bool>(dst, "color_map", [&] {
+        return color_map_checked(dst, src, srcchannel, nknots, channels, knots,
+                                 roi, nthreads);
+    });
+}
+
+bool
 imagebufalgo_color_map_named(ImageBuf& dst, const ImageBuf& src,
                              int srcchannel, rust::Str mapname, const ROI& roi,
                              int nthreads)
 {
-    if (src.deep()) {
-        dst.errorfmt("color_map: deep images are not supported");
-        return false;
-    }
-    if (srcchannel < -1 || srcchannel >= src.nchannels()) {
-        dst.errorfmt("color_map: source channel {} is not -1 (luminance) or "
-                     "a channel of a {}-channel image",
-                     srcchannel, src.nchannels());
-        return false;
-    }
-    return OIIO::ImageBufAlgo::color_map(dst, src, srcchannel,
-                                         OIIO::string_view(mapname.data(),
-                                                           mapname.size()),
-                                         roi, nthreads);
+    return detail::guarded<bool>(dst, "color_map", [&] {
+        if (src.deep()) {
+            dst.errorfmt("color_map: deep images are not supported");
+            return false;
+        }
+        if (srcchannel < -1 || srcchannel >= src.nchannels()) {
+            dst.errorfmt("color_map: source channel {} is not -1 (luminance) or "
+                         "a channel of a {}-channel image",
+                         srcchannel, src.nchannels());
+            return false;
+        }
+        return OIIO::ImageBufAlgo::color_map(dst, src, srcchannel,
+                                             OIIO::string_view(mapname.data(),
+                                                               mapname.size()),
+                                             roi, nthreads);
+    });
 }
 
-bool
-imagebufalgo_channel_sum(ImageBuf& dst, const ImageBuf& src,
-                         rust::Slice<const float> weights, const ROI& roi,
-                         int nthreads)
+static bool
+channel_sum_checked(ImageBuf& dst, const ImageBuf& src,
+                    rust::Slice<const float> weights, const ROI& roi,
+                    int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "channel_sum"))
         return false;
@@ -2152,30 +2361,42 @@ imagebufalgo_channel_sum(ImageBuf& dst, const ImageBuf& src,
 }
 
 bool
+imagebufalgo_channel_sum(ImageBuf& dst, const ImageBuf& src,
+                         rust::Slice<const float> weights, const ROI& roi,
+                         int nthreads)
+{
+    return detail::guarded<bool>(dst, "channel_sum", [&] {
+        return channel_sum_checked(dst, src, weights, roi, nthreads);
+    });
+}
+
+bool
 imagebufalgo_channels(ImageBuf& dst, const ImageBuf& src, int nchannels,
                       rust::Slice<const int> channelorder,
                       rust::Slice<const float> channelvalues,
                       const rust::Vec<rust::String>& newchannelnames,
                       bool shuffle_channel_names, int nthreads)
 {
-    std::vector<std::string> names;
-    names.reserve(newchannelnames.size());
-    for (const rust::String& name : newchannelnames)
-        names.emplace_back(name.data(), name.size());
+    return detail::guarded<bool>(dst, "channels", [&] {
+        std::vector<std::string> names;
+        names.reserve(newchannelnames.size());
+        for (const rust::String& name : newchannelnames)
+            names.emplace_back(name.data(), name.size());
 
-    return OIIO::ImageBufAlgo::channels(
-        dst, src, nchannels,
-        OIIO::cspan<int>(channelorder.data(),
-                         std::ptrdiff_t(channelorder.size())),
-        to_cspan(channelvalues),
-        OIIO::cspan<std::string>(names.data(), std::ptrdiff_t(names.size())),
-        shuffle_channel_names, nthreads);
+        return OIIO::ImageBufAlgo::channels(
+            dst, src, nchannels,
+            OIIO::cspan<int>(channelorder.data(),
+                             std::ptrdiff_t(channelorder.size())),
+            to_cspan(channelvalues),
+            OIIO::cspan<std::string>(names.data(), std::ptrdiff_t(names.size())),
+            shuffle_channel_names, nthreads);
+    });
 }
 
-CompareSummary
-imagebufalgo_compare(const ImageBuf& a, const ImageBuf& b, float failthresh,
-                     float warnthresh, float failrelative, float warnrelative,
-                     const ROI& roi, int nthreads, rust::String& error)
+static CompareSummary
+compare_checked(const ImageBuf& a, const ImageBuf& b, float failthresh,
+                float warnthresh, float failrelative, float warnrelative,
+                const ROI& roi, int nthreads, rust::String& error)
 {
     CompareSummary refused {};
     if (a.deep() != b.deep()) {
@@ -2223,9 +2444,20 @@ imagebufalgo_compare(const ImageBuf& a, const ImageBuf& b, float failthresh,
 }
 
 CompareSummary
-imagebufalgo_compare_yee(const ImageBuf& a, const ImageBuf& b, float luminance,
-                         float fov, const ROI& roi, int nthreads,
-                         rust::String& error)
+imagebufalgo_compare(const ImageBuf& a, const ImageBuf& b, float failthresh,
+                     float warnthresh, float failrelative, float warnrelative,
+                     const ROI& roi, int nthreads, rust::String& error)
+{
+    return detail::guarded<CompareSummary>(error, "compare", [&] {
+        return compare_checked(a, b, failthresh, warnthresh, failrelative,
+                               warnrelative, roi, nthreads, error);
+    });
+}
+
+static CompareSummary
+compare_yee_checked(const ImageBuf& a, const ImageBuf& b, float luminance,
+                    float fov, const ROI& roi, int nthreads,
+                    rust::String& error)
 {
     CompareSummary refused {};
     if (a.deep() || b.deep()) {
@@ -2279,13 +2511,22 @@ imagebufalgo_compare_yee(const ImageBuf& a, const ImageBuf& b, float luminance,
     return summary;
 }
 
-bool
-imagebufalgo_color_count(const ImageBuf& src, rust::Slice<uint64_t> count,
-                         rust::Slice<const float> color,
-                         rust::Slice<const float> eps, const ROI& roi,
-                         int nthreads, rust::String& error)
+CompareSummary
+imagebufalgo_compare_yee(const ImageBuf& a, const ImageBuf& b, float luminance,
+                         float fov, const ROI& roi, int nthreads,
+                         rust::String& error)
 {
-    error = rust::String();
+    return detail::guarded<CompareSummary>(error, "compare_yee", [&] {
+        return compare_yee_checked(a, b, luminance, fov, roi, nthreads, error);
+    });
+}
+
+static bool
+color_count_checked(const ImageBuf& src, rust::Slice<uint64_t> count,
+                    rust::Slice<const float> color,
+                    rust::Slice<const float> eps, const ROI& roi,
+                    int nthreads, rust::String& error)
+{
     if (src.deep()) {
         error = rust::String::lossy(
             "color_count: deep images are not supported");
@@ -2331,11 +2572,22 @@ imagebufalgo_color_count(const ImageBuf& src, rust::Slice<uint64_t> count,
 }
 
 bool
-imagebufalgo_circular_shift(ImageBuf& dst, const ImageBuf& src, int xshift,
-                            int yshift, int zshift, const ROI& roi,
-                            int nthreads, rust::String& error)
+imagebufalgo_color_count(const ImageBuf& src, rust::Slice<uint64_t> count,
+                         rust::Slice<const float> color,
+                         rust::Slice<const float> eps, const ROI& roi,
+                         int nthreads, rust::String& error)
 {
-    error = rust::String();
+    return detail::guarded<bool>(error, "color_count", [&] {
+        return color_count_checked(src, count, color, eps, roi, nthreads,
+                                   error);
+    });
+}
+
+static bool
+circular_shift_checked(ImageBuf& dst, const ImageBuf& src, int xshift,
+                       int yshift, int zshift, const ROI& roi,
+                       int nthreads, rust::String& error)
+{
     if (src.deep()) {
         error = rust::String::lossy(
             "circular_shift: deep images are not supported");
@@ -2367,12 +2619,25 @@ imagebufalgo_circular_shift(ImageBuf& dst, const ImageBuf& src, int xshift,
 }
 
 bool
+imagebufalgo_circular_shift(ImageBuf& dst, const ImageBuf& src, int xshift,
+                            int yshift, int zshift, const ROI& roi,
+                            int nthreads, rust::String& error)
+{
+    return detail::guarded<bool>(error, "circular_shift", [&] {
+        return circular_shift_checked(dst, src, xshift, yshift, zshift, roi,
+                                      nthreads, error);
+    });
+}
+
+bool
 imagebufalgo_fill_vertical(ImageBuf& dst, rust::Slice<const float> top,
                            rust::Slice<const float> bottom, const ROI& roi,
                            int nthreads)
 {
-    return OIIO::ImageBufAlgo::fill(dst, to_cspan(top), to_cspan(bottom), roi,
-                                    nthreads);
+    return detail::guarded<bool>(dst, "fill", [&] {
+        return OIIO::ImageBufAlgo::fill(dst, to_cspan(top), to_cspan(bottom),
+                                        roi, nthreads);
+    });
 }
 
 bool
@@ -2382,9 +2647,12 @@ imagebufalgo_fill_corners(ImageBuf& dst, rust::Slice<const float> topleft,
                           rust::Slice<const float> bottomright, const ROI& roi,
                           int nthreads)
 {
-    return OIIO::ImageBufAlgo::fill(dst, to_cspan(topleft), to_cspan(topright),
-                                    to_cspan(bottomleft),
-                                    to_cspan(bottomright), roi, nthreads);
+    return detail::guarded<bool>(dst, "fill", [&] {
+        return OIIO::ImageBufAlgo::fill(dst, to_cspan(topleft),
+                                        to_cspan(topright),
+                                        to_cspan(bottomleft),
+                                        to_cspan(bottomright), roi, nthreads);
+    });
 }
 
 bool
@@ -2393,25 +2661,30 @@ imagebufalgo_checker(ImageBuf& dst, int width, int height, int depth,
                      rust::Slice<const float> color2, int xoffset, int yoffset,
                      int zoffset, const ROI& roi, int nthreads)
 {
-    if (width < 1 || height < 1 || depth < 1) {
-        // These divide the coordinate, and nothing upstream checks them.
-        dst.errorfmt("checker: every square dimension must be at least 1, got "
-                     "{}x{}x{}",
-                     width, height, depth);
-        return false;
-    }
-    return OIIO::ImageBufAlgo::checker(dst, width, height, depth,
-                                       to_cspan(color1), to_cspan(color2),
-                                       xoffset, yoffset, zoffset, roi,
-                                       nthreads);
+    return detail::guarded<bool>(dst, "checker", [&] {
+        if (width < 1 || height < 1 || depth < 1) {
+            // These divide the coordinate, and nothing upstream checks them.
+            dst.errorfmt(
+                "checker: every square dimension must be at least 1, got "
+                "{}x{}x{}",
+                width, height, depth);
+            return false;
+        }
+        return OIIO::ImageBufAlgo::checker(dst, width, height, depth,
+                                           to_cspan(color1), to_cspan(color2),
+                                           xoffset, yoffset, zoffset, roi,
+                                           nthreads);
+    });
 }
 
 bool
 imagebufalgo_noise(ImageBuf& dst, const rust::Str noisetype, float a, float b,
                    bool mono, int seed, const ROI& roi, int nthreads)
 {
-    return OIIO::ImageBufAlgo::noise(dst, to_string_view(noisetype), a, b, mono,
-                                     seed, roi, nthreads);
+    return detail::guarded<bool>(dst, "noise", [&] {
+        return OIIO::ImageBufAlgo::noise(dst, to_string_view(noisetype), a, b,
+                                         mono, seed, roi, nthreads);
+    });
 }
 
 bool
@@ -2419,8 +2692,10 @@ imagebufalgo_render_point(ImageBuf& dst, int x, int y,
                           rust::Slice<const float> color, const ROI& roi,
                           int nthreads)
 {
-    return OIIO::ImageBufAlgo::render_point(dst, x, y, to_cspan(color), roi,
-                                           nthreads);
+    return detail::guarded<bool>(dst, "render_point", [&] {
+        return OIIO::ImageBufAlgo::render_point(dst, x, y, to_cspan(color), roi,
+                                                nthreads);
+    });
 }
 
 bool
@@ -2428,8 +2703,11 @@ imagebufalgo_render_line(ImageBuf& dst, int x1, int y1, int x2, int y2,
                          rust::Slice<const float> color, bool skip_first_point,
                          const ROI& roi, int nthreads)
 {
-    return OIIO::ImageBufAlgo::render_line(dst, x1, y1, x2, y2, to_cspan(color),
-                                           skip_first_point, roi, nthreads);
+    return detail::guarded<bool>(dst, "render_line", [&] {
+        return OIIO::ImageBufAlgo::render_line(dst, x1, y1, x2, y2,
+                                               to_cspan(color),
+                                               skip_first_point, roi, nthreads);
+    });
 }
 
 bool
@@ -2437,17 +2715,20 @@ imagebufalgo_render_box(ImageBuf& dst, int x1, int y1, int x2, int y2,
                         rust::Slice<const float> color, bool fill,
                         const ROI& roi, int nthreads)
 {
-    if (fill && (x2 < x1 || y2 < y1)) {
-        // The filled path intersects an empty region and draws nothing, while
-        // reporting success. The outline path accepts either corner order, so
-        // only this one needs saying.
-        dst.errorfmt("render_box: a filled box needs its first corner above "
-                     "and left of its second, got {},{} to {},{}",
-                     x1, y1, x2, y2);
-        return false;
-    }
-    return OIIO::ImageBufAlgo::render_box(dst, x1, y1, x2, y2, to_cspan(color),
-                                          fill, roi, nthreads);
+    return detail::guarded<bool>(dst, "render_box", [&] {
+        if (fill && (x2 < x1 || y2 < y1)) {
+            // The filled path intersects an empty region and draws nothing,
+            // while reporting success. The outline path accepts either corner
+            // order, so only this one needs saying.
+            dst.errorfmt("render_box: a filled box needs its first corner above "
+                         "and left of its second, got {},{} to {},{}",
+                         x1, y1, x2, y2);
+            return false;
+        }
+        return OIIO::ImageBufAlgo::render_box(dst, x1, y1, x2, y2,
+                                              to_cspan(color), fill, roi,
+                                              nthreads);
+    });
 }
 
 namespace {
@@ -2474,42 +2755,47 @@ imagebufalgo_render_text(ImageBuf& dst, int x, int y, const rust::Str text,
                          rust::Slice<const float> color, int alignx, int aligny,
                          int shadow, const ROI& roi, int nthreads)
 {
-    if (!text_renders_something(text)) {
-        dst.errorfmt("render_text: there is nothing to draw; OpenImageIO "
-                     "measures an inverted box for text with no glyphs and "
-                     "builds an image from it");
-        return false;
-    }
-    if (fontsize < 1) {
-        dst.errorfmt("render_text: the font size must be at least 1, got {}",
-                     fontsize);
-        return false;
-    }
-    return OIIO::ImageBufAlgo::render_text(
-        dst, x, y, to_string_view(text), fontsize, to_string_view(fontname),
-        to_cspan(color), OIIO::ImageBufAlgo::TextAlignX(alignx),
-        OIIO::ImageBufAlgo::TextAlignY(aligny), shadow, roi, nthreads);
+    return detail::guarded<bool>(dst, "render_text", [&] {
+        if (!text_renders_something(text)) {
+            dst.errorfmt("render_text: there is nothing to draw; OpenImageIO "
+                         "measures an inverted box for text with no glyphs and "
+                         "builds an image from it");
+            return false;
+        }
+        if (fontsize < 1) {
+            dst.errorfmt("render_text: the font size must be at least 1, got {}",
+                         fontsize);
+            return false;
+        }
+        return OIIO::ImageBufAlgo::render_text(
+            dst, x, y, to_string_view(text), fontsize, to_string_view(fontname),
+            to_cspan(color), OIIO::ImageBufAlgo::TextAlignX(alignx),
+            OIIO::ImageBufAlgo::TextAlignY(aligny), shadow, roi, nthreads);
+    });
 }
 
 ROI
 imagebufalgo_text_size(const rust::Str text, int fontsize,
                        const rust::Str fontname)
 {
-    if (!text_renders_something(text) || fontsize < 1)
-        return ROI();
-    ROI measured = OIIO::ImageBufAlgo::text_size(to_string_view(text), fontsize,
-                                                 to_string_view(fontname));
-    if (!measured.defined())
+    return detail::guarded<ROI>(detail::no_channel, "text_size", [&] {
+        if (!text_renders_something(text) || fontsize < 1)
+            return ROI();
+        ROI measured = OIIO::ImageBufAlgo::text_size(to_string_view(text),
+                                                     fontsize,
+                                                     to_string_view(fontname));
+        if (!measured.defined())
+            return measured;
+        // text_size measures x and y and leaves the rest of the region at its
+        // default, so z and the channels come back as empty 0..0 ranges. Text
+        // is two-dimensional and single-channel; render_text applies exactly
+        // this fixup to the same measurement before using it.
+        measured.zbegin  = 0;
+        measured.zend    = 1;
+        measured.chbegin = 0;
+        measured.chend   = 1;
         return measured;
-    // text_size measures x and y and leaves the rest of the region at its
-    // default, so z and the channels come back as empty 0..0 ranges. Text is
-    // two-dimensional and single-channel; render_text applies exactly this
-    // fixup to the same measurement before using it.
-    measured.zbegin  = 0;
-    measured.zend    = 1;
-    measured.chbegin = 0;
-    measured.chend   = 1;
-    return measured;
+    });
 }
 
 namespace {
@@ -2557,23 +2843,8 @@ refuse_unallocated_deep(ImageBuf& dst, const ImageBuf& image,
 
 }  // namespace
 
-// The guards below walk pixels and build per-pixel tables, which can throw
-// std::bad_alloc; these functions are called through cxx without a Result, so
-// an exception leaving them would end the process.
-template<typename Guarded>
-bool
-reporting_exceptions(ImageBuf& dst, const char* operation, Guarded&& guarded)
-{
-    try {
-        return guarded();
-    } catch (const std::exception& exception) {
-        dst.errorfmt("{}: {}", operation, exception.what());
-        return false;
-    }
-}
-
 static bool
-flatten_guarded(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
+flatten_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                 int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "flatten"))
@@ -2647,8 +2918,8 @@ bool
 imagebufalgo_flatten(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                      int nthreads)
 {
-    return reporting_exceptions(dst, "flatten", [&] {
-        return flatten_guarded(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "flatten", [&] {
+        return flatten_checked(dst, src, roi, nthreads);
     });
 }
 
@@ -2656,17 +2927,20 @@ bool
 imagebufalgo_deepen(ImageBuf& dst, const ImageBuf& src, float zvalue,
                     const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "deepen"))
-        return false;
-    if (dst.initialized()) {
-        // Only an uninitialized destination gets the deep, float specification
-        // deepen builds. Into a pre-allocated one, writes to channels it does
-        // not have are dropped without a word.
-        dst.errorfmt("deepen: the destination must be empty, so it can take "
-                     "the deep specification this builds");
-        return false;
-    }
-    return OIIO::ImageBufAlgo::deepen(dst, src, zvalue, roi, nthreads);
+    return detail::guarded<bool>(dst, "deepen", [&] {
+        if (refuse_empty_region(dst, src, roi, "deepen"))
+            return false;
+        if (dst.initialized()) {
+            // Only an uninitialized destination gets the deep, float
+            // specification deepen builds. Into a pre-allocated one, writes to
+            // channels it does not have are dropped without a word.
+            dst.errorfmt(
+                "deepen: the destination must be empty, so it can take "
+                "the deep specification this builds");
+            return false;
+        }
+        return OIIO::ImageBufAlgo::deepen(dst, src, zvalue, roi, nthreads);
+    });
 }
 
 
@@ -2683,7 +2957,7 @@ refuse_distant_deep_pair(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
 }
 
 static bool
-deep_merge_guarded(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
+deep_merge_checked(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                    bool occlusion_cull, const ROI& roi, int nthreads)
 {
     if (require_deep(dst, a, "deep_merge", "first image")
@@ -2770,7 +3044,7 @@ deep_merge_guarded(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
 }
 
 static bool
-deep_holdout_guarded(ImageBuf& dst, const ImageBuf& src,
+deep_holdout_checked(ImageBuf& dst, const ImageBuf& src,
                      const ImageBuf& holdout, const ROI& roi, int nthreads)
 {
     if (require_deep(dst, src, "deep_holdout", "source")
@@ -2937,8 +3211,8 @@ bool
 imagebufalgo_deep_merge(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                         bool occlusion_cull, const ROI& roi, int nthreads)
 {
-    return reporting_exceptions(dst, "deep_merge", [&] {
-        return deep_merge_guarded(dst, a, b, occlusion_cull, roi, nthreads);
+    return detail::guarded<bool>(dst, "deep_merge", [&] {
+        return deep_merge_checked(dst, a, b, occlusion_cull, roi, nthreads);
     });
 }
 
@@ -2946,8 +3220,8 @@ bool
 imagebufalgo_deep_holdout(ImageBuf& dst, const ImageBuf& src,
                           const ImageBuf& holdout, const ROI& roi, int nthreads)
 {
-    return reporting_exceptions(dst, "deep_holdout", [&] {
-        return deep_holdout_guarded(dst, src, holdout, roi, nthreads);
+    return detail::guarded<bool>(dst, "deep_holdout", [&] {
+        return deep_holdout_checked(dst, src, holdout, roi, nthreads);
     });
 }
 
@@ -3069,29 +3343,31 @@ bool
 imagebufalgo_make_kernel(ImageBuf& dst, const rust::Str name, float width,
                          float height, float depth, bool normalize)
 {
-    if (refuse_nonfinite_extent(dst, width, "width", "make_kernel")
-        || refuse_nonfinite_extent(dst, height, "height", "make_kernel")
-        || refuse_nonfinite_extent(dst, depth, "depth", "make_kernel"))
-        return false;
-    if (refuse_unsafe_binomial_kernel(dst, name, width, height)
-        || refuse_overflowing_binomial_extent(dst, name, width, height))
-        return false;
+    return detail::guarded<bool>(dst, "make_kernel", [&] {
+        if (refuse_nonfinite_extent(dst, width, "width", "make_kernel")
+            || refuse_nonfinite_extent(dst, height, "height", "make_kernel")
+            || refuse_nonfinite_extent(dst, depth, "depth", "make_kernel"))
+            return false;
+        if (refuse_unsafe_binomial_kernel(dst, name, width, height)
+            || refuse_overflowing_binomial_extent(dst, name, width, height))
+            return false;
 
-    dst = OIIO::ImageBufAlgo::make_kernel(to_string_view(name), width, height,
-                                          depth, normalize);
-    // An unrecognised filter name still yields a box kernel, with the
-    // complaint left on the buffer. Convolving with a silent substitute would
-    // be worse than reporting it.
-    if (dst.has_error())
-        return false;
-    return !refuse_overflowed_binomial_kernel(dst, name, width, height,
-                                              normalize);
+        dst = OIIO::ImageBufAlgo::make_kernel(to_string_view(name), width,
+                                              height, depth, normalize);
+        // An unrecognised filter name still yields a box kernel, with the
+        // complaint left on the buffer. Convolving with a silent substitute
+        // would be worse than reporting it.
+        if (dst.has_error())
+            return false;
+        return !refuse_overflowed_binomial_kernel(dst, name, width, height,
+                                                  normalize);
+    });
 }
 
-bool
-imagebufalgo_convolve(ImageBuf& dst, const ImageBuf& src,
-                      const ImageBuf& kernel, bool normalize, const ROI& roi,
-                      int nthreads)
+static bool
+convolve_checked(ImageBuf& dst, const ImageBuf& src,
+                 const ImageBuf& kernel, bool normalize, const ROI& roi,
+                 int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "convolve"))
         return false;
@@ -3130,12 +3406,24 @@ imagebufalgo_convolve(ImageBuf& dst, const ImageBuf& src,
 }
 
 bool
+imagebufalgo_convolve(ImageBuf& dst, const ImageBuf& src,
+                      const ImageBuf& kernel, bool normalize, const ROI& roi,
+                      int nthreads)
+{
+    return detail::guarded<bool>(dst, "convolve", [&] {
+        return convolve_checked(dst, src, kernel, normalize, roi, nthreads);
+    });
+}
+
+bool
 imagebufalgo_laplacian(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                        int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "laplacian"))
-        return false;
-    return OIIO::ImageBufAlgo::laplacian(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "laplacian", [&] {
+        if (refuse_empty_region(dst, src, roi, "laplacian"))
+            return false;
+        return OIIO::ImageBufAlgo::laplacian(dst, src, roi, nthreads);
+    });
 }
 
 // median_filter_impl keeps one window of floats per channel on the stack,
@@ -3173,10 +3461,10 @@ refuse_median_window_on_the_stack(ImageBuf& dst, const ImageBuf& src,
     return true;
 }
 
-bool
-imagebufalgo_unsharp_mask(ImageBuf& dst, const ImageBuf& src,
-                          const rust::Str kernel, float width, float contrast,
-                          float threshold, const ROI& roi, int nthreads)
+static bool
+unsharp_mask_checked(ImageBuf& dst, const ImageBuf& src,
+                     const rust::Str kernel, float width, float contrast,
+                     float threshold, const ROI& roi, int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "unsharp_mask"))
         return false;
@@ -3253,6 +3541,17 @@ imagebufalgo_unsharp_mask(ImageBuf& dst, const ImageBuf& src,
                                             nthreads);
 }
 
+bool
+imagebufalgo_unsharp_mask(ImageBuf& dst, const ImageBuf& src,
+                          const rust::Str kernel, float width, float contrast,
+                          float threshold, const ROI& roi, int nthreads)
+{
+    return detail::guarded<bool>(dst, "unsharp_mask", [&] {
+        return unsharp_mask_checked(dst, src, kernel, width, contrast,
+                                    threshold, roi, nthreads);
+    });
+}
+
 namespace {
 
 // A width of one gives w_2 = max(1, 0) = 1, so the window is [x-1, x): one
@@ -3293,46 +3592,52 @@ bool
 imagebufalgo_median_filter(ImageBuf& dst, const ImageBuf& src, int width,
                            int height, const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "median_filter"))
-        return false;
-    if (!check_window(dst, "median_filter", width, height))
-        return false;
-    // Height 0 or -1 means the width, as median_filter_impl reads it.
-    if (refuse_median_window_on_the_stack(dst, src, width,
-                                          height > 0 ? height : width,
-                                          "median_filter"))
-        return false;
-    return OIIO::ImageBufAlgo::median_filter(dst, src, width, height, roi,
-                                             nthreads);
+    return detail::guarded<bool>(dst, "median_filter", [&] {
+        if (refuse_empty_region(dst, src, roi, "median_filter"))
+            return false;
+        if (!check_window(dst, "median_filter", width, height))
+            return false;
+        // Height 0 or -1 means the width, as median_filter_impl reads it.
+        if (refuse_median_window_on_the_stack(dst, src, width,
+                                              height > 0 ? height : width,
+                                              "median_filter"))
+            return false;
+        return OIIO::ImageBufAlgo::median_filter(dst, src, width, height, roi,
+                                                 nthreads);
+    });
 }
 
 bool
 imagebufalgo_dilate(ImageBuf& dst, const ImageBuf& src, int width, int height,
                     const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "dilate"))
-        return false;
-    if (!check_window(dst, "dilate", width, height))
-        return false;
-    return OIIO::ImageBufAlgo::dilate(dst, src, width, height,
-                                      within_source(src, roi), nthreads);
+    return detail::guarded<bool>(dst, "dilate", [&] {
+        if (refuse_empty_region(dst, src, roi, "dilate"))
+            return false;
+        if (!check_window(dst, "dilate", width, height))
+            return false;
+        return OIIO::ImageBufAlgo::dilate(dst, src, width, height,
+                                          within_source(src, roi), nthreads);
+    });
 }
 
 bool
 imagebufalgo_erode(ImageBuf& dst, const ImageBuf& src, int width, int height,
                    const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "erode"))
-        return false;
-    if (!check_window(dst, "erode", width, height))
-        return false;
-    return OIIO::ImageBufAlgo::erode(dst, src, width, height,
-                                     within_source(src, roi), nthreads);
+    return detail::guarded<bool>(dst, "erode", [&] {
+        if (refuse_empty_region(dst, src, roi, "erode"))
+            return false;
+        if (!check_window(dst, "erode", width, height))
+            return false;
+        return OIIO::ImageBufAlgo::erode(dst, src, width, height,
+                                         within_source(src, roi), nthreads);
+    });
 }
 
-bool
-imagebufalgo_fft(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
-                 int nthreads)
+static bool
+fft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
+            int nthreads)
 {
     // fft never calls IBAprep; it goes straight to paste, which walks the
     // source's pixels, and then to hfft_, whose assertions a release build
@@ -3425,8 +3730,17 @@ imagebufalgo_fft(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
 }
 
 bool
-imagebufalgo_ifft(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
-                  int nthreads)
+imagebufalgo_fft(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
+                 int nthreads)
+{
+    return detail::guarded<bool>(dst, "fft", [&] {
+        return fft_checked(dst, src, roi, nthreads);
+    });
+}
+
+static bool
+ifft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
+             int nthreads)
 {
     if (refuse_deep(dst, src, "ifft", "source"))
         return false;
@@ -3513,21 +3827,34 @@ imagebufalgo_ifft(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
 }
 
 bool
+imagebufalgo_ifft(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
+                  int nthreads)
+{
+    return detail::guarded<bool>(dst, "ifft", [&] {
+        return ifft_checked(dst, src, roi, nthreads);
+    });
+}
+
+bool
 imagebufalgo_polar_to_complex(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                               int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "polar_to_complex"))
-        return false;
-    return OIIO::ImageBufAlgo::polar_to_complex(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "polar_to_complex", [&] {
+        if (refuse_empty_region(dst, src, roi, "polar_to_complex"))
+            return false;
+        return OIIO::ImageBufAlgo::polar_to_complex(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_complex_to_polar(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                               int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "complex_to_polar"))
-        return false;
-    return OIIO::ImageBufAlgo::complex_to_polar(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "complex_to_polar", [&] {
+        if (refuse_empty_region(dst, src, roi, "complex_to_polar"))
+            return false;
+        return OIIO::ImageBufAlgo::complex_to_polar(dst, src, roi, nthreads);
+    });
 }
 
 namespace {
@@ -3615,40 +3942,48 @@ bool
 imagebufalgo_rotate90(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                       int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "rotate90")
-        || refuse_wide_region(dst, src, roi, "rotate90")
-        || refuse_quarter_turn_off_origin(dst, src, "rotate90")
-        || refuse_disagreeing_turn_destination(dst, src, TurnReads::RightEdge,
-                                               "rotate90"))
-        return false;
-    return OIIO::ImageBufAlgo::rotate90(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "rotate90", [&] {
+        if (refuse_empty_region(dst, src, roi, "rotate90")
+            || refuse_wide_region(dst, src, roi, "rotate90")
+            || refuse_quarter_turn_off_origin(dst, src, "rotate90")
+            || refuse_disagreeing_turn_destination(dst, src,
+                                                   TurnReads::RightEdge,
+                                                   "rotate90"))
+            return false;
+        return OIIO::ImageBufAlgo::rotate90(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_rotate180(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                        int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "rotate180")
-        || refuse_wide_region(dst, src, roi, "rotate180"))
-        return false;
-    return OIIO::ImageBufAlgo::rotate180(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "rotate180", [&] {
+        if (refuse_empty_region(dst, src, roi, "rotate180")
+            || refuse_wide_region(dst, src, roi, "rotate180"))
+            return false;
+        return OIIO::ImageBufAlgo::rotate180(dst, src, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_rotate270(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                        int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "rotate270")
-        || refuse_wide_region(dst, src, roi, "rotate270")
-        || refuse_quarter_turn_off_origin(dst, src, "rotate270")
-        || refuse_disagreeing_turn_destination(dst, src, TurnReads::BottomEdge,
-                                               "rotate270"))
-        return false;
-    return OIIO::ImageBufAlgo::rotate270(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "rotate270", [&] {
+        if (refuse_empty_region(dst, src, roi, "rotate270")
+            || refuse_wide_region(dst, src, roi, "rotate270")
+            || refuse_quarter_turn_off_origin(dst, src, "rotate270")
+            || refuse_disagreeing_turn_destination(dst, src,
+                                                   TurnReads::BottomEdge,
+                                                   "rotate270"))
+            return false;
+        return OIIO::ImageBufAlgo::rotate270(dst, src, roi, nthreads);
+    });
 }
 
-bool
-imagebufalgo_reorient(ImageBuf& dst, const ImageBuf& src, int nthreads)
+static bool
+reorient_checked(ImageBuf& dst, const ImageBuf& src, int nthreads)
 {
     // Orientations 5 to 8 are quarter turns (imagebufalgo_orient.cpp:365-380
     // at v3.2.3.0): 6 is rotate90 and 8 rotate270 straight into dst, 7 is a
@@ -3698,32 +4033,43 @@ imagebufalgo_reorient(ImageBuf& dst, const ImageBuf& src, int nthreads)
 }
 
 bool
+imagebufalgo_reorient(ImageBuf& dst, const ImageBuf& src, int nthreads)
+{
+    return detail::guarded<bool>(dst, "reorient", [&] {
+        return reorient_checked(dst, src, nthreads);
+    });
+}
+
+bool
 imagebufalgo_rotate(ImageBuf& dst, const ImageBuf& src, float angle,
                     bool has_center, float center_x, float center_y,
                     const rust::Str filtername, float filterwidth,
                     bool recompute_roi, const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "rotate"))
-        return false;
-    if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "rotate"))
-        return false;
-    if (refuse_narrow_destination(dst, src, "rotate"))
-        return false;
-    if (!has_center)
-        return OIIO::ImageBufAlgo::rotate(dst, src, angle,
+    return detail::guarded<bool>(dst, "rotate", [&] {
+        if (refuse_empty_region(dst, src, roi, "rotate"))
+            return false;
+        if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "rotate"))
+            return false;
+        if (refuse_narrow_destination(dst, src, "rotate"))
+            return false;
+        if (!has_center)
+            return OIIO::ImageBufAlgo::rotate(dst, src, angle,
+                                              to_string_view(filtername),
+                                              filterwidth, recompute_roi, roi,
+                                              nthreads);
+        return OIIO::ImageBufAlgo::rotate(dst, src, angle, center_x, center_y,
                                           to_string_view(filtername),
                                           filterwidth, recompute_roi, roi,
                                           nthreads);
-    return OIIO::ImageBufAlgo::rotate(dst, src, angle, center_x, center_y,
-                                      to_string_view(filtername), filterwidth,
-                                      recompute_roi, roi, nthreads);
+    });
 }
 
-bool
-imagebufalgo_warp(ImageBuf& dst, const ImageBuf& src,
-                  rust::Slice<const float> matrix, const rust::Str filtername,
-                  float filterwidth, const rust::Str wrap, bool edgeclamp,
-                  bool recompute_roi, const ROI& roi, int nthreads)
+static bool
+warp_checked(ImageBuf& dst, const ImageBuf& src,
+             rust::Slice<const float> matrix, const rust::Str filtername,
+             float filterwidth, const rust::Str wrap, bool edgeclamp,
+             bool recompute_roi, const ROI& roi, int nthreads)
 {
     if (refuse_empty_region(dst, src, roi, "warp"))
         return false;
@@ -3757,36 +4103,50 @@ imagebufalgo_warp(ImageBuf& dst, const ImageBuf& src,
 }
 
 bool
+imagebufalgo_warp(ImageBuf& dst, const ImageBuf& src,
+                  rust::Slice<const float> matrix, const rust::Str filtername,
+                  float filterwidth, const rust::Str wrap, bool edgeclamp,
+                  bool recompute_roi, const ROI& roi, int nthreads)
+{
+    return detail::guarded<bool>(dst, "warp", [&] {
+        return warp_checked(dst, src, matrix, filtername, filterwidth, wrap,
+                            edgeclamp, recompute_roi, roi, nthreads);
+    });
+}
+
+bool
 imagebufalgo_st_warp(ImageBuf& dst, const ImageBuf& src, const ImageBuf& stbuf,
                      const rust::Str filtername, float filterwidth, int chan_s,
                      int chan_t, bool flip_s, bool flip_t, const ROI& roi,
                      int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "st_warp"))
-        return false;
-    if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "st_warp"))
-        return false;
-    // OpenImageIO checks these against stbuf's channel count but never against
-    // zero, and a negative index reads out of bounds. The safe wrapper takes
-    // them as unsigned, so this is the belt to that braces.
-    if (chan_s < 0 || chan_t < 0) {
-        dst.errorfmt("st_warp: channel indices must not be negative, got "
-                     "{} and {}",
-                     chan_s, chan_t);
-        return false;
-    }
-    // stbuf is a third image, so IBAprep never sees it.
-    if (refuse_deep(dst, stbuf, "st_warp", "coordinate map"))
-        return false;
-    // warp clamps its region to the source before IBAprep; st_warp does not,
-    // and deliberately restores the channel range IBAprep chose, so the
-    // destination's width is what the sampler accumulates over.
-    if (refuse_wide_destination_before_5664(dst, src, "st_warp"))
-        return false;
-    return OIIO::ImageBufAlgo::st_warp(dst, src, stbuf,
-                                       to_string_view(filtername), filterwidth,
-                                       chan_s, chan_t, flip_s, flip_t, roi,
-                                       nthreads);
+    return detail::guarded<bool>(dst, "st_warp", [&] {
+        if (refuse_empty_region(dst, src, roi, "st_warp"))
+            return false;
+        if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "st_warp"))
+            return false;
+        // OpenImageIO checks these against stbuf's channel count but never
+        // against zero, and a negative index reads out of bounds. The safe
+        // wrapper takes them as unsigned, so this is the belt to that braces.
+        if (chan_s < 0 || chan_t < 0) {
+            dst.errorfmt("st_warp: channel indices must not be negative, got "
+                         "{} and {}",
+                         chan_s, chan_t);
+            return false;
+        }
+        // stbuf is a third image, so IBAprep never sees it.
+        if (refuse_deep(dst, stbuf, "st_warp", "coordinate map"))
+            return false;
+        // warp clamps its region to the source before IBAprep; st_warp does
+        // not, and deliberately restores the channel range IBAprep chose, so
+        // the destination's width is what the sampler accumulates over.
+        if (refuse_wide_destination_before_5664(dst, src, "st_warp"))
+            return false;
+        return OIIO::ImageBufAlgo::st_warp(dst, src, stbuf,
+                                           to_string_view(filtername),
+                                           filterwidth, chan_s, chan_t, flip_s,
+                                           flip_t, roi, nthreads);
+    });
 }
 
 // Every `mad` variant needs TWO channel guards, and they answer different
@@ -3807,27 +4167,31 @@ bool
 imagebufalgo_mad_iii(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                      const ImageBuf& c, const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "mad")
-        || refuse_deep_mismatch(dst, a, b, "mad")
-        || refuse_channel_mismatch(dst, a, b, "mad")
-        // a*b+c reads every image operand to the union channel count, so c has
-        // to line up too, not only a and b.
-        || refuse_channel_mismatch(dst, a, c, "mad")
-        || refuse_wide_destination_before_5664(dst, a, "mad"))
-        return false;
-    return OIIO::ImageBufAlgo::mad(dst, a, b, c, roi, nthreads);
+    return detail::guarded<bool>(dst, "mad", [&] {
+        if (refuse_distant_pair(dst, a, b, "mad")
+            || refuse_deep_mismatch(dst, a, b, "mad")
+            || refuse_channel_mismatch(dst, a, b, "mad")
+            // a*b+c reads every image operand to the union channel count, so c
+            // has to line up too, not only a and b.
+            || refuse_channel_mismatch(dst, a, c, "mad")
+            || refuse_wide_destination_before_5664(dst, a, "mad"))
+            return false;
+        return OIIO::ImageBufAlgo::mad(dst, a, b, c, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_mad_iic(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                      rust::Slice<const float> c, const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "mad")
-        || refuse_deep_mismatch(dst, a, b, "mad")
-        || refuse_channel_mismatch(dst, a, b, "mad")
-        || refuse_wide_destination_before_5664(dst, a, "mad"))
-        return false;
-    return OIIO::ImageBufAlgo::mad(dst, a, b, to_cspan(c), roi, nthreads);
+    return detail::guarded<bool>(dst, "mad", [&] {
+        if (refuse_distant_pair(dst, a, b, "mad")
+            || refuse_deep_mismatch(dst, a, b, "mad")
+            || refuse_channel_mismatch(dst, a, b, "mad")
+            || refuse_wide_destination_before_5664(dst, a, "mad"))
+            return false;
+        return OIIO::ImageBufAlgo::mad(dst, a, b, to_cspan(c), roi, nthreads);
+    });
 }
 
 bool
@@ -3835,13 +4199,15 @@ imagebufalgo_mad_ici(ImageBuf& dst, const ImageBuf& a,
                      rust::Slice<const float> b, const ImageBuf& c,
                      const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, c, "mad")
-        || refuse_deep_mismatch(dst, a, c, "mad")
-        // b is a constant; a and c are both images and must line up.
-        || refuse_channel_mismatch(dst, a, c, "mad")
-        || refuse_wide_destination_before_5664(dst, a, "mad"))
-        return false;
-    return OIIO::ImageBufAlgo::mad(dst, a, to_cspan(b), c, roi, nthreads);
+    return detail::guarded<bool>(dst, "mad", [&] {
+        if (refuse_distant_pair(dst, a, c, "mad")
+            || refuse_deep_mismatch(dst, a, c, "mad")
+            // b is a constant; a and c are both images and must line up.
+            || refuse_channel_mismatch(dst, a, c, "mad")
+            || refuse_wide_destination_before_5664(dst, a, "mad"))
+            return false;
+        return OIIO::ImageBufAlgo::mad(dst, a, to_cspan(b), c, roi, nthreads);
+    });
 }
 
 bool
@@ -3849,35 +4215,41 @@ imagebufalgo_mad_icc(ImageBuf& dst, const ImageBuf& a,
                      rust::Slice<const float> b, rust::Slice<const float> c,
                      const ROI& roi, int nthreads)
 {
-    // One image operand, so there is nothing to line up against it, but the
-    // destination's width still drives the kernel.
-    if (refuse_wide_destination_before_5664(dst, a, "mad"))
-        return false;
-    return OIIO::ImageBufAlgo::mad(dst, a, to_cspan(b), to_cspan(c), roi,
-                                   nthreads);
+    return detail::guarded<bool>(dst, "mad", [&] {
+        // One image operand, so there is nothing to line up against it, but the
+        // destination's width still drives the kernel.
+        if (refuse_wide_destination_before_5664(dst, a, "mad"))
+            return false;
+        return OIIO::ImageBufAlgo::mad(dst, a, to_cspan(b), to_cspan(c), roi,
+                                       nthreads);
+    });
 }
 
 bool
 imagebufalgo_invert(ImageBuf& dst, const ImageBuf& a, const ROI& roi,
                     int nthreads)
 {
-    // IBAprep widens an undefined region to the destination's whole window,
-    // chend included, and the kernel then indexes the source with it. See
-    // refuse_wide_region above for why these four need the destination guard
-    // and the mirrors and rotations need the region one.
-    if (refuse_empty_region(dst, a, roi, "invert")
-        || refuse_wide_destination_before_5664(dst, a, "invert"))
-        return false;
-    return OIIO::ImageBufAlgo::invert(dst, a, roi, nthreads);
+    return detail::guarded<bool>(dst, "invert", [&] {
+        // IBAprep widens an undefined region to the destination's whole
+        // window, chend included, and the kernel then indexes the source with
+        // it. See refuse_wide_region above for why these four need the
+        // destination guard and the mirrors and rotations need the region one.
+        if (refuse_empty_region(dst, a, roi, "invert")
+            || refuse_wide_destination_before_5664(dst, a, "invert"))
+            return false;
+        return OIIO::ImageBufAlgo::invert(dst, a, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_pow(ImageBuf& dst, const ImageBuf& a, rust::Slice<const float> b,
                  const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, a, roi, "pow"))
-        return false;
-    return OIIO::ImageBufAlgo::pow(dst, a, to_cspan(b), roi, nthreads);
+    return detail::guarded<bool>(dst, "pow", [&] {
+        if (refuse_empty_region(dst, a, roi, "pow"))
+            return false;
+        return OIIO::ImageBufAlgo::pow(dst, a, to_cspan(b), roi, nthreads);
+    });
 }
 
 bool
@@ -3885,25 +4257,29 @@ imagebufalgo_clamp(ImageBuf& dst, const ImageBuf& src,
                    rust::Slice<const float> min, rust::Slice<const float> max,
                    bool clampalpha01, const ROI& roi, int nthreads)
 {
-    // IBAprep widens an undefined region to the destination's whole window,
-    // chend included, and the kernel then indexes the source with it. See
-    // refuse_wide_region above for why these four need the destination guard
-    // and the mirrors and rotations need the region one.
-    if (refuse_empty_region(dst, src, roi, "clamp")
-        || refuse_wide_destination_before_5664(dst, src, "clamp"))
-        return false;
-    return OIIO::ImageBufAlgo::clamp(dst, src, to_cspan(min), to_cspan(max),
-                                     clampalpha01, roi, nthreads);
+    return detail::guarded<bool>(dst, "clamp", [&] {
+        // IBAprep widens an undefined region to the destination's whole
+        // window, chend included, and the kernel then indexes the source with
+        // it. See refuse_wide_region above for why these four need the
+        // destination guard and the mirrors and rotations need the region one.
+        if (refuse_empty_region(dst, src, roi, "clamp")
+            || refuse_wide_destination_before_5664(dst, src, "clamp"))
+            return false;
+        return OIIO::ImageBufAlgo::clamp(dst, src, to_cspan(min), to_cspan(max),
+                                         clampalpha01, roi, nthreads);
+    });
 }
 
 bool
 imagebufalgo_min_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                         const ROI& roi, int nthreads)
 {
-    if (refuse_distant_pair(dst, a, b, "min")
-        || refuse_deep_mismatch(dst, a, b, "min"))
-        return false;
-    return OIIO::ImageBufAlgo::min(dst, a, b, roi, nthreads);
+    return detail::guarded<bool>(dst, "min", [&] {
+        if (refuse_distant_pair(dst, a, b, "min")
+            || refuse_deep_mismatch(dst, a, b, "min"))
+            return false;
+        return OIIO::ImageBufAlgo::min(dst, a, b, roi, nthreads);
+    });
 }
 
 bool
@@ -3911,12 +4287,14 @@ imagebufalgo_min_constant(ImageBuf& dst, const ImageBuf& a,
                           rust::Slice<const float> values, const ROI& roi,
                           int nthreads)
 {
-    return OIIO::ImageBufAlgo::min(dst, a, to_cspan(values), roi, nthreads);
+    return detail::guarded<bool>(dst, "min", [&] {
+        return OIIO::ImageBufAlgo::min(dst, a, to_cspan(values), roi, nthreads);
+    });
 }
 
-bool
-imagebufalgo_max_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
-                        const ROI& roi, int nthreads)
+static bool
+max_images_checked(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
+                   const ROI& roi, int nthreads)
 {
     if (refuse_distant_pair(dst, a, b, "max")
         || refuse_deep_mismatch(dst, a, b, "max"))
@@ -3961,13 +4339,24 @@ imagebufalgo_max_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
 }
 
 bool
+imagebufalgo_max_images(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
+                        const ROI& roi, int nthreads)
+{
+    return detail::guarded<bool>(dst, "max", [&] {
+        return max_images_checked(dst, a, b, roi, nthreads);
+    });
+}
+
+bool
 imagebufalgo_max_constant(ImageBuf& dst, const ImageBuf& a,
                           rust::Slice<const float> values, const ROI& roi,
                           int nthreads)
 {
-    // The image/constant path is the correct mirror of min's and needs no
-    // guard: it goes through IBAprep_CLAMP_MUTUAL_NCHANNELS.
-    return OIIO::ImageBufAlgo::max(dst, a, to_cspan(values), roi, nthreads);
+    return detail::guarded<bool>(dst, "max", [&] {
+        // The image/constant path is the correct mirror of min's and needs no
+        // guard: it goes through IBAprep_CLAMP_MUTUAL_NCHANNELS.
+        return OIIO::ImageBufAlgo::max(dst, a, to_cspan(values), roi, nthreads);
+    });
 }
 
 bool
@@ -3980,34 +4369,39 @@ imagebufalgo_contrast_remap(ImageBuf& dst, const ImageBuf& src,
                             rust::Slice<const float> sthresh, const ROI& roi,
                             int nthreads)
 {
-    // IBAprep widens an undefined region to the destination's whole window,
-    // chend included, and the kernel then indexes the source with it. See
-    // refuse_wide_region above for why these four need the destination guard
-    // and the mirrors and rotations need the region one.
-    if (refuse_empty_region(dst, src, roi, "contrast_remap")
-        || refuse_wide_destination_before_5664(dst, src, "contrast_remap"))
-        return false;
-    return OIIO::ImageBufAlgo::contrast_remap(dst, src, to_cspan(black),
-                                              to_cspan(white), to_cspan(min),
-                                              to_cspan(max),
-                                              to_cspan(scontrast),
-                                              to_cspan(sthresh), roi, nthreads);
+    return detail::guarded<bool>(dst, "contrast_remap", [&] {
+        // IBAprep widens an undefined region to the destination's whole
+        // window, chend included, and the kernel then indexes the source with
+        // it. See refuse_wide_region above for why these four need the
+        // destination guard and the mirrors and rotations need the region one.
+        if (refuse_empty_region(dst, src, roi, "contrast_remap")
+            || refuse_wide_destination_before_5664(dst, src, "contrast_remap"))
+            return false;
+        return OIIO::ImageBufAlgo::contrast_remap(dst, src, to_cspan(black),
+                                                  to_cspan(white),
+                                                  to_cspan(min), to_cspan(max),
+                                                  to_cspan(scontrast),
+                                                  to_cspan(sthresh), roi,
+                                                  nthreads);
+    });
 }
 
 bool
 imagebufalgo_saturate(ImageBuf& dst, const ImageBuf& src, float scale,
                       int firstchannel, const ROI& roi, int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "saturate"))
-        return false;
-    return OIIO::ImageBufAlgo::saturate(dst, src, scale, firstchannel, roi,
-                                        nthreads);
+    return detail::guarded<bool>(dst, "saturate", [&] {
+        if (refuse_empty_region(dst, src, roi, "saturate"))
+            return false;
+        return OIIO::ImageBufAlgo::saturate(dst, src, scale, firstchannel, roi,
+                                            nthreads);
+    });
 }
 
-bool
-imagebufalgo_paste(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
-                   int chbegin, const ImageBuf& src, const ROI& srcroi,
-                   int nthreads)
+static bool
+paste_checked(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
+              int chbegin, const ImageBuf& src, const ROI& srcroi,
+              int nthreads)
 {
     if (refuse_mixed_deep(dst, src, "paste"))
         return false;
@@ -4183,12 +4577,25 @@ imagebufalgo_paste(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
 }
 
 bool
+imagebufalgo_paste(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
+                   int chbegin, const ImageBuf& src, const ROI& srcroi,
+                   int nthreads)
+{
+    return detail::guarded<bool>(dst, "paste", [&] {
+        return paste_checked(dst, xbegin, ybegin, zbegin, chbegin, src, srcroi,
+                             nthreads);
+    });
+}
+
+bool
 imagebufalgo_cut(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                  int nthreads)
 {
-    if (refuse_empty_region(dst, src, roi, "cut"))
-        return false;
-    return OIIO::ImageBufAlgo::cut(dst, src, roi, nthreads);
+    return detail::guarded<bool>(dst, "cut", [&] {
+        if (refuse_empty_region(dst, src, roi, "cut"))
+            return false;
+        return OIIO::ImageBufAlgo::cut(dst, src, roi, nthreads);
+    });
 }
 
 bool
@@ -4197,28 +4604,28 @@ imagebufalgo_make_texture_from_buffer(int32_t mode, const ImageBuf& input,
                                       const ImageSpec& config,
                                       rust::String& error)
 {
-    OIIO::ImageBufAlgo::MakeTextureMode texture_mode;
-    if (!to_texture_mode(mode, texture_mode)) {
-        error = rust::String::lossy("unknown make_texture mode");
-        return false;
-    }
+    return detail::guarded<bool>(error, "make_texture", [&] {
+        OIIO::ImageBufAlgo::MakeTextureMode texture_mode;
+        if (!to_texture_mode(mode, texture_mode)) {
+            error = rust::String::lossy("unknown make_texture mode");
+            return false;
+        }
 
-    std::ostringstream printed;
-    const bool succeeded
-        = OIIO::ImageBufAlgo::make_texture(texture_mode, input,
-                                           std::string(to_string_view(
-                                               outputfilename)),
-                                           config, &printed);
-    if (!succeeded)
-        collect_texture_failure(printed, error);
-    return succeeded;
+        std::ostringstream printed;
+        const bool succeeded = OIIO::ImageBufAlgo::make_texture(
+            texture_mode, input, std::string(to_string_view(outputfilename)),
+            config, &printed);
+        if (!succeeded)
+            collect_texture_failure(printed, error);
+        return succeeded;
+    });
 }
 
-bool
-imagebufalgo_make_texture_from_file(int32_t mode, const rust::Str filename,
-                                    const rust::Str outputfilename,
-                                    const ImageSpec& config,
-                                    rust::String& error)
+static bool
+make_texture_from_file_checked(int32_t mode, const rust::Str filename,
+                               const rust::Str outputfilename,
+                               const ImageSpec& config,
+                               rust::String& error)
 {
     OIIO::ImageBufAlgo::MakeTextureMode texture_mode;
     if (!to_texture_mode(mode, texture_mode)) {
@@ -4252,6 +4659,18 @@ imagebufalgo_make_texture_from_file(int32_t mode, const rust::Str filename,
     if (!succeeded)
         collect_texture_failure(printed, error);
     return succeeded;
+}
+
+bool
+imagebufalgo_make_texture_from_file(int32_t mode, const rust::Str filename,
+                                    const rust::Str outputfilename,
+                                    const ImageSpec& config,
+                                    rust::String& error)
+{
+    return detail::guarded<bool>(error, "make_texture", [&] {
+        return make_texture_from_file_checked(mode, filename, outputfilename,
+                                              config, error);
+    });
 }
 
 }  // namespace oiio
