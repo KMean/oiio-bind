@@ -99,7 +99,7 @@ fn child_unchecked_result_without_room() {
     let two = image(2048, 2048, 2, 0.5);
     type Call = fn(&mut ImageBuf, &ImageBuf, &ImageBuf) -> Result<()>;
     #[rustfmt::skip]
-    let calls: [(&str, Call); 11] = [
+    let calls: [(&str, Call); 13] = [
         ("transpose", |d, s, _| algo::transpose(d, s, None)),
         ("channel_append", |d, s, _| algo::channel_append(d, s, s)),
         ("copy", |d, s, _| algo::copy(d, s, None, None)),
@@ -113,11 +113,46 @@ fn child_unchecked_result_without_room() {
         ("demosaic", |d, s, _| algo::demosaic(d, s, MosaicPattern::Bayer, "linear", "RGGB", None)),
         ("ifft", |d, _, t| algo::ifft(d, t, None)),
         ("flatten", |d, s, _| algo::flatten(d, s, None)),
+        ("reorient", |d, s, _| algo::reorient(d, s)),
+        ("make_kernel", |_, _, _| algo::make_kernel("gaussian", 2001.0, 2001.0, true).map(drop)),
         ("compare_yee", |_, s, t| algo::compare_yee(s, t, 100.0, 45.0, None).map(drop)),
     ];
+    // These check for their result, so they are given one.
+    #[rustfmt::skip]
+    let given: [(&str, Call); 2] = [
+        ("fillholes_pushpull", |d, _, t| algo::fillholes_pushpull(d, t)),
+        ("unsharp_mask", |d, _, t| algo::unsharp_mask(d, t, "median", 3.0, 1.0, 0.0, None)),
+    ];
+    let spec = ImageSpec::new(2048, 2048, 2, PixelFormat::F32)
+        .and_then(|spec| spec.with_alpha_channel(Some(1)))
+        .unwrap();
+    let mut with_alpha = [0.5, 0.25].map(|value| {
+        let mut image = ImageBuf::new(&spec).unwrap();
+        algo::fill(&mut image, &[value], None).unwrap();
+        image
+    });
+    // There is room for some of the images fft makes of these, not for all.
+    let plane = image(560, 560, 1, 0.5);
+    let mut moved = image(512, 512, 1, 0.5);
+    moved.set_origin([8, 8, 0]);
+    moved.set_full_window([8, 8, 0], [512, 512, 1]).unwrap();
     let mut replaced = image(16, 16, 1, 0.25);
     if !limit_memory(6 * MIB) {
         return;
+    }
+    for source in [&plane, &moved] {
+        let mut result = ImageBuf::empty().unwrap();
+        assert_caught(
+            algo::fft(&mut result, source, None),
+            "fft: OpenImageIO could not allocate",
+        );
+        assert!(!result.is_initialized());
+    }
+    let [source, result] = &mut with_alpha;
+    for (name, call) in given {
+        assert_caught(call(result, &one, source), "could not allocate");
+        let kept = result.channel_at(3, 3, 0, Wrap::Black).unwrap();
+        assert_eq!(kept, 0.25, "{name}");
     }
     for (name, call) in calls {
         let mut result = ImageBuf::empty().unwrap();

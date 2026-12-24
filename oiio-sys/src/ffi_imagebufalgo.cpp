@@ -322,27 +322,56 @@ refuse_distant_pair(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
     return true;
 }
 
-// Whether there is memory for `blocks` images of this size at once.
-//
-// This calls operator new by name because a compiler may leave out an unused
-// new expression.
-bool
-images_fit(const ROI& region, int nchannels, OIIO::TypeDesc format,
-           int blocks = 1)
+// The bytes the pixels of an image of this size take.
+OIIO::imagesize_t
+image_bytes(const ROI& region, int nchannels, OIIO::TypeDesc format)
 {
     OIIO::imagesize_t bytes = format.size();
     for (const int extent :
          { region.width(), region.height(), region.depth(), nchannels })
         bytes = OIIO::clamped_mult64(bytes, uint64_t(std::max(extent, 0)));
-    std::vector<void*> held(std::size_t(blocks), nullptr);
+    return bytes;
+}
+
+// Whether there is memory for blocks of these sizes at once.
+//
+// This calls operator new by name because a compiler may leave out an unused
+// new expression.
+bool
+blocks_fit(const std::vector<OIIO::imagesize_t>& sizes)
+{
+    std::vector<void*> held;
+    held.reserve(sizes.size());
     bool fit = true;
-    for (void*& block : held) {
-        block = ::operator new(std::size_t(bytes), std::nothrow);
-        fit   = fit && block != nullptr;
+    for (const OIIO::imagesize_t bytes : sizes) {
+        held.push_back(::operator new(std::size_t(bytes), std::nothrow));
+        fit = fit && held.back() != nullptr;
     }
     for (void* block : held)
         ::operator delete(block);
     return fit;
+}
+
+// Whether there is memory for `blocks` images of this size at once.
+bool
+images_fit(const ROI& region, int nchannels, OIIO::TypeDesc format,
+           int blocks = 1)
+{
+    return blocks_fit(std::vector<OIIO::imagesize_t>(
+        std::size_t(blocks), image_bytes(region, nchannels, format)));
+}
+
+// Whether there is memory for the working images, of these sizes, of an
+// operation that makes some of them after its threads have worked on others.
+//
+// The stacks of the threads grow, the filter weights take memory, and the
+// allocator does not give back every block that is freed. That came to as much
+// as 8 MiB in runs, whatever the size of the images.
+bool
+working_images_fit(std::vector<OIIO::imagesize_t> sizes)
+{
+    sizes.push_back(OIIO::imagesize_t(16) << 20);
+    return blocks_fit(sizes);
 }
 
 // Refuse a flat result there is no memory for.
@@ -350,11 +379,12 @@ images_fit(const ROI& region, int nchannels, OIIO::TypeDesc format,
 // ImageBufImpl::new_pixels catches the bad_alloc of the result and records it,
 // and on 3.2 most operations then notice that no pixels came: IBAprep checks.
 // Those that make the result themselves (channels, channel_append, copy, and
-// flatten of a flat image), that use the options form of IBAprep, which does
-// not check (transpose, imagebufalgo.cpp:391 at v3.2.3.0), or that do not look
-// at its answer (demosaic) carry on. They divide by the zero stride of a buffer
-// without pixels, or start from a null pointer, which only the contract checks
-// some builds have object to. Asking for the same amount first tells.
+// flatten and an upright reorient of a flat image), that use the options form
+// of IBAprep, which does not check (transpose, imagebufalgo.cpp:391 at
+// v3.2.3.0), or that do not look at its answer (demosaic) carry on. They divide
+// by the zero stride of a buffer without pixels, or start from a null pointer,
+// which only the contract checks some builds have object to. Asking for the same
+// amount first tells.
 //
 // `replaced` says that the operation drops the image its destination has. Its
 // memory then counts as free.
@@ -2306,6 +2336,32 @@ imagebufalgo_normalize(ImageBuf& dst, const ImageBuf& src, float in_center,
     });
 }
 
+// The images fillholes_pushpull holds at once, none of which it checks for but
+// the result: the pyramid, which starts at the size of the source and halves
+// down to one pixel, and the level below the top blown up to the top's size
+// (imagebufalgo.cpp:1691-1720 at v3.2.3.0).
+static bool
+refuse_fillholes_without_room(ImageBuf& dst, const ImageBuf& src)
+{
+    const int nchannels = src.nchannels();
+    ROI level           = src.roi();
+    std::vector<OIIO::imagesize_t> sizes;
+    if (!dst.initialized())
+        sizes.push_back(image_bytes(level, nchannels, src.spec().format));
+    sizes.push_back(image_bytes(level, nchannels, OIIO::TypeFloat));
+    sizes.push_back(sizes.back());
+    while (level.width() > 1 || level.height() > 1) {
+        level.xend = level.xbegin + std::max(1, level.width() / 2);
+        level.yend = level.ybegin + std::max(1, level.height() / 2);
+        sizes.push_back(image_bytes(level, nchannels, OIIO::TypeFloat));
+    }
+    if (working_images_fit(sizes))
+        return false;
+    dst.errorfmt("fillholes_pushpull: OpenImageIO could not allocate its "
+                 "working images");
+    return true;
+}
+
 static bool
 fillholes_pushpull_checked(ImageBuf& dst, const ImageBuf& src,
                            int nthreads)
@@ -2323,7 +2379,8 @@ fillholes_pushpull_checked(ImageBuf& dst, const ImageBuf& src,
     }
     if (refuse_phantom_channel(dst, src, "fillholes_pushpull", "source")
         || refuse_phantom_channel(dst, dst, "fillholes_pushpull",
-                                  "destination"))
+                                  "destination")
+        || (src.initialized() && refuse_fillholes_without_room(dst, src)))
         return false;
     dst.geterror(true);
     const bool ok = OIIO::ImageBufAlgo::fillholes_pushpull(dst, src, {},
@@ -2665,7 +2722,8 @@ compare_yee_checked(const ImageBuf& a, const ImageBuf& b, float luminance,
     // For each image, three channels of colour and eight levels of luminance
     // (PYRAMID_MAX_LEVELS, imagebufalgo_yee.cpp:36 at v3.2.3.0), none of which
     // OpenImageIO checks for.
-    if (!images_fit(region, 1, OIIO::TypeFloat, 2 * (3 + 8))) {
+    if (!working_images_fit(std::vector<OIIO::imagesize_t>(
+            2 * (3 + 8), image_bytes(region, 1, OIIO::TypeFloat)))) {
         error = rust::String::lossy(
             "compare_yee: OpenImageIO could not allocate its working images");
         return refused;
@@ -3540,6 +3598,30 @@ refuse_overflowed_binomial_kernel(ImageBuf& dst, const rust::Str name,
     return true;
 }
 
+// make_kernel fills the kernel without looking whether its pixels came. The
+// size is worked out as it does (imagebufalgo.cpp:934-953 at v3.2.3.0).
+static bool
+refuse_kernel_without_room(ImageBuf& dst, const rust::Str name, float width,
+                           float height, float depth)
+{
+    const auto filter = OIIO::Filter2D::create_shared(to_string_view(name),
+                                                      width, height);
+    if (width == 0.0f)
+        width = filter ? filter->width() : 4.0f;
+    if (height == 0.0f)
+        height = filter ? filter->height() : 4.0f;
+    const auto taps = [](float extent) {
+        return std::max(1, int(std::ceil(extent))) | 1;
+    };
+    const ROI kernel(0, taps(width), 0, taps(height), 0, taps(depth));
+    if (images_fit(kernel, 1, OIIO::TypeFloat))
+        return false;
+    dst.errorfmt("make_kernel: OpenImageIO could not allocate a kernel of "
+                 "{}x{}x{} taps",
+                 kernel.width(), kernel.height(), kernel.depth());
+    return true;
+}
+
 bool
 imagebufalgo_make_kernel(ImageBuf& dst, const rust::Str name, float width,
                          float height, float depth, bool normalize)
@@ -3551,7 +3633,8 @@ imagebufalgo_make_kernel(ImageBuf& dst, const rust::Str name, float width,
             || refuse_nonfinite_extent(dst, depth, "depth", "make_kernel"))
             return false;
         if (refuse_unsafe_binomial_kernel(dst, name, width, height)
-            || refuse_overflowing_binomial_extent(dst, name, width, height))
+            || refuse_overflowing_binomial_extent(dst, name, width, height)
+            || refuse_kernel_without_room(dst, name, width, height, depth))
             return false;
 
         dst = OIIO::ImageBufAlgo::make_kernel(to_string_view(name), width,
@@ -3740,6 +3823,22 @@ unsharp_mask_checked(ImageBuf& dst, const ImageBuf& src,
                      dst.spec().format, src.spec().format);
         return false;
     }
+    if (src.initialized()) {
+        // unsharp_mask makes two float images the size of the source, and
+        // checks for neither (imagebufalgo.cpp:1053-1054 at v3.2.3.0). The
+        // median branch goes on to read the second without its pixels.
+        const OIIO::imagesize_t working
+            = image_bytes(src.roi(), src.nchannels(), OIIO::TypeFloat);
+        std::vector<OIIO::imagesize_t> sizes { working, working };
+        if (!dst.initialized())
+            sizes.push_back(image_bytes(roi.defined() ? roi : src.roi(),
+                                        src.nchannels(), src.spec().format));
+        if (!blocks_fit(sizes)) {
+            dst.errorfmt("unsharp_mask: OpenImageIO could not allocate its "
+                         "working images");
+            return false;
+        }
+    }
     return OIIO::ImageBufAlgo::unsharp_mask(dst, src, to_string_view(kernel),
                                             width, contrast, threshold, roi,
                                             nthreads);
@@ -3843,6 +3942,29 @@ imagebufalgo_erode(ImageBuf& dst, const ImageBuf& src, int width, int height,
     });
 }
 
+// fft holds its result and two working images at once, all of two channels, and
+// checks for none of them. A region away from the origin takes the copy that
+// fft_checked makes of it as well.
+static bool
+refuse_fft_without_room(ImageBuf& dst, ROI region, bool moved)
+{
+    region.zend = region.zbegin + 1;
+    std::vector<OIIO::imagesize_t> sizes(
+        3, image_bytes(region, 2, OIIO::TypeFloat));
+    if (moved)
+        sizes.push_back(image_bytes(region, 1, OIIO::TypeFloat));
+    if (working_images_fit(sizes))
+        return false;
+    if (dst.initialized()) {
+        // The result replaces the image the destination has.
+        dst.clear();
+        if (working_images_fit(sizes))
+            return false;
+    }
+    dst.errorfmt("fft: OpenImageIO could not allocate its working images");
+    return true;
+}
+
 static bool
 fft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
             int nthreads)
@@ -3898,9 +4020,13 @@ fft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     // not hold stay zero, which is the padding fft gives a region at the
     // origin. A volume is passed through for fft to refuse.
     const ROI region = roi.defined() ? roi : transformed;
-    if ((region.xbegin == 0 && region.ybegin == 0 && region.zbegin == 0
-         && region.chbegin == 0)
-        || src.spec().depth > 1)
+    if (src.spec().depth > 1)
+        return OIIO::ImageBufAlgo::fft(dst, src, roi, nthreads);
+    const bool moved = region.xbegin != 0 || region.ybegin != 0
+                       || region.zbegin != 0 || region.chbegin != 0;
+    if (refuse_fft_without_room(dst, region, moved))
+        return false;
+    if (!moved)
         return OIIO::ImageBufAlgo::fft(dst, src, roi, nthreads);
 
     ImageSpec spec = src.spec();
@@ -3953,7 +4079,9 @@ imagebufalgo_fft(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
 static bool
 refuse_ifft_without_room(ImageBuf& dst, const ROI& region)
 {
-    if (images_fit(region, 1, OIIO::TypeFloat, 5))
+    const OIIO::imagesize_t pair = image_bytes(region, 2, OIIO::TypeFloat);
+    if (working_images_fit(
+            { pair, pair, image_bytes(region, 1, OIIO::TypeFloat) }))
         return false;
     dst.errorfmt("ifft: OpenImageIO could not allocate its working images");
     return true;
@@ -4271,6 +4399,10 @@ imagebufalgo_reorient(ImageBuf& dst, const ImageBuf& src, int nthreads)
         // An upright source is copied over the destination whole.
         if (src.orientation() != 1)
             detail::require_pixels(dst);
+        else if (src.initialized() && !src.deep()
+                 && refuse_unallocatable(dst, src.roi(), src.nchannels(),
+                                         src.spec().format, "reorient", true))
+            return false;
         return reorient_checked(dst, src, nthreads);
     });
 }

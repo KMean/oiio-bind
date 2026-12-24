@@ -31,10 +31,13 @@ This fork's changes, newest first.
   access.
 - On 3.2, a flat result that `algo` has no room for is taken off its
   destination too. The next pixel access divided by zero.
-- `algo::copy`, `transpose`, `channels`, `channel_append`, `demosaic`, `ifft`,
-  `compare_yee`, and `flatten` of a flat image, return an error when there is no
-  memory for their result or working images. OpenImageIO does not check for it
-  in these, and all but `copy` ended the process on 3.2.3.0.
+- `algo::copy`, `transpose`, `channels`, `channel_append`, `demosaic`, `fft`,
+  `ifft`, `compare_yee`, `make_kernel`, `fillholes_pushpull`, `unsharp_mask`, and
+  `flatten` and `reorient` of a flat image, return an error when there is no
+  memory for their result or working images. OpenImageIO does not check for all
+  of it in these, and all but `copy` ended the process on 3.2.3.0. `fft`,
+  `ifft`, `compare_yee` and `fillholes_pushpull` need 16 MiB free on top of their
+  images, for the memory OpenImageIO takes along the way.
 - The `algo` functions read the file of an unread `ImageBuf` before
   OpenImageIO splits the work over its thread pool. An exception from a read
   inside the pool is dropped, and on 3.1.12 `algo::pixel_stats` of a 4096 by
@@ -91,6 +94,8 @@ What the guard does not cover:
   are there.
 - A thread that was already waiting for the tile of a cache when an exception
   stopped it goes on waiting forever. OpenImageIO gives no way to wake it.
+- The `algo` functions that ask for their memory first do not keep it. When
+  another thread takes it before OpenImageIO does, the process can still end.
 - On 3.1 a flat image too large to allocate still ends the process inside most
   `algo` functions, such as `resample`, `resize`, `crop` and `add`. OpenImageIO
   goes on without its pixels.
