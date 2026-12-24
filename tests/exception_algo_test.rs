@@ -42,8 +42,7 @@ fn assert_caught<T>(result: Result<T>, reason: &str) {
 
 /// A result there is no room for is not left on its destination without the
 /// pixels, which the next access would go looking for. 3.1 marks such pixels as
-/// valid and crashes before the call returns. So does `algo::copy` on a 3.2
-/// built with its contract checks, and it is not called here.
+/// valid and crashes before the call returns.
 #[test]
 fn child_result_without_room() {
     if !is_alone() {
@@ -86,6 +85,61 @@ fn child_result_without_room() {
 fn a_result_that_cannot_be_allocated_leaves_an_empty_image() {
     if !is_alone() {
         run_alone("child_result_without_room");
+    }
+}
+
+/// These do not notice on 3.2 either, and ended the process. The shims ask for
+/// the memory first, whatever the version.
+#[test]
+fn child_unchecked_result_without_room() {
+    if !is_alone() {
+        return;
+    }
+    let one = image(2048, 2048, 1, 0.5);
+    let two = image(2048, 2048, 2, 0.5);
+    type Call = fn(&mut ImageBuf, &ImageBuf, &ImageBuf) -> Result<()>;
+    #[rustfmt::skip]
+    let calls: [(&str, Call); 11] = [
+        ("transpose", |d, s, _| algo::transpose(d, s, None)),
+        ("channel_append", |d, s, _| algo::channel_append(d, s, s)),
+        ("copy", |d, s, _| algo::copy(d, s, None, None)),
+        ("copy to half", |d, s, _| algo::copy(d, s, Some(PixelFormat::F16), None)),
+        ("premult", |d, s, _| algo::premult(d, s, None)),
+        ("channels", |d, s, _| algo::channels(d, s, &[ChannelSource::Channel(0)], None)),
+        ("two channels", |d, _, t| {
+            let swapped = [1, 0].map(ChannelSource::Channel);
+            algo::channels(d, t, &swapped, None)
+        }),
+        ("demosaic", |d, s, _| algo::demosaic(d, s, MosaicPattern::Bayer, "linear", "RGGB", None)),
+        ("ifft", |d, _, t| algo::ifft(d, t, None)),
+        ("flatten", |d, s, _| algo::flatten(d, s, None)),
+        ("compare_yee", |_, s, t| algo::compare_yee(s, t, 100.0, 45.0, None).map(drop)),
+    ];
+    let mut replaced = image(16, 16, 1, 0.25);
+    if !limit_memory(6 * MIB) {
+        return;
+    }
+    for (name, call) in calls {
+        let mut result = ImageBuf::empty().unwrap();
+        let returned = call(&mut result, &one, &two);
+        assert!(returned.is_err(), "{name} succeeded");
+        assert_caught(returned, "could not allocate");
+        assert!(!result.is_initialized(), "{name}");
+    }
+    let first = [ChannelSource::Channel(0)];
+    assert_caught(
+        algo::channels(&mut replaced, &one, &first, None),
+        "could not allocate",
+    );
+    let small = image(16, 16, 1, 0.75);
+    algo::channels(&mut replaced, &small, &first, None).unwrap();
+    assert_eq!(replaced.channel_at(3, 3, 0, Wrap::Black).unwrap(), 0.75);
+}
+
+#[test]
+fn a_result_openimageio_does_not_check_for_is_an_error() {
+    if !is_alone() {
+        run_alone("child_unchecked_result_without_room");
     }
 }
 
