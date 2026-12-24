@@ -1738,6 +1738,17 @@ fn global_error() -> String {
     }
 }
 
+/// The message for an object OpenImageIO did not hand back: `message`, with the
+/// reason when an exception left one.
+pub(crate) fn null_reason(message: &str) -> String {
+    let reason = sys::imageio::get_error(true);
+    if reason.is_empty() {
+        message.to_owned()
+    } else {
+        format!("{message}: {reason}")
+    }
+}
+
 impl std::fmt::Debug for ImageInput {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter

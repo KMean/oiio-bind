@@ -513,12 +513,28 @@ impl ImageBuf {
 
     /// The image's specification.
     pub fn spec(&self) -> Result<ImageSpec> {
-        ImageSpec::from_sys(sys::imagebuf::imagebuf_spec(self.inner()))
+        self.described(sys::imagebuf::imagebuf_spec(self.inner()))
     }
 
     /// The specification of the file on disk, before any conversion.
     pub fn native_spec(&self) -> Result<ImageSpec> {
-        ImageSpec::from_sys(sys::imagebuf::imagebuf_nativespec(self.inner()))
+        self.described(sys::imagebuf::imagebuf_nativespec(self.inner()))
+    }
+
+    /// Convert this buffer's specification, or give the reason there is none.
+    ///
+    /// The shims answer with an empty one when reading the header throws, and
+    /// leave the reason on the buffer.
+    fn described(&self, spec: &sys::imageio::ImageSpec) -> Result<ImageSpec> {
+        if sys::imageio::imagespec_nchannels(spec) == 0
+            && sys::imagebuf::imagebuf_has_error(self.inner())
+        {
+            return Err(Error::operation(
+                "read image specification",
+                self.take_error(),
+            ));
+        }
+        ImageSpec::from_sys(spec)
     }
 
     /// Where this buffer's pixels live.
@@ -762,23 +778,22 @@ impl ImageBuf {
                 pixel::as_bytes_mut(pixels),
             )
         };
-        if !succeeded {
-            return Err(Error::operation(
+        let result = if succeeded {
+            self.require_filled("read image buffer pixels")
+        } else {
+            Err(Error::operation(
                 "read image buffer pixels",
-                sys::imagebuf::imagebuf_geterror(self.inner(), true),
-            ));
-        }
-        if let Err(error) = self.require_filled("read image buffer pixels") {
-            // The copy has already happened, so the caller's slice is holding
-            // whatever the allocation held. Returning an error is not enough on
-            // its own: scrub it, so a caller who ignores the error still cannot
-            // read process memory out of it.
-            // SAFETY: as above; `pixels` is a slice of initialized scalars and
-            // zero is a valid bit pattern for every one of them.
+                self.take_error(),
+            ))
+        };
+        if result.is_err() {
+            // The copy may have happened, or part of it, so the caller's slice
+            // may be holding whatever the allocation held. Returning an error
+            // is not enough on its own: scrub it, so a caller who ignores the
+            // error still cannot read process memory out of it.
             pixel::as_bytes_mut(pixels).fill(0);
-            return Err(error);
         }
-        Ok(())
+        result
     }
 
     /// Copy a contiguous buffer into a region.
@@ -1323,7 +1338,7 @@ impl ImageBuf {
         if inner.is_null() {
             return Err(Error::operation(
                 operation,
-                "OpenImageIO returned a null image buffer".to_owned(),
+                crate::imageio::null_reason("OpenImageIO returned a null image buffer"),
             ));
         }
         Ok(Self { inner })
@@ -1621,6 +1636,9 @@ impl ImageBuf {
         let dimensions = self.spec()?.dimensions();
         crate::image_spec::window_end("data window", origin, dimensions)?;
         self.set_origin(origin);
+        if self.spec()?.origin() != origin {
+            return Err(Error::operation("set origin", self.take_error()));
+        }
         Ok(())
     }
 
@@ -1652,6 +1670,10 @@ impl ImageBuf {
             origin[2],
             end[2],
         );
+        let spec = self.spec()?;
+        if spec.full_origin() != origin || spec.full_dimensions() != size {
+            return Err(Error::operation("set display window", self.take_error()));
+        }
         Ok(())
     }
 
@@ -1672,6 +1694,9 @@ impl ImageBuf {
             )));
         }
         sys::imagebuf::imagebuf_set_orientation(self.inner_mut(), orientation as i32);
+        if sys::imagebuf::imagebuf_orientation(self.inner()) != orientation as i32 {
+            return Err(Error::operation("set orientation", self.take_error()));
+        }
         Ok(())
     }
 
@@ -1719,6 +1744,9 @@ impl ImageBuf {
     }
 
     /// An owned copy of the thumbnail this buffer carries, if any.
+    ///
+    /// `None` is also the answer when reading the file's header for one runs
+    /// out of memory.
     pub fn thumbnail(&self) -> Result<Option<ImageBuf>> {
         let shared = sys::imagebuf::imagebuf_get_thumbnail(self.inner());
         let Some(stored) = shared.as_ref() else {
@@ -1738,10 +1766,14 @@ impl ImageBuf {
     /// OpenImageIO stores a copy, using the same failure-swallowing copy
     /// constructor [`ImageBuf::try_clone`] describes, so the stored copy is
     /// checked here and a copy that failed is an error, not a quiet broken
-    /// thumbnail.
+    /// thumbnail. The buffer then has no thumbnail: OpenImageIO drops the old
+    /// one before it copies.
     pub fn set_thumbnail(&mut self, thumbnail: &ImageBuf) -> Result<()> {
         sys::imagebuf::imagebuf_set_thumbnail(self.inner_mut(), thumbnail.inner());
         let stored = sys::imagebuf::imagebuf_get_thumbnail(self.inner());
+        if stored.is_null() && thumbnail.is_initialized() {
+            return Err(Error::operation("set thumbnail", self.take_error()));
+        }
         if let Some(stored) = stored.as_ref() {
             if sys::imagebuf::imagebuf_has_error(stored) {
                 let message = sys::imagebuf::imagebuf_geterror(stored, false);

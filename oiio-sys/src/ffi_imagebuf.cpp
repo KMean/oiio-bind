@@ -52,7 +52,7 @@ imagebuf_new_from_file(rust::Str name, int subimage, int miplevel,
                        IOProxy* ioproxy)
 {
     return detail::guarded<std::unique_ptr<ImageBuf>>(
-        detail::no_channel, "open image", [&] {
+        detail::library_error, "open image", [&] {
             std::string_view c_name(name.data(), name.size());
             return std::make_unique<ImageBuf>(c_name, subimage, miplevel,
                                               std::move(imagecache), config,
@@ -205,7 +205,7 @@ imagebuf_read(ImageBuf& imagebuf, int subimage, int miplevel, bool force,
               TypeDesc convert)
 {
     return detail::guarded<bool>(imagebuf, "read pixels", [&] {
-        return detail::replacing_pixels(imagebuf, [&] {
+        return detail::reading_level(imagebuf, subimage, miplevel, [&] {
             return imagebuf.read(subimage, miplevel, force, convert);
         });
     });
@@ -216,7 +216,7 @@ imagebuf_read_subset(ImageBuf& imagebuf, int subimage, int miplevel,
                      int chbegin, int chend, bool force, TypeDesc convert)
 {
     return detail::guarded<bool>(imagebuf, "read pixels", [&] {
-        return detail::replacing_pixels(imagebuf, [&] {
+        return detail::reading_level(imagebuf, subimage, miplevel, [&] {
             return imagebuf.read(subimage, miplevel, chbegin, chend, force,
                                  convert);
         });
@@ -1190,7 +1190,9 @@ imagebuf_set_deep_samples(ImageBuf& imagebuf, int x, int y, int z, int nsamples,
                           rust::String& error)
 {
     return detail::guarded<bool>(error, "set deep samples", [&] {
-        imagebuf.set_deep_samples(x, y, z, nsamples);
+        detail::reading_pixels(imagebuf, [&] {
+            imagebuf.set_deep_samples(x, y, z, nsamples);
+        });
         return true;
     });
 }
@@ -1200,7 +1202,9 @@ imagebuf_deep_insert_samples(ImageBuf& imagebuf, int x, int y, int z,
                              int samplepos, int nsamples, rust::String& error)
 {
     return detail::guarded<bool>(error, "insert deep samples", [&] {
-        imagebuf.deep_insert_samples(x, y, z, samplepos, nsamples);
+        detail::reading_pixels(imagebuf, [&] {
+            imagebuf.deep_insert_samples(x, y, z, samplepos, nsamples);
+        });
         return true;
     });
 }
@@ -1209,9 +1213,11 @@ void
 imagebuf_deep_erase_samples(ImageBuf& imagebuf, int x, int y, int z,
                             int samplepos, int nsamples)
 {
-    detail::guarded<void>(
-        imagebuf, "erase deep samples",
-        [&] { imagebuf.deep_erase_samples(x, y, z, samplepos, nsamples); });
+    detail::guarded<void>(imagebuf, "erase deep samples", [&] {
+        detail::reading_pixels(imagebuf, [&] {
+            imagebuf.deep_erase_samples(x, y, z, samplepos, nsamples);
+        });
+    });
 }
 
 bool

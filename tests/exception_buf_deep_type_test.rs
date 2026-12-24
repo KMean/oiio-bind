@@ -5,11 +5,14 @@
 
 mod common;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use common::child::{is_alone, limit_memory, run_alone};
 use common::ScratchDir;
-use oiio::{algo, config, DeepImage, ImageBuf, ImageOutput, ImageSpec, PixelFormat, Result, Wrap};
+use oiio::{
+    algo, config, DeepImage, ImageBuf, ImageInput, ImageOutput, ImageSpec, PixelFormat, Result,
+    Wrap,
+};
 
 const MIB: usize = 1 << 20;
 
@@ -163,8 +166,10 @@ fn child_deep_merge() {
     if !limit_memory(32 * MIB) {
         return;
     }
-    // The shim returns nothing, so what this returns is not the point.
-    let _ = deep.merge_overlap_samples(0, 0);
+    let error = deep
+        .merge_overlap_samples(0, 0)
+        .expect_err("samples with no room for them were merged");
+    assert!(error.to_string().contains("alloc"), "{error}");
 
     // The samples are as they were, and still have no room.
     assert_eq!(deep.sample_count(0, 0).unwrap(), 2);
@@ -186,6 +191,170 @@ fn child_deep_merge() {
 fn a_deep_merge_that_cannot_allocate_does_not_end_the_process() {
     if !is_alone() {
         run_alone("child_deep_merge");
+    }
+}
+
+/// Splitting a pixel moves the samples of every pixel after it, here 8 million
+/// of 12 bytes, into an allocation of its own.
+#[test]
+fn child_deep_split() {
+    if !is_alone() {
+        return;
+    }
+    let spec = ImageSpec::new(2, 1, 3, PixelFormat::F32)
+        .and_then(|spec| spec.with_channel_names(["A", "Z", "Zback"]))
+        .unwrap()
+        .as_deep();
+    let mut deep = DeepImage::new(&spec).unwrap();
+    deep.set_sample_count(0, 0, 1).unwrap();
+    deep.set_sample_count(1, 0, 8 << 20).unwrap();
+    for (channel, value) in [(0, 0.5), (1, 1.0), (2, 3.0)] {
+        deep.set_value(0, 0, channel, 0, value).unwrap();
+    }
+    if !limit_memory(32 * MIB) {
+        return;
+    }
+    let error = deep
+        .split_samples(0, 0, 2.0)
+        .expect_err("a sample was split with no room for the new one");
+    assert!(error.to_string().contains("alloc"), "{error}");
+    assert_eq!(deep.sample_count(0, 0).unwrap(), 1);
+    assert_eq!(deep.value(0, 0, 2, 0).unwrap(), 3.0);
+    // Nothing spans this depth, so nothing is needed.
+    assert!(!deep.split_samples(0, 0, 5.0).unwrap());
+}
+
+#[test]
+fn a_deep_split_that_cannot_allocate_is_an_error() {
+    if !is_alone() {
+        run_alone("child_deep_split");
+    }
+}
+
+/// OpenImageIO drops the old thumbnail and then copies the new one.
+#[test]
+fn child_thumbnail_copy() {
+    if !is_alone() {
+        return;
+    }
+    let flat = ImageSpec::new(4, 4, 1, PixelFormat::F32).unwrap();
+    let small = ImageBuf::new(&flat).unwrap();
+    let mut image = ImageBuf::new(&flat).unwrap();
+    image.set_thumbnail(&small).unwrap();
+    let spec = ImageSpec::new(1, 1, 2, PixelFormat::F32)
+        .and_then(|spec| spec.with_channel_names(["Z", "A"]))
+        .unwrap()
+        .as_deep();
+    let mut large = ImageBuf::new(&spec).unwrap();
+    large.set_deep_sample_count(0, 0, 8 << 20).unwrap();
+    large.set_deep_value(0, 0, 0, 0, 1.0).unwrap();
+    if !limit_memory(32 * MIB) {
+        return;
+    }
+    let error = image
+        .set_thumbnail(&large)
+        .expect_err("a thumbnail with no room for a copy was stored");
+    assert!(error.to_string().contains("alloc"), "{error}");
+    assert!(!image.has_thumbnail());
+    image.set_thumbnail(&small).unwrap();
+}
+
+#[test]
+fn a_thumbnail_that_cannot_be_copied_is_an_error() {
+    if !is_alone() {
+        run_alone("child_thumbnail_copy");
+    }
+}
+
+/// OpenImageIO marks a copy of an unread deep image as read, so what an
+/// exception left in it looked like samples.
+fn copy_of_an_unread_deep_file(headroom: usize) {
+    let mut deep = DeepImage::new(&large_deep_spec()).unwrap();
+    deep.set_sample_count(1, 1, 2).unwrap();
+    let scratch = ScratchDir::new("exceptiondeepcopy");
+    let path = scratch.file("deep.exr");
+    let mut output = ImageOutput::create(&path, &large_deep_spec()).unwrap();
+    output.write_deep_image(&deep).unwrap();
+    output.close().unwrap();
+    drop(deep);
+    let mut copy = ImageBuf::from_path(&path).unwrap().try_clone().unwrap();
+    if !limit_memory(headroom) {
+        return;
+    }
+    // The last pixel has the furthest to go past the end of a short array.
+    assert_eq!(copy.deep_sample_count(4095, 4095), 0);
+    assert!(copy.set_deep_sample_count(4095, 4095, 3).is_err());
+    assert_eq!(copy.deep_sample_count(4095, 4095), 0);
+    assert!(copy.deep_value(1, 1, 0, 0).is_err());
+}
+
+#[test]
+fn child_deep_copy_without_the_first_array() {
+    if is_alone() {
+        copy_of_an_unread_deep_file(SOME_ARRAYS[0]);
+    }
+}
+
+#[test]
+fn child_deep_copy_without_the_second_array() {
+    if is_alone() {
+        copy_of_an_unread_deep_file(SOME_ARRAYS[1]);
+    }
+}
+
+#[test]
+fn a_copy_of_an_unread_deep_file_that_cannot_be_read_has_no_samples() {
+    if !is_alone() {
+        run_alone("child_deep_copy_without_the_first_array");
+        run_alone("child_deep_copy_without_the_second_array");
+    }
+}
+
+/// Most strings OpenImageIO is given are copied, and the copy of this one does
+/// not fit. A setter that lost it, or a query that answered without looking,
+/// says so.
+#[test]
+fn child_long_strings() {
+    if !is_alone() {
+        return;
+    }
+    let scratch = ScratchDir::new("exceptionstrings");
+    let path = scratch.file("small.tif");
+    let spec = ImageSpec::new(4, 4, 1, PixelFormat::U8).unwrap();
+    common::write_image(&path, &spec, &[200_u8; 16]).unwrap();
+    let input = ImageInput::from_path(&path).unwrap();
+    let long = "a".repeat(256 * MIB);
+    let named = ImageSpec::new(4, 4, 1, PixelFormat::U8)
+        .and_then(|spec| spec.with_channel_names([long.clone()]))
+        .unwrap();
+    if !limit_memory(64 * MIB) {
+        return;
+    }
+    let results = [
+        (
+            "probe image file: ",
+            input.is_valid_file(Path::new(&long)).map(drop),
+        ),
+        (
+            "store setting: ",
+            config::set_attribute_string("plugin_searchpath", &long),
+        ),
+        ("could not store", ImageBuf::new(&named).map(drop)),
+    ];
+    drop(long);
+    drop(named);
+    for (reason, result) in results {
+        let error = result.expect_err(reason);
+        assert!(error.to_string().contains(reason), "{reason}: {error}");
+    }
+    assert!(input.is_valid_file(&path).unwrap());
+    assert!(!input.is_valid_file(&scratch.file("none.tif")).unwrap());
+}
+
+#[test]
+fn a_string_that_cannot_be_copied_is_an_error() {
+    if !is_alone() {
+        run_alone("child_long_strings");
     }
 }
 

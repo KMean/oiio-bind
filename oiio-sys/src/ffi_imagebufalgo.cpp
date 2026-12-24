@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <new>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -1098,7 +1099,8 @@ imagebufalgo_colormatrixtransform(ImageBuf& dst, const ImageBuf& src,
                                   bool unpremult, const ROI& roi, int nthreads)
 {
     return detail::guarded<bool>(dst, "colour matrix transform", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         if (matrix.size() != 16) {
             dst.errorfmt("colour matrix transform: the matrix needs sixteen "
                          "values, got {}",
@@ -1639,7 +1641,8 @@ imagebufalgo_resample(ImageBuf& dst, const ImageBuf& src, bool interpolate,
                       const ROI& roi, int nthreads)
 {
     return detail::guarded<bool>(dst, "resample", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         if (refuse_empty_region(dst, src, roi, "resample"))
             return false;
         return OIIO::ImageBufAlgo::resample(dst, src, interpolate, roi,
@@ -1964,12 +1967,13 @@ imagebufalgo_channel_append(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                             int nthreads)
 {
     return detail::guarded<bool>(dst, "channel_append", [&] {
-        const detail::ReadFirst reads(dst, a, b);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(a, b);
         // channel_append never calls IBAprep: it derives the union region and
         // writes both inputs' channels through iterators over the destination
         // it shaped itself. A deep input has no flat pixels for those
         // iterators, and a pre-allocated destination keeps its own shape while
-        // the kernel writes the union's — scratch writes into blackpixel
+        // the kernel writes the union's, scratch writes into blackpixel
         // storage shared across threads. Refuse both; the caller-supplied
         // region is not forwarded because upstream disregards it.
         if (a.deep() || b.deep() || dst.deep()) {
@@ -2206,8 +2210,12 @@ imagebufalgo_normalize(ImageBuf& dst, const ImageBuf& src, float in_center,
 {
     return detail::guarded<bool>(error, "normalize", [&] {
         const detail::ReadFirst reads(dst, src);
-        return normalize_checked(dst, src, in_center, out_center, scale, roi,
-                                 nthreads, error);
+        const bool ok = normalize_checked(dst, src, in_center, out_center,
+                                          scale, roi, nthreads, error);
+        // The refusals above leave their reason on the destination.
+        if (!ok && error.empty())
+            error = rust::String::lossy(dst.geterror(true));
+        return ok;
     });
 }
 
@@ -2241,7 +2249,8 @@ imagebufalgo_fillholes_pushpull(ImageBuf& dst, const ImageBuf& src,
                                 int nthreads)
 {
     return detail::guarded<bool>(dst, "fillholes_pushpull", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         return fillholes_pushpull_checked(dst, src, nthreads);
     });
 }
@@ -2433,7 +2442,8 @@ imagebufalgo_channels(ImageBuf& dst, const ImageBuf& src, int nchannels,
                       bool shuffle_channel_names, int nthreads)
 {
     return detail::guarded<bool>(dst, "channels", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         std::vector<std::string> names;
         names.reserve(newchannelnames.size());
         for (const rust::String& name : newchannelnames)
@@ -2683,7 +2693,8 @@ imagebufalgo_circular_shift(ImageBuf& dst, const ImageBuf& src, int xshift,
                             int nthreads, rust::String& error)
 {
     return detail::guarded<bool>(error, "circular_shift", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         return circular_shift_checked(dst, src, xshift, yshift, zshift, roi,
                                       nthreads, error);
     });
@@ -2987,7 +2998,8 @@ imagebufalgo_flatten(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                      int nthreads)
 {
     return detail::guarded<bool>(dst, "flatten", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         return flatten_checked(dst, src, roi, nthreads);
     });
 }
@@ -2997,7 +3009,11 @@ imagebufalgo_deepen(ImageBuf& dst, const ImageBuf& src, float zvalue,
                     const ROI& roi, int nthreads)
 {
     return detail::guarded<bool>(dst, "deepen", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
+        // A flat source is copied over the destination whole.
+        if (src.deep())
+            detail::require_pixels(dst);
         if (refuse_empty_region(dst, src, roi, "deepen"))
             return false;
         if (dst.initialized()) {
@@ -3921,7 +3937,8 @@ imagebufalgo_polar_to_complex(ImageBuf& dst, const ImageBuf& src, const ROI& roi
                               int nthreads)
 {
     return detail::guarded<bool>(dst, "polar_to_complex", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         if (refuse_empty_region(dst, src, roi, "polar_to_complex"))
             return false;
         return OIIO::ImageBufAlgo::polar_to_complex(dst, src, roi, nthreads);
@@ -4043,7 +4060,8 @@ imagebufalgo_rotate180(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                        int nthreads)
 {
     return detail::guarded<bool>(dst, "rotate180", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         if (refuse_empty_region(dst, src, roi, "rotate180")
             || refuse_wide_region(dst, src, roi, "rotate180"))
             return false;
@@ -4197,7 +4215,11 @@ imagebufalgo_warp(ImageBuf& dst, const ImageBuf& src,
                   bool recompute_roi, const ROI& roi, int nthreads)
 {
     return detail::guarded<bool>(dst, "warp", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
+        // An upright source is copied over the destination whole.
+        if (src.orientation() != 1)
+            detail::require_pixels(dst);
         return warp_checked(dst, src, matrix, filtername, filterwidth, wrap,
                             edgeclamp, recompute_roi, roi, nthreads);
     });
@@ -4696,7 +4718,8 @@ imagebufalgo_cut(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                  int nthreads)
 {
     return detail::guarded<bool>(dst, "cut", [&] {
-        const detail::ReadFirst reads(dst, src);
+        const detail::PixelReads destination(dst);
+        const detail::ReadFirst reads(src);
         if (refuse_empty_region(dst, src, roi, "cut"))
             return false;
         return OIIO::ImageBufAlgo::cut(dst, src, roi, nthreads);
