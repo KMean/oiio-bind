@@ -10,7 +10,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::{
-    path_to_utf8, readable_path, sys, AttributeValue, Error, ImageBuf, PixelFormat, Result,
+    image_cache::with_reason, path_to_utf8, readable_path, sys, AttributeValue, Error, ImageBuf,
+    PixelFormat, Result,
 };
 
 /// What happens to texture coordinates outside the unit square.
@@ -861,7 +862,7 @@ impl Derivatives {
 ///
 /// It reads through an image cache of its own, and after a C++ exception inside
 /// a lookup it refuses every later one, as [`ImageCache`](crate::ImageCache)
-/// does.
+/// does. The causes given there, and the thread left waiting, are the same.
 ///
 /// ```no_run
 /// use oiio::{Derivatives, TextureOptions, TextureSystem};
@@ -1081,13 +1082,9 @@ impl TextureSystem {
             (inner, error)
         });
         if inner.is_null() {
-            let mut message = "the texture system could not resolve the name".to_owned();
-            if !error.is_empty() {
-                message = format!("{message}: {error}");
-            }
             return Err(Error::OpenImage {
                 path: texture_path.to_path_buf(),
-                message,
+                message: with_reason("the texture system could not resolve the name", &error),
             });
         }
         let handle = TextureHandle {
@@ -1099,9 +1096,10 @@ impl TextureSystem {
         // verifies the file for real (and answers true for UDIM patterns,
         // whose virtual record is never opened).
         if !handle.is_good() || !handle.exists() {
+            let error = self.with_system(sys::texture::texturesystem_geterror);
             return Err(Error::OpenImage {
                 path: texture_path.to_path_buf(),
-                message: "the texture system could not open or read the file".to_owned(),
+                message: with_reason("the texture system could not open or read the file", &error),
             });
         }
         Ok(handle)
@@ -1248,6 +1246,9 @@ impl TextureSystem {
     /// subimage vector while a first open on another thread may be resizing
     /// it — the same free-under-read invalidation can cause, reached by a
     /// read-only path.
+    ///
+    /// Empty when an exception stops the gathering, or stopped a lookup of this
+    /// texture system before.
     pub fn stats(&mut self) -> String {
         let inner = self.inner.clone();
         let Some(system) = inner.as_ref() else {
@@ -1262,7 +1263,7 @@ impl TextureSystem {
         if inner.is_null() {
             return Err(Error::operation(
                 "create texture system",
-                "OpenImageIO returned a null texture system".to_owned(),
+                crate::imageio::null_reason("OpenImageIO returned a null texture system"),
             ));
         }
         Ok(Self { inner })

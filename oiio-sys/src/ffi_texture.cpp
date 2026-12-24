@@ -315,7 +315,7 @@ std::shared_ptr<TextureSystem>
 texturesystem_create(bool shared)
 {
     return detail::guarded<std::shared_ptr<TextureSystem>>(
-        detail::no_channel, "create texture system", [&] {
+        detail::library_error, "create texture system", [&] {
             std::shared_ptr<TextureSystem> system = OIIO::TextureSystem::create(
                 shared);
             // As in imagecache_create. The shared system reads through the
@@ -343,19 +343,21 @@ texturesystem_texture(TextureSystem& texturesystem, const rust::Str filename,
             return false;
         }
         const OIIO::ustring name(filename.data(), filename.size());
-        return detail::use_cache(texturesystem, [&] {
-            OIIO::TextureOpt opt = to_texture_opt(options);
-            int asked            = 0;
-            const LookupTarget target { texturesystem, name };
-            switch (prepare_lookup(target, opt, missing_color, result, asked,
-                                   error)) {
-            case Prepared::Refused: return false;
-            case Prepared::AnswerMissing:
-                fill_missing(missing_color, result);
-                return true;
-            case Prepared::Proceed: break;
-            }
+        OIIO::TextureOpt opt = to_texture_opt(options);
+        int asked            = 0;
+        const LookupTarget target { texturesystem, name };
+        switch (detail::use_open(texturesystem, [&] {
+            return prepare_lookup(target, opt, missing_color, result, asked,
+                                  error);
+        })) {
+        case Prepared::Refused: return false;
+        case Prepared::AnswerMissing:
+            fill_missing(missing_color, result);
+            return true;
+        case Prepared::Proceed: break;
+        }
 
+        return detail::use_cache(texturesystem, [&] {
             if (opt.missingcolor && target.lands_on_lost_tile(s, t)) {
                 // Answered here rather than by OpenImageIO, which fills only
                 // the channels it is asked for and would leave the rest to the
@@ -394,20 +396,22 @@ texturesystem_texture_by_handle(TextureSystem& texturesystem,
             error = rust::String::lossy("the texture handle is null");
             return false;
         }
-        return detail::use_cache(texturesystem, [&] {
-            OIIO::TextureOpt opt = to_texture_opt(options);
-            int asked            = 0;
-            const LookupTarget target { texturesystem, OIIO::ustring(),
-                                        handle };
-            switch (prepare_lookup(target, opt, missing_color, result, asked,
-                                   error)) {
-            case Prepared::Refused: return false;
-            case Prepared::AnswerMissing:
-                fill_missing(missing_color, result);
-                return true;
-            case Prepared::Proceed: break;
-            }
+        OIIO::TextureOpt opt = to_texture_opt(options);
+        int asked            = 0;
+        const LookupTarget target { texturesystem, OIIO::ustring(),
+                                    handle };
+        switch (detail::use_open(texturesystem, [&] {
+            return prepare_lookup(target, opt, missing_color, result, asked,
+                                  error);
+        })) {
+        case Prepared::Refused: return false;
+        case Prepared::AnswerMissing:
+            fill_missing(missing_color, result);
+            return true;
+        case Prepared::Proceed: break;
+        }
 
+        return detail::use_cache(texturesystem, [&] {
             if (opt.missingcolor && target.lands_on_lost_tile(s, t)) {
                 // As in texturesystem_texture.
                 (void)texturesystem.geterror(true);
@@ -453,21 +457,25 @@ texturesystem_environment(TextureSystem& texturesystem,
             return false;
         }
         const OIIO::ustring name(filename.data(), filename.size());
-        return detail::use_cache(texturesystem, [&] {
-            OIIO::TextureOpt opt = to_texture_opt(options);
-            int asked            = 0;
-            const LookupTarget target { texturesystem, name };
-            switch (prepare_lookup(target, opt, missing_color, result, asked,
-                                   error)) {
-            case Prepared::Refused: return false;
-            case Prepared::AnswerMissing:
-                fill_missing(missing_color, result);
-                return true;
-            case Prepared::Proceed: break;
-            }
-            if (!environment_can_sample(target, error))
-                return false;
+        OIIO::TextureOpt opt = to_texture_opt(options);
+        int asked            = 0;
+        const LookupTarget target { texturesystem, name };
+        switch (detail::use_open(texturesystem, [&] {
+            return prepare_lookup(target, opt, missing_color, result, asked,
+                                  error);
+        })) {
+        case Prepared::Refused: return false;
+        case Prepared::AnswerMissing:
+            fill_missing(missing_color, result);
+            return true;
+        case Prepared::Proceed: break;
+        }
+        if (!detail::use_open(texturesystem, [&] {
+                return environment_can_sample(target, error);
+            }))
+            return false;
 
+        return detail::use_cache(texturesystem, [&] {
             if (!lookup_in_chunks(
                     opt, asked, result.data(),
                     [&](OIIO::TextureOpt& chunk, int n, float* out) {
@@ -502,22 +510,26 @@ texturesystem_environment_by_handle(TextureSystem& texturesystem,
             error = rust::String::lossy("the texture handle is null");
             return false;
         }
-        return detail::use_cache(texturesystem, [&] {
-            OIIO::TextureOpt opt = to_texture_opt(options);
-            int asked            = 0;
-            const LookupTarget target { texturesystem, OIIO::ustring(),
-                                        handle };
-            switch (prepare_lookup(target, opt, missing_color, result, asked,
-                                   error)) {
-            case Prepared::Refused: return false;
-            case Prepared::AnswerMissing:
-                fill_missing(missing_color, result);
-                return true;
-            case Prepared::Proceed: break;
-            }
-            if (!environment_can_sample(target, error))
-                return false;
+        OIIO::TextureOpt opt = to_texture_opt(options);
+        int asked            = 0;
+        const LookupTarget target { texturesystem, OIIO::ustring(),
+                                    handle };
+        switch (detail::use_open(texturesystem, [&] {
+            return prepare_lookup(target, opt, missing_color, result, asked,
+                                  error);
+        })) {
+        case Prepared::Refused: return false;
+        case Prepared::AnswerMissing:
+            fill_missing(missing_color, result);
+            return true;
+        case Prepared::Proceed: break;
+        }
+        if (!detail::use_open(texturesystem, [&] {
+                return environment_can_sample(target, error);
+            }))
+            return false;
 
+        return detail::use_cache(texturesystem, [&] {
             if (!lookup_in_chunks(
                     opt, asked, result.data(),
                     [&](OIIO::TextureOpt& chunk, int n, float* out) {
@@ -544,12 +556,16 @@ texturesystem_get_texture_handle(TextureSystem& texturesystem,
         detail::no_channel, "resolve texture name", [&]() -> TextureHandle* {
             // Stopped before find_file: OpenImageIO would throw compiling the
             // tile regex and leak a file-cache bin lock (see ffi_pixel.h).
-            if (detail::malformed_udim_pattern(to_string_view(filename)))
-                return nullptr;
-            const OIIO::ustring name(filename.data(), filename.size());
-            return detail::use_cache(texturesystem, [&] {
-                return texturesystem.get_texture_handle(name);
-            });
+            return detail::noting_failure(
+                texturesystem, [&]() -> TextureHandle* {
+                    if (detail::malformed_udim_pattern(
+                            to_string_view(filename)))
+                        return nullptr;
+                    const OIIO::ustring name(filename.data(), filename.size());
+                    return detail::use_open(texturesystem, [&] {
+                        return texturesystem.get_texture_handle(name);
+                    });
+                });
         });
 }
 
@@ -570,7 +586,7 @@ texturesystem_handle_exists(TextureSystem& texturesystem, TextureHandle* handle)
         // error it generates, by upstream design.
         if (!handle)
             return false;
-        return detail::use_cache(texturesystem, [&] {
+        return detail::use_open(texturesystem, [&] {
             int exists = 0;
             return texturesystem.get_texture_info(handle, nullptr, 0,
                                                   OIIO::ustring("exists"),
@@ -624,13 +640,15 @@ texturesystem_is_udim(TextureSystem& texturesystem, const rust::Str filename)
         // A name that cannot even be compiled into a tile pattern is not a
         // usable UDIM set; stopping it here also keeps OpenImageIO from
         // throwing mid-lock (see ffi_pixel.h).
-        if (detail::malformed_udim_pattern(to_string_view(filename)))
-            return false;
-        const OIIO::ustring name(filename.data(), filename.size());
-        return detail::use_cache(texturesystem, [&] {
-            const bool answer = texturesystem.is_udim(name);
-            drop_error(texturesystem);
-            return answer;
+        return detail::noting_failure(texturesystem, [&] {
+            if (detail::malformed_udim_pattern(to_string_view(filename)))
+                return false;
+            const OIIO::ustring name(filename.data(), filename.size());
+            return detail::use_open(texturesystem, [&] {
+                const bool answer = texturesystem.is_udim(name);
+                drop_error(texturesystem);
+                return answer;
+            });
         });
     });
 }
@@ -641,18 +659,21 @@ texturesystem_resolve_udim(TextureSystem& texturesystem,
 {
     return detail::guarded<rust::String>(
         detail::no_channel, "resolve UDIM tile", [&] {
-            if (detail::malformed_udim_pattern(to_string_view(pattern)))
-                return rust::String();
-            const OIIO::ustring name(pattern.data(), pattern.size());
-            return detail::use_cache(texturesystem, [&] {
-                OIIO::TextureSystem::TextureHandle* handle
-                    = texturesystem.resolve_udim(name, s, t);
-                drop_error(texturesystem);
-                if (!handle)
+            return detail::noting_failure(texturesystem, [&] {
+                if (detail::malformed_udim_pattern(to_string_view(pattern)))
                     return rust::String();
-                const OIIO::ustring resolved
-                    = texturesystem.filename_from_handle(handle);
-                return rust::String::lossy(resolved.data(), resolved.size());
+                const OIIO::ustring name(pattern.data(), pattern.size());
+                return detail::use_open(texturesystem, [&] {
+                    OIIO::TextureSystem::TextureHandle* handle
+                        = texturesystem.resolve_udim(name, s, t);
+                    drop_error(texturesystem);
+                    if (!handle)
+                        return rust::String();
+                    const OIIO::ustring resolved
+                        = texturesystem.filename_from_handle(handle);
+                    return rust::String::lossy(resolved.data(),
+                                               resolved.size());
+                });
             });
         });
 }
@@ -667,15 +688,17 @@ texturesystem_inventory_udim(TextureSystem& texturesystem,
         filenames.clear();
         nutiles = 0;
         nvtiles = 0;
-        if (detail::malformed_udim_pattern(to_string_view(pattern)))
-            return;
-        const OIIO::ustring name(pattern.data(), pattern.size());
         std::vector<OIIO::ustring> tiles;
         int across = 0;
         int up     = 0;
-        detail::use_cache(texturesystem, [&] {
-            texturesystem.inventory_udim(name, tiles, across, up);
-            drop_error(texturesystem);
+        detail::noting_failure(texturesystem, [&] {
+            if (detail::malformed_udim_pattern(to_string_view(pattern)))
+                return;
+            const OIIO::ustring name(pattern.data(), pattern.size());
+            detail::use_open(texturesystem, [&] {
+                texturesystem.inventory_udim(name, tiles, across, up);
+                drop_error(texturesystem);
+            });
         });
         rust::Vec<rust::String> found;
         found.reserve(tiles.size());
@@ -732,9 +755,11 @@ texturesystem_invalidate(TextureSystem& texturesystem, const rust::Str filename,
                          bool force)
 {
     detail::guarded<void>(detail::no_channel, "invalidate texture", [&] {
-        const OIIO::ustring name(filename.data(), filename.size());
-        detail::use_cache(texturesystem,
-                          [&] { texturesystem.invalidate(name, force); });
+        detail::noting_failure(texturesystem, [&] {
+            const OIIO::ustring name(filename.data(), filename.size());
+            detail::use_cache(texturesystem,
+                              [&] { texturesystem.invalidate(name, force); });
+        });
     });
 }
 
@@ -757,14 +782,16 @@ texturesystem_resolution(TextureSystem& texturesystem, const rust::Str filename,
         resolution[0] = 0;
         resolution[1] = 0;
 
-        if (detail::malformed_udim_pattern(to_string_view(filename)))
-            return false;
-        const OIIO::ustring name(filename.data(), filename.size());
         int values[2]       = { 0, 0 };
-        const bool answered = detail::use_cache(texturesystem, [&] {
-            return texturesystem.get_texture_info(
-                name, 0, OIIO::ustring("resolution"),
-                OIIO::TypeDesc(OIIO::TypeDesc::INT, 2), values);
+        const bool answered = detail::noting_failure(texturesystem, [&] {
+            if (detail::malformed_udim_pattern(to_string_view(filename)))
+                return false;
+            const OIIO::ustring name(filename.data(), filename.size());
+            return detail::use_open(texturesystem, [&] {
+                return texturesystem.get_texture_info(
+                    name, 0, OIIO::ustring("resolution"),
+                    OIIO::TypeDesc(OIIO::TypeDesc::INT, 2), values);
+            });
         });
         if (!answered)
             return false;

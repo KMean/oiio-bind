@@ -2,10 +2,12 @@
 #include "ffi_guard.h"
 #include "ffi_pixel.h"
 #include "ffi_ripmap_guard.h"
+#include "ffi_version.h"
 
 #include <OpenImageIO/thread.h>
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <stdexcept>
@@ -21,6 +23,7 @@ OIIO::spin_mutex records_mutex;
 CacheRecord* records  = nullptr;
 bool untracked_failed = false;
 std::atomic<int> failed_caches { 0 };
+std::atomic<std::uint64_t> epoch { 1 };
 
 struct CacheNote {
     const ImageCache* cache;
@@ -28,6 +31,7 @@ struct CacheNote {
     char text[256];
 };
 thread_local CacheNote cache_note {};
+thread_local RefusalMemo last_refusal {};
 }  // namespace
 
 CacheRecord::CacheRecord(std::shared_ptr<const void> owner,
@@ -40,6 +44,7 @@ CacheRecord::CacheRecord(std::shared_ptr<const void> owner,
     if (m_next != nullptr)
         m_next->m_previous = this;
     records = this;
+    ++epoch;
 }
 
 // The owner is released after this body, so the address cannot be in use again
@@ -55,6 +60,7 @@ CacheRecord::~CacheRecord()
         m_next->m_previous = m_previous;
     if (m_failed)
         --failed_caches;
+    ++epoch;
 }
 
 bool*
@@ -87,7 +93,26 @@ mark_cache_failed(const ImageCache* cache) noexcept
     if (!*failed) {
         *failed = true;
         ++failed_caches;
+        ++epoch;
     }
+}
+
+std::uint64_t
+cache_epoch() noexcept
+{
+    return epoch;
+}
+
+RefusalMemo&
+refusal_memo() noexcept
+{
+    return last_refusal;
+}
+
+bool
+file_opens_unwind() noexcept
+{
+    return library_unwinds_file_opens();
 }
 
 void
@@ -146,6 +171,16 @@ malformed_name(rust::Str filename)
 
 constexpr const char* malformed_name_message
     = "the UDIM-like name cannot form a valid tile pattern";
+
+// Whether get_image_info answers this from the pixels: the average and constant
+// colours, which it reads from the tiles of the smallest level when the header
+// does not have them.
+bool
+reads_tiles(rust::Str dataname)
+{
+    const std::string_view name(dataname.data(), dataname.size());
+    return name.substr(0, 7) == "average" || name.substr(0, 8) == "constant";
+}
 
 // The name, for a shim that has no other answer to a malformed one. It throws
 // before use_cache, so the cache stays in use.
@@ -270,7 +305,7 @@ std::shared_ptr<ImageCache>
 imagecache_create(bool shared)
 {
     return detail::guarded<std::shared_ptr<ImageCache>>(
-        detail::no_channel, "create image cache", [&] {
+        detail::library_error, "create image cache", [&] {
             std::shared_ptr<ImageCache> cache = OIIO::ImageCache::create(
                 shared);
             // OpenImageIO keeps the shared cache alive by itself, so a record
@@ -480,12 +515,15 @@ imagecache_get_image_handle(ImageCache& imagecache, rust::Str filename,
 {
     return detail::guarded<ImageHandle*>(
         detail::no_channel, "resolve image name", [&]() -> ImageHandle* {
-            if (malformed_name(filename))
-                return nullptr;
-            const OIIO::ustring c_filename(filename.data(), filename.size());
-            return detail::use_cache(imagecache, [&] {
-                return imagecache.get_image_handle(c_filename, thread_info,
-                                                   options);
+            return detail::noting_failure(imagecache, [&]() -> ImageHandle* {
+                if (malformed_name(filename))
+                    return nullptr;
+                const OIIO::ustring c_filename(filename.data(),
+                                               filename.size());
+                return detail::use_open(imagecache, [&] {
+                    return imagecache.get_image_handle(c_filename, thread_info,
+                                                       options);
+                });
             });
         });
 }
@@ -514,13 +552,18 @@ imagecache_get_image_info(ImageCache& imagecache, rust::Str filename,
                           TypeDesc datatype, uint8_t* data)
 {
     return detail::guarded<bool>(detail::no_channel, "query image", [&] {
-        if (malformed_name(filename))
-            return false;
-        const OIIO::ustring c_filename(filename.data(), filename.size());
-        const OIIO::ustring c_dataname(dataname.data(), dataname.size());
-        return detail::use_cache(imagecache, [&] {
-            return imagecache.get_image_info(c_filename, subimage, miplevel,
-                                             c_dataname, datatype, (void*)data);
+        return detail::noting_failure(imagecache, [&] {
+            if (malformed_name(filename))
+                return false;
+            const OIIO::ustring c_filename(filename.data(), filename.size());
+            const OIIO::ustring c_dataname(dataname.data(), dataname.size());
+            const auto query = [&] {
+                return imagecache.get_image_info(c_filename, subimage, miplevel,
+                                                 c_dataname, datatype,
+                                                 (void*)data);
+            };
+            return reads_tiles(dataname) ? detail::use_cache(imagecache, query)
+                                         : detail::use_open(imagecache, query);
         });
     });
 }
@@ -532,11 +575,15 @@ imagecache_get_image_info_with_handle(ImageCache& imagecache, ImageHandle* file,
                                       TypeDesc datatype, uint8_t* data)
 {
     return detail::guarded<bool>(detail::no_channel, "query image", [&] {
-        const OIIO::ustring c_dataname(dataname.data(), dataname.size());
-        return detail::use_cache(imagecache, [&] {
-            return imagecache.get_image_info(file, thread_info, subimage,
-                                             miplevel, c_dataname, datatype,
-                                             (void*)data);
+        return detail::noting_failure(imagecache, [&] {
+            const OIIO::ustring c_dataname(dataname.data(), dataname.size());
+            const auto query = [&] {
+                return imagecache.get_image_info(file, thread_info, subimage,
+                                                 miplevel, c_dataname, datatype,
+                                                 (void*)data);
+            };
+            return reads_tiles(dataname) ? detail::use_cache(imagecache, query)
+                                         : detail::use_open(imagecache, query);
         });
     });
 }
@@ -548,7 +595,7 @@ imagecache_get_imagespec(ImageCache& imagecache, rust::Str filename,
 {
     return detail::guarded<bool>(detail::no_channel, "read image header", [&] {
         const OIIO::ustring c_filename = checked_name(filename);
-        return detail::use_cache(imagecache, [&] {
+        return detail::use_open(imagecache, [&] {
             return imagecache.get_imagespec(c_filename, spec, subimage,
                                             miplevel, native);
         });
@@ -565,7 +612,7 @@ imagecache_get_imagespec_copy(ImageCache& imagecache, rust::Str filename,
             if (malformed_name(filename))
                 return {};
             const OIIO::ustring c_filename(filename.data(), filename.size());
-            return detail::use_cache(imagecache, [&] {
+            return detail::use_open(imagecache, [&] {
                 return native_spec_copy(imagecache, c_filename, subimage);
             });
         });
@@ -582,7 +629,7 @@ imagecache_get_imagespec_copy_with_error(ImageCache& imagecache,
             if (!malformed_name(filename)) {
                 const OIIO::ustring c_filename(filename.data(),
                                                filename.size());
-                spec = detail::use_cache(imagecache, [&] {
+                spec = detail::use_open(imagecache, [&] {
                     return native_spec_copy(imagecache, c_filename, subimage);
                 });
             }
@@ -603,7 +650,7 @@ imagecache_get_cache_dimensions_copy(ImageCache& imagecache,
             if (malformed_name(filename))
                 return {};
             const OIIO::ustring c_filename(filename.data(), filename.size());
-            return detail::use_cache(
+            return detail::use_open(
                 imagecache, [&]() -> std::unique_ptr<ImageSpec> {
                     ImageSpec native_spec;
                     if (!imagecache.get_imagespec(c_filename, native_spec,
@@ -635,7 +682,7 @@ imagecache_get_image_spec_at_copy_with_error(ImageCache& imagecache,
                 return {};
             }
             const OIIO::ustring c_filename(filename.data(), filename.size());
-            return detail::use_cache(
+            return detail::use_open(
                 imagecache, [&]() -> std::unique_ptr<ImageSpec> {
                     ImageSpec native_spec;
                     if (!imagecache.get_imagespec(c_filename, native_spec,
@@ -672,7 +719,7 @@ imagecache_get_imagespec_with_handle(ImageCache& imagecache, ImageHandle* file,
                                      int subimage, int miplevel, bool native)
 {
     return detail::guarded<bool>(detail::no_channel, "read image header", [&] {
-        return detail::use_cache(imagecache, [&] {
+        return detail::use_open(imagecache, [&] {
             return imagecache.get_imagespec(file, thread_info, spec, subimage,
                                             miplevel, native);
         });
@@ -686,7 +733,7 @@ imagecache_imagespec(ImageCache& imagecache, rust::Str filename, int subimage,
     return detail::guarded<const ImageSpec*>(
         detail::no_channel, "read image header", [&] {
             const OIIO::ustring c_filename = checked_name(filename);
-            return detail::use_cache(imagecache, [&] {
+            return detail::use_open(imagecache, [&] {
                 return imagecache.imagespec(c_filename, subimage, miplevel,
                                             native);
             });
@@ -700,7 +747,7 @@ imagecache_imagespec_with_handle(ImageCache& imagecache, ImageHandle* file,
 {
     return detail::guarded<const ImageSpec*>(
         detail::no_channel, "read image header", [&] {
-            return detail::use_cache(imagecache, [&] {
+            return detail::use_open(imagecache, [&] {
                 return imagecache.imagespec(file, thread_info, subimage,
                                             miplevel, native);
             });
@@ -812,7 +859,7 @@ imagecache_handle_is_deep(ImageCache& imagecache, ImageHandle* file,
     return detail::guarded<int>(detail::no_channel, "read header", -1, [&] {
         if (file == nullptr)
             return -1;
-        return detail::use_cache(imagecache, [&] {
+        return detail::use_open(imagecache, [&] {
             Perthread* const state = thread_info != nullptr
                                          ? imagecache.get_perthread_info(
                                              thread_info)
@@ -974,9 +1021,12 @@ void
 imagecache_invalidate(ImageCache& imagecache, rust::Str filename, bool force)
 {
     detail::guarded<void>(detail::no_channel, "invalidate image", [&] {
-        const OIIO::ustring c_filename(filename.data(), filename.size());
-        detail::use_cache(imagecache,
-                          [&] { imagecache.invalidate(c_filename, force); });
+        detail::noting_failure(imagecache, [&] {
+            const OIIO::ustring c_filename(filename.data(), filename.size());
+            detail::use_cache(imagecache, [&] {
+                imagecache.invalidate(c_filename, force);
+            });
+        });
     });
 }
 
@@ -1022,10 +1072,12 @@ imagecache_get_tile(ImageCache& imagecache, rust::Str filename, int subimage,
                     int miplevel, int x, int y, int z, int chbegin, int chend)
 {
     return detail::guarded<Tile*>(detail::no_channel, "read tile", [&] {
-        const OIIO::ustring c_filename = checked_name(filename);
-        return detail::use_cache(imagecache, [&] {
-            return imagecache.get_tile(c_filename, subimage, miplevel, x, y, z,
-                                       chbegin, chend);
+        return detail::noting_failure(imagecache, [&] {
+            const OIIO::ustring c_filename = checked_name(filename);
+            return detail::use_cache(imagecache, [&] {
+                return imagecache.get_tile(c_filename, subimage, miplevel, x, y,
+                                           z, chbegin, chend);
+            });
         });
     });
 }

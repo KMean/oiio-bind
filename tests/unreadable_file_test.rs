@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use common::{write_image, ScratchDir};
 use oiio::algo::{self, ChannelSource};
 use oiio::{
-    make_texture_from_buffer, AttributeValue, DeepImage, ImageBuf, ImageOutput, ImageSpec,
-    PixelFormat, Result, Roi, TextureConfig, TextureMode, Wrap,
+    make_texture_from_buffer, AttributeValue, DeepImage, ImageBuf, ImageCache, ImageOutput,
+    ImageSpec, PixelFormat, Result, Roi, TextureConfig, TextureMode, Wrap,
 };
 
 /// Keep the first part of a file, header included.
@@ -308,4 +308,36 @@ fn a_failed_normalize_gives_the_reason_and_leaves_none_behind() {
         .unwrap_err()
         .to_string();
     assert!(!next.contains(reason), "{next} repeats {reason}");
+}
+
+#[test]
+fn a_tile_that_cannot_be_read_gives_the_reason() {
+    let scratch = ScratchDir::new("cutshorttile");
+    let path = scratch.file("tiles.exr");
+    let spec = ImageSpec::new(64, 64, 1, PixelFormat::F32)
+        .and_then(|spec| spec.with_tile_size([16, 16, 1]))
+        .unwrap()
+        .with_attribute("compression", "none");
+    write_image(&path, &spec, &[0.5_f32; 64 * 64]).unwrap();
+    cut_short(&path);
+    let cache = ImageCache::new().unwrap();
+    let error = cache
+        .tile(&path, 0, 0, [60, 60, 0], 0..1)
+        .map(drop)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("OpenImageIO returned no tile for that coordinate: "),
+        "{error}"
+    );
+}
+
+/// OpenImageIO reports a file it cannot open once, to the first call.
+#[test]
+fn a_handle_to_a_file_that_is_not_an_image_gives_the_reason() {
+    let scratch = ScratchDir::new("nothandle");
+    let path = scratch.file("missing.exr");
+    let cache = ImageCache::new().unwrap();
+    let error = cache.handle(&path).map(drop).unwrap_err().to_string();
+    assert!(error.contains("Could not open"), "{error}");
 }

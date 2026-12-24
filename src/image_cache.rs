@@ -10,9 +10,15 @@ use crate::{
 /// Use [`ImageCache::builder`] to configure a private cache. Private caches do
 /// not interfere with process-wide cache state.
 ///
-/// A C++ exception inside a read, as when memory runs out, can leave an
-/// unfinished tile behind. The cache then refuses every later read, of any file
-/// and on every thread; create a new one to go on.
+/// A C++ exception inside a read can leave an unfinished tile behind. The cache
+/// then refuses every later read, of any file and on every thread; create a new
+/// one to go on. A machine low on memory is not the only cause: a small
+/// malformed file can declare an image too large to allocate, and reading its
+/// pixels does the same. Read files that are not trusted through a cache of
+/// their own, or set [`config::Limits`](crate::config::Limits) first.
+///
+/// A thread that was already waiting for that tile goes on waiting forever.
+/// OpenImageIO gives no way to wake it.
 pub struct ImageCache {
     inner: cxx::SharedPtr<sys::imagecache::ImageCache>,
 }
@@ -208,21 +214,18 @@ impl ImageCache {
             (inner, error)
         });
         if inner.is_null() {
-            let mut message = "the image cache could not resolve the file".to_owned();
-            if !error.is_empty() {
-                message = format!("{message}: {error}");
-            }
             return Err(Error::OpenImage {
                 path: image_path.to_path_buf(),
-                message,
+                message: with_reason("the image cache could not resolve the file", &error),
             });
         }
 
         let handle = ImageHandle { cache: self, inner };
         if !handle.is_good() {
+            let error = self.with_cache(|cache| sys::imagecache::imagecache_geterror(cache, true));
             return Err(Error::OpenImage {
                 path: image_path.to_path_buf(),
-                message: "the image cache could not open or read the file".to_owned(),
+                message: with_reason("the image cache could not open or read the file", &error),
             });
         }
         Ok(handle)
@@ -239,9 +242,9 @@ impl ImageCache {
             unsafe { sys::imagecache::imagecache_create_thread_info(cache) }
         });
         if inner.is_null() {
-            return Err(Error::operation(
+            return Err(self.null_error(
                 "create per-thread cache state",
-                "OpenImageIO returned no per-thread record".to_owned(),
+                "OpenImageIO returned no per-thread record",
             ));
         }
         Ok(Perthread {
@@ -333,9 +336,9 @@ impl ImageCache {
             }
         });
         if inner.is_null() {
-            return Err(Error::operation(
+            return Err(self.null_error(
                 "borrow cached tile",
-                "OpenImageIO returned no tile for that coordinate".to_owned(),
+                "OpenImageIO returned no tile for that coordinate",
             ));
         }
         // Record the geometry now, while the file's spec is known good.
@@ -876,6 +879,9 @@ impl ImageCache {
     /// vector a concurrent first open on another thread is resizing — and it
     /// merges per-thread counters their owner threads update with no lock, so
     /// reading statistics during reads is a data race, not a snapshot.
+    ///
+    /// Empty when an exception stops the gathering, or stopped a read of this
+    /// cache before.
     pub fn stats(&mut self) -> String {
         self.with_cache(|cache| sys::imagecache::imagecache_getstats(cache, 1))
     }
@@ -886,6 +892,13 @@ impl ImageCache {
     /// writes into every thread's live counters.
     pub fn reset_stats(&mut self) {
         self.with_cache(sys::imagecache::imagecache_reset_stats);
+    }
+
+    /// The error for a null pointer from the cache: `message`, with the reason
+    /// when there is one.
+    fn null_error(&self, operation: &'static str, message: &str) -> Error {
+        let error = self.with_cache(|cache| sys::imagecache::imagecache_geterror(cache, true));
+        Error::operation(operation, with_reason(message, &error))
     }
 
     fn convert_spec(
@@ -1257,7 +1270,7 @@ impl ImageCacheBuilder {
         if cache.inner.is_null() {
             return Err(Error::operation(
                 "create image cache",
-                "OpenImageIO returned a null cache".to_owned(),
+                crate::imageio::null_reason("OpenImageIO returned a null cache"),
             ));
         }
 
@@ -1318,4 +1331,13 @@ fn invalid_setting(name: &'static str, value: impl ToString) -> Error {
 fn level_index(index: u32) -> Result<i32> {
     i32::try_from(index)
         .map_err(|_| Error::InvalidImageSpec("image level index exceeds i32::MAX".to_owned()))
+}
+
+/// `message`, followed by the reason when there is one.
+pub(crate) fn with_reason(message: &str, reason: &str) -> String {
+    if reason.is_empty() {
+        message.to_owned()
+    } else {
+        format!("{message}: {reason}")
+    }
 }

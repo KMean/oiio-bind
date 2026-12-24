@@ -14,8 +14,8 @@ use std::time::Duration;
 use common::child::{is_alone, limit_memory, run_alone};
 use common::ScratchDir;
 use oiio::{
-    Derivatives, ImageBuf, ImageCache, ImageOutput, ImageSpec, PixelFormat, Roi, TextureOptions,
-    TextureSystem,
+    config, Derivatives, Error, ImageBuf, ImageCache, ImageInput, ImageOutput, ImageSpec,
+    PixelFormat, Roi, TextureOptions, TextureSystem,
 };
 
 const MIB: usize = 1 << 20;
@@ -112,6 +112,11 @@ fn read_through_a_cache(headroom: usize) {
         .handle(&small)
         .map(drop)
         .expect_err("the failed cache gave out a handle");
+    assert!(error.to_string().contains(REFUSED), "{error}");
+    let error = cache
+        .thread_state()
+        .map(drop)
+        .expect_err("the failed cache gave out per-thread state");
     assert!(error.to_string().contains(REFUSED), "{error}");
 
     // Another cache is unaffected, before and after the failed one goes.
@@ -223,6 +228,207 @@ fn child_texture_lookup() {
 fn a_texture_that_cannot_be_read_is_an_error_every_time() {
     if !is_alone() {
         run_alone("child_texture_lookup");
+    }
+}
+
+/// A file that is refused by an exception while it is opened, and not while a
+/// tile of it is read. The PNM reader opens a file by reading all of it, here
+/// 48 MiB. Since 3.2.3.0 that leaves nothing behind in the cache.
+#[test]
+fn child_cached_open() {
+    if !is_alone() {
+        return;
+    }
+    let scratch = ScratchDir::new("exceptionopen");
+    let large = scratch.file("large.ppm");
+    let spec = ImageSpec::new(4096, 4096, 3, PixelFormat::U8).unwrap();
+    common::write_image(&large, &spec, &vec![200_u8; 48 * MIB]).unwrap();
+    let small = write_single_tile(&scratch, "small.tif", 16);
+    let survives = common::released_on_3_2_from(3);
+    let cache = Arc::new(ImageCache::new().unwrap());
+    let textures = TextureSystem::new().unwrap();
+    let options = TextureOptions::default();
+    let point = Derivatives::point();
+    let mut texel = [0.0_f32; 4];
+    if !limit_memory(16 * MIB) {
+        return;
+    }
+
+    type Query<'a> = (&'a str, Box<dyn Fn() -> oiio::Result<()> + 'a>);
+    let queries: Vec<Query> = vec![
+        ("exists", Box::new(|| cache.exists(&large).map(drop))),
+        (
+            "image_spec",
+            Box::new(|| cache.image_spec(&large).map(drop)),
+        ),
+        ("handle", Box::new(|| cache.handle(&large).map(drop))),
+        (
+            "resolution",
+            Box::new(|| textures.resolution(&large).map(drop)),
+        ),
+        (
+            "texture handle",
+            Box::new(|| textures.handle(&large).map(drop)),
+        ),
+    ];
+    for (name, query) in &queries {
+        for turn in 0..2 {
+            let error = query().expect_err(name).to_string();
+            let expected = if survives || (turn == 0 && ["exists", "resolution"].contains(name)) {
+                "alloc"
+            } else {
+                REFUSED
+            };
+            assert!(error.contains(expected), "{name}: {error}");
+        }
+    }
+    let error = textures
+        .texture(&large, &options, 0.5, 0.5, point, &mut texel)
+        .unwrap_err()
+        .to_string();
+    if !survives {
+        assert!(error.contains(REFUSED), "{error}");
+        return;
+    }
+    assert!(error.contains("alloc"), "{error}");
+
+    // Both go on, on every thread.
+    read_elsewhere(&cache, &small).unwrap();
+    assert!(cache.exists(&small).unwrap());
+    textures
+        .texture(&small, &options, 0.5, 0.5, point, &mut texel)
+        .unwrap();
+    assert_eq!(textures.resolution(&small).unwrap(), [16, 16]);
+}
+
+#[test]
+fn a_file_that_cannot_be_opened_leaves_the_cache_in_use() {
+    if !is_alone() {
+        run_alone("child_cached_open");
+    }
+}
+
+/// A thread keeps its last answer to whether a cache is refused, for as long
+/// as nothing changed.
+#[test]
+fn child_second_cache_fails() {
+    if !is_alone() {
+        return;
+    }
+    let scratch = ScratchDir::new("exceptiontwocaches");
+    let large = write_single_tile(&scratch, "large.tif", 8192);
+    let small = write_single_tile(&scratch, "small.tif", 16);
+    let caches = [(); 2].map(|()| Arc::new(ImageCache::new().unwrap()));
+    let mut pixel = [0_u8; 4];
+    if !limit_memory(200 * MIB) {
+        return;
+    }
+    let break_cache = |cache: &Arc<ImageCache>| {
+        let (cache, large) = (Arc::clone(cache), large.clone());
+        std::thread::spawn(move || {
+            cache
+                .get_pixels_into(&large, pixel_roi(0), &mut [0_u8; 4])
+                .unwrap_err();
+        })
+        .join()
+        .unwrap();
+    };
+    break_cache(&caches[0]);
+    for _ in 0..3 {
+        caches[1]
+            .get_pixels_into(&small, pixel_roi(0), &mut pixel)
+            .unwrap();
+    }
+    break_cache(&caches[1]);
+    let error = caches[1]
+        .get_pixels_into(&small, pixel_roi(0), &mut pixel)
+        .expect_err("a cache that failed on another thread was read");
+    assert!(error.to_string().contains(REFUSED), "{error}");
+
+    // One made since may have the address of one that is gone.
+    drop(caches);
+    for _ in 0..8 {
+        let cache = ImageCache::new().unwrap();
+        cache
+            .get_pixels_into(&small, pixel_roi(0), &mut pixel)
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_cache_that_fails_on_another_thread_is_refused_on_this_one() {
+    if !is_alone() {
+        run_alone("child_second_cache_fails");
+    }
+}
+
+/// The check of a UDIM pattern takes copies of it, and these do not fit. The
+/// name never gets as far as the texture system, which goes on.
+#[test]
+fn child_long_texture_names() {
+    if !is_alone() {
+        return;
+    }
+    let scratch = ScratchDir::new("exceptionlongname");
+    let small = write_single_tile(&scratch, "small.tif", 16);
+    let textures = TextureSystem::new().unwrap();
+    let name = "a".repeat(256 * MIB);
+    let long = Path::new(&name);
+    if !limit_memory(64 * MIB) {
+        return;
+    }
+    let results = [
+        ("is_udim", textures.is_udim(long).map(drop)),
+        (
+            "resolve_udim",
+            textures.resolve_udim(long, 0.5, 0.5).map(drop),
+        ),
+        ("inventory_udim", textures.inventory_udim(long).map(drop)),
+    ];
+    for (query, result) in results {
+        let error = result.expect_err(query).to_string();
+        assert!(error.contains("alloc"), "{query}: {error}");
+    }
+    assert_eq!(textures.resolution(&small).unwrap(), [16, 16]);
+}
+
+#[test]
+fn a_texture_name_that_cannot_be_copied_is_an_error() {
+    if !is_alone() {
+        run_alone("child_long_texture_names");
+    }
+}
+
+/// The names of 65535 channels take 2 MiB to copy, and a description is a copy.
+#[test]
+fn child_large_description() {
+    if !is_alone() {
+        return;
+    }
+    config::set_attribute_int("limits:channels", 65535).unwrap();
+    let scratch = ScratchDir::new("exceptiondescription");
+    let path = scratch.file("channels.tif");
+    let spec = ImageSpec::new(1, 1, 65535, PixelFormat::U8).unwrap();
+    common::write_image(&path, &spec, &vec![200_u8; 65535]).unwrap();
+    let mut input = ImageInput::from_path(&path).unwrap();
+    if !limit_memory(MIB) {
+        return;
+    }
+    // Not a missing level, which was the answer.
+    let error = input.image_spec_at(0, 0).unwrap_err();
+    assert!(
+        matches!(&error, Error::Operation { message, .. } if message.contains("alloc")),
+        "{error}"
+    );
+    // Nor an image whose channels have no names.
+    let error = input.image_spec().unwrap_err();
+    assert!(error.to_string().contains("channel names"), "{error}");
+}
+
+#[test]
+fn a_description_that_cannot_be_copied_is_an_error() {
+    if !is_alone() {
+        run_alone("child_large_description");
     }
 }
 

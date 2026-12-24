@@ -5,6 +5,7 @@
 #include <OpenImageIO/imageio.h>
 #include <OpenImageIO/texture.h>
 #include <OpenImageIO/typedesc.h>
+#include <cstdint>
 #include <exception>
 #include <memory>
 #include <rust/cxx.h>
@@ -30,13 +31,20 @@ using TypeDesc    = OIIO::TypeDesc;
 // ffi_guard.h). A throw from an insertion can also leave a bin of the file or
 // tile table locked. Nothing in the API tells which file or bin it was, a UDIM
 // set or a duplicate reaches one file under several names, and
-// `invalidate_all` takes the same locks. So the first exception out of a cache
-// ends the use of the whole cache: every later call that could reach a file or
-// a tile is refused, on every thread. A texture system reads through a cache
-// of its own and follows the same rule.
+// `invalidate_all` takes the same locks. So the first exception out of a call
+// that may read tiles ends the use of the whole cache: every later call that
+// could reach a file or a tile is refused, on every thread. A texture system
+// reads through a cache of its own and follows the same rule. Memory need not
+// be low for it: a malformed file can declare an image of any size.
+//
+// A call that only opens files leaves nothing behind on 3.2.3 and later, and
+// does not end the use of the cache there; see use_open.
 //
 // A thread that was already waiting for that tile is out of reach, and goes on
 // waiting.
+//
+// OpenImageIO has one shared cache per process and no way to replace it, so
+// once that one is refused it stays refused.
 //
 // The generated code reaches this header by another path, which `#pragma once`
 // takes for another file.
@@ -87,6 +95,22 @@ cache_failed(const ImageCache* cache) noexcept;
 void
 mark_cache_failed(const ImageCache* cache) noexcept;
 
+// Moves on whenever cache_failed may answer differently for some address: on a
+// new mark, and on a record coming or going.
+std::uint64_t
+cache_epoch() noexcept;
+
+// The last answer the calling thread had, so that lookups in a healthy cache do
+// not take the lock of the records for as long as another one is marked.
+struct RefusalMemo {
+    const void* system;
+    std::uint64_t epoch;
+    bool failed;
+};
+
+RefusalMemo&
+refusal_memo() noexcept;
+
 // OpenImageIO has no way to add an error to a cache or a texture system, and
 // most of their shims return a value that is also a normal answer. The reason
 // for the exception that stopped the calling thread's last call is kept here
@@ -120,9 +144,44 @@ public:
     const char* what() const noexcept override
     {
         return "an exception stopped an earlier call and left the image cache "
-               "unusable; create a new one";
+               "unusable; create a new private one";
     }
 };
+
+// Whether the cache behind `system` is refused.
+template<typename System>
+bool
+cache_refused(const System& system) noexcept
+{
+    if (!any_cache_failed())
+        return false;
+    // Read before the answer it goes with.
+    const std::uint64_t epoch = cache_epoch();
+    RefusalMemo& memo         = refusal_memo();
+    if (memo.system != &system || memo.epoch != epoch)
+        memo = { &system, epoch, cache_failed(cache_of(system)) };
+    return memo.failed;
+}
+
+// Run `body` inside a shim's guard and keep the reason if it throws, for the
+// `_geterror` shim to give. This is for what a shim does before it reaches the
+// cache, where a throw does the cache no harm.
+template<typename System, typename Body>
+auto
+noting_failure(const System& system, Body&& body) -> decltype(body())
+{
+    clear_cache_note();
+    try {
+        return body();
+    } catch (const std::exception& exception) {
+        note_cache_failure(cache_of(system), exception.what());
+        throw;
+    } catch (...) {
+        note_cache_failure(cache_of(system),
+                           "OpenImageIO raised an unrecognised exception");
+        throw;
+    }
+}
 
 // Run `body`, which uses the cache behind `system`, inside a shim's guard.
 // Throws when that cache is refused, and marks it when `body` throws.
@@ -130,29 +189,52 @@ template<typename System, typename Body>
 auto
 use_cache(const System& system, Body&& body) -> decltype(body())
 {
-    clear_cache_note();
-    try {
-        if (any_cache_failed() && cache_failed(cache_of(system)))
+    return noting_failure(system, [&]() -> decltype(body()) {
+        if (cache_refused(system))
+            throw CacheFailed();
+        try {
+            return body();
+        } catch (...) {
+            mark_cache_failed(cache_of(system));
+            throw;
+        }
+    });
+}
+
+// Whether an exception while the cache looks a file up or opens it leaves the
+// cache as it was. ImageCacheImpl::find_file releases its lock and
+// ImageCacheFile::open starts over the next time, both since 3.2.3.0
+// (imagecache.cpp:1577-1593 and :732-1028 at that tag).
+bool
+file_opens_unwind() noexcept;
+
+// The same for a `body` that finds and opens files and never reads a tile. A
+// file that makes OpenImageIO throw while it is opened, as a malformed one can,
+// then costs that call alone.
+template<typename System, typename Body>
+auto
+use_open(const System& system, Body&& body) -> decltype(body())
+{
+    if (!file_opens_unwind())
+        return use_cache(system, std::forward<Body>(body));
+    return noting_failure(system, [&]() -> decltype(body()) {
+        if (cache_refused(system))
             throw CacheFailed();
         return body();
-    } catch (const std::exception& exception) {
-        mark_cache_failed(cache_of(system));
-        note_cache_failure(cache_of(system), exception.what());
-        throw;
-    } catch (...) {
-        mark_cache_failed(cache_of(system));
-        note_cache_failure(cache_of(system),
-                           "OpenImageIO raised an unrecognised exception");
-        throw;
-    }
+    });
 }
 
 }  // namespace detail
 #endif
 
+// With `shared`, the one cache of the process, which cannot be replaced: after
+// an exception has left it unusable, every later call on it is refused until the
+// process ends, whichever pointer it came through. A private one can be dropped
+// and another created.
 std::shared_ptr<ImageCache>
 imagecache_create(bool shared);
 
+// Does nothing to a cache that an exception left unusable, `teardown` or not.
 void
 imagecache_destroy(std::shared_ptr<ImageCache> imagecache, bool teardown);
 

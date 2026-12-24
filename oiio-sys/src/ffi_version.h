@@ -260,6 +260,18 @@ library_writes_tiled_jpeg2000()
     return released_on_3_2_from(3);
 }
 
+// ImageCacheImpl::find_file locked a bin of the file table by hand and left it
+// locked when the constructor of the new entry threw, so the next lookup of any
+// name in that bin waited forever. Since v3.2.3.0 the lock is released by a
+// destructor (imagecache.cpp:1577-1581), and ImageCacheFile::open, which holds
+// its own lock that way on every version, leaves a file it could not finish
+// opening marked as not yet opened. Read in ffi_imagecache.cpp.
+inline bool
+library_unwinds_file_opens()
+{
+    return released_on_3_2_from(3);
+}
+
 // demosaic folded the pixel coordinate into a channel-map cell with arithmetic
 // that went negative for a data window left of or above the origin, and the
 // cell picks the decode routine, so a negative index was an indirect call
