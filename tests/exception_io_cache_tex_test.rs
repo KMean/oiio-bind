@@ -414,13 +414,10 @@ fn child_large_description() {
     if !limit_memory(MIB) {
         return;
     }
-    // Not a missing level, which was the answer. Which of the two copies on the
-    // way out does not fit depends on what the allocator has left over.
+    // Not a missing level, which was the answer.
     let error = input.image_spec_at(0, 0).unwrap_err();
-    assert!(!matches!(error, Error::InvalidImageLevel { .. }), "{error}");
-    let error = error.to_string();
     assert!(
-        error.contains("alloc") || error.contains("channel names"),
+        matches!(&error, Error::Operation { message, .. } if message.contains("alloc")),
         "{error}"
     );
     // Nor an image whose channels have no names.

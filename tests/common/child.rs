@@ -85,7 +85,8 @@ fn collect(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<Stri
 ///
 /// On Linux what the process holds is its address space, which includes what
 /// the allocator has reserved and not handed out. [`run_alone`] keeps that
-/// small.
+/// small, and the larger blocks of it are taken here, so that they do not add
+/// to the headroom.
 ///
 /// False where the system does not enforce such a limit, as on macOS. The
 /// child then has nothing to check, which this reports.
@@ -202,29 +203,52 @@ mod imp {
     const PAGE_SIZE: i32 = 30;
 
     extern "C" {
+        fn getrlimit(resource: i32, limit: *mut Limit) -> i32;
         fn setrlimit(resource: i32, limit: *const Limit) -> i32;
         fn sysconf(name: i32) -> i64;
+        fn malloc(size: usize) -> *mut std::ffi::c_void;
     }
 
     pub fn limit_memory(headroom: usize) -> bool {
+        // SAFETY: the constants, the structure and the functions are the ones
+        // glibc declares for 64-bit Linux, and the pointers are to live locals.
+        // The blocks are never touched, and never freed.
+        unsafe {
+            let mut before = Limit {
+                current: 0,
+                maximum: 0,
+            };
+            assert_eq!(getrlimit(ADDRESS_SPACE, &mut before), 0);
+            // With no room to grow, only what is reserved already is handed out.
+            set_limit(0, before.current, before.maximum);
+            let mut size = 64 << 20;
+            while size >= 64 << 10 {
+                // Without the black box the compiler drops the call, takes it to
+                // have succeeded, and the loop has no end.
+                while !std::hint::black_box(malloc(size)).is_null() {}
+                size /= 2;
+            }
+            set_limit(headroom, before.current, before.maximum);
+        }
+        true
+    }
+
+    /// Limit the address space to `headroom` more than its size, and to no more
+    /// than `ceiling`.
+    unsafe fn set_limit(headroom: usize, ceiling: u64, maximum: u64) {
         let statm = std::fs::read_to_string("/proc/self/statm").expect("statm is readable");
         let pages: u64 = statm
             .split_whitespace()
             .next()
             .and_then(|pages| pages.parse().ok())
             .expect("statm starts with the size in pages");
-        // SAFETY: the constants and the structure are the ones glibc declares
-        // for 64-bit Linux, and the pointer is to a live local.
-        let set = unsafe {
-            let bytes = pages * sysconf(PAGE_SIZE) as u64 + headroom as u64;
-            let limit = Limit {
-                current: bytes,
-                maximum: bytes,
-            };
-            setrlimit(ADDRESS_SPACE, &limit)
+        let bytes = pages * sysconf(PAGE_SIZE) as u64 + headroom as u64;
+        let limit = Limit {
+            current: bytes.min(ceiling),
+            maximum,
         };
+        let set = setrlimit(ADDRESS_SPACE, &limit);
         assert_eq!(set, 0, "setrlimit failed");
-        true
     }
 }
 
