@@ -1,0 +1,41 @@
+# What the dependencies may be, for `cargo deny check`. CI runs it on the
+# library and on the viewer.
+
+[graph]
+all-features = true
+
+[advisories]
+# A yanked version in a lockfile is an error. A crate that is only
+# unmaintained matters when this repository depends on it directly.
+yanked = "deny"
+unmaintained = "workspace"
+
+[licenses]
+# Some of these only occur in the viewer.
+unused-allowed-license = "allow"
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+# The fonts that the viewer's toolkit carries.
+exceptions = [
+    { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+]
+# The viewer is not published and has no license field.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

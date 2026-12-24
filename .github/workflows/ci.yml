@@ -74,6 +74,9 @@ jobs:
           python3 .github/ci/check_shim_guards.py --self-test
           python3 .github/ci/check_shim_guards.py
 
+      - name: Check the macOS runner helper
+        run: python3 .github/ci/macos_runner.py --self-test
+
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
@@ -81,6 +84,30 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps --locked
+
+  # Vulnerabilities, yanked versions, licenses and sources, for the library and
+  # for the viewer, which has a lockfile of its own. The rules are in deny.toml.
+  dependencies:
+    name: Dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the library
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          rust-version: 1.95.0
+
+      - name: Check the viewer
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: viewer/Cargo.toml
+          rust-version: 1.95.0
+          arguments: --all-features --config deny.toml
 
   semver:
     name: Semver
@@ -118,24 +145,12 @@ jobs:
           rust-toolchain: 1.95.0
           shared-key: semver
 
-  unix:
-    name: ${{ matrix.name }} / OIIO ${{ matrix.oiio }}
-    runs-on: ${{ matrix.os }}
+  linux:
+    name: Linux x86_64 / OIIO ${{ matrix.oiio }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # macOS runs on macos-26, the newest arm64 image and so the last to be
-      # retired. These jobs ran on macos-14 until GitHub stopped serving it:
-      # from 2026-11-06 every macOS job was refused within a second of
-      # being queued, with zero steps and the annotation "The configuration
-      # 'macos-14-arm64-us-default' is not supported". macos-14 had been
-      # chosen over macos-15 because over twenty runs on 2026-11-02 the
-      # macos-15 arm64 jobs were cancelled sixteen times, each after a
-      # runner was assigned and fifteen minutes passed with zero steps
-      # executed. That was capacity in GitHub's pool, not anything here. If
-      # macos-26 shows the same cancellations, the next step is one macOS
-      # job rather than two, since the platform is the variable and both
-      # OpenImageIO lines are already covered on Linux.
       # Both released OpenImageIO lines are supported, so both are tested.
       # 3.1.14 predates the 3.1.16 Targa thumbnail fix (#5236) and 3.2.1.2
       # follows it, so between them they exercise both branches of the
@@ -158,8 +173,7 @@ jobs:
       # fixes that parse, so it is true on every 3.2 row and keeps the
       # null-query guard on there. Linux only:
       # the question this answers is which library version behaves
-      # differently, not which platform, and the macOS pool is already the
-      # flakiest part of this matrix.
+      # differently, not which platform.
       #
       # The tests for a retired guard assert the refusal below 3.2.3.0 and the
       # library's own answer from it, through common::released_on_3_2_from;
@@ -170,31 +184,15 @@ jobs:
       # correct there.
       matrix:
         include:
-          - name: Linux x86_64
-            os: ubuntu-24.04
-            oiio: '3.1.14'
+          - oiio: '3.1.14'
             oiio_exact: 3.1.14.1
             env_file: environment.yml
-          - name: Linux x86_64
-            os: ubuntu-24.04
-            oiio: '3.2.1'
+          - oiio: '3.2.1'
             oiio_exact: 3.2.1.2
             env_file: environment-3.2.yml
-          - name: Linux x86_64
-            os: ubuntu-24.04
-            oiio: '3.2.3'
+          - oiio: '3.2.3'
             oiio_exact: 3.2.3.0
             env_file: environment-3.2.3.yml
-          - name: macOS arm64
-            os: macos-26
-            oiio: '3.1.14'
-            oiio_exact: 3.1.14.1
-            env_file: environment.yml
-          - name: macOS arm64
-            os: macos-26
-            oiio: '3.2.1'
-            oiio_exact: 3.2.1.2
-            env_file: environment-3.2.yml
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -217,7 +215,7 @@ jobs:
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          shared-key: ${{ matrix.os }}-oiio-${{ matrix.oiio }}
+          shared-key: ubuntu-24.04-oiio-${{ matrix.oiio }}
 
       - name: Configure OpenImageIO discovery
         shell: micromamba-shell {0}
@@ -231,8 +229,8 @@ jobs:
         env:
           # property_test aborts on OIIO 3.2.1 roughly one run in five, from
           # an image_span getptr contract assertion with hfft_ firing just
-          # before it. Both 3.2.1 jobs have hit it and neither 3.1.14 job ever
-          # has, so it is the version rather than the platform. An abort
+          # before it. Linux and macOS have both hit it there and neither ever
+          # has on 3.1.14, so it is the version rather than the platform. An abort
           # cannot be caught, and proptest does not persist its inputs, so
           # without this the log records which assertion fired and nothing
           # about which of forty-odd operations was called with what.
@@ -242,85 +240,77 @@ jobs:
           # variable, which is why tracing() tests for a non-empty value.
           OIIO_BIND_TRACE: ${{ matrix.oiio == '3.2.1' && '1' || '' }}
         run: |
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          else
-            export DYLD_LIBRARY_PATH="$CONDA_PREFIX/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
-            export DYLD_FALLBACK_LIBRARY_PATH="$CONDA_PREFIX/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
-          fi
+          export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           test "$(pkg-config --modversion OpenImageIO)" = "${{ matrix.oiio_exact }}"
-          cargo test --workspace --release --locked -- --nocapture
+          cargo test --workspace --release --locked --no-fail-fast -- --nocapture
 
       # Debug assertions and overflow checks only exist in this profile, so
       # one platform runs it. Linux is the cheapest place to pay for the
       # second build.
       - name: Run debug tests
-        if: runner.os == 'Linux' && matrix.oiio == '3.1.14'
+        if: matrix.oiio == '3.1.14'
         shell: micromamba-shell {0}
         run: |
           export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          cargo test --workspace --locked -- --nocapture
+          cargo test --workspace --locked --no-fail-fast -- --nocapture
 
-      # tests/corpus_guard_test.rs pins the same refusals as
-      # guard_coverage_test, but against real data windows, real per-channel
-      # formats and real deep samples: a file whose display window and data
-      # window do not overlap, one whose overlap is a single pixel, a
-      # 1500-square data window starting at -250, four halves and a float, and
-      # deep render elements holding 160,000 samples. It also checks the
-      # direction a refusal cannot, that a real four-element composite still
-      # goes through.
+      # The suites that read files this crate did not write.
       #
-      # None of it ran here. The corpus suites are opt-in on three variables
-      # and no job set any of them, so every one of those tests printed a line
-      # to a stderr nobody reads while `test result` said ok.
+      # corpus_guard_test pins the same refusals as guard_coverage_test, but
+      # against real data windows, real per-channel formats and real deep
+      # samples: a file whose display window and data window do not overlap,
+      # one whose overlap is a single pixel, a 1500-square data window
+      # starting at -250, four halves and a float, and deep render elements
+      # holding 160,000 samples. It also checks the direction a refusal
+      # cannot, that a real four-element composite still goes through.
       #
-      # Only the files the tests name are fetched: 52MB sparsely, against the
-      # 700MB the two corpora weigh. The patterns carry no leading slash
-      # deliberately. A gitignore pattern containing a slash is anchored to
-      # the root anyway, and the anchored spelling gets rewritten into a host
-      # path by MSYS, which is where this was tested before it was pushed.
+      # corpus_test reads every image, and the 185 files of OpenEXR's Damaged
+      # directory, which must each give an error or an image. The tile and mip
+      # level cases of differential_test need files from here too.
+      #
+      # The images are fetched at fixed commits, so a change there cannot fail
+      # a run here. Camera raw files, sources and the full-size stereo renders
+      # are left out: no test needs them, and they are a third of the size.
       #
       # OIIO_BIND_REQUIRE_CORPUS turns a skip into a failure. Without it a
       # path that does not exist is indistinguishable from a variable that was
-      # never set, so a renamed fixture or a typo here would put this step
-      # straight back to passing silently, which is the thing it exists to
-      # stop. One fixture is exempt by name in the test file: a deep render
-      # with a real ZBack channel, which no public corpus carries.
+      # never set, so a renamed fixture or a typo here would pass silently.
+      # One fixture is exempt by name in the test file: a deep render with a
+      # real ZBack channel, which no public corpus carries.
+      #
       # Runs on 3.2.3 as well as 3.2.1, and the pair is the point: the guards
       # these tests exercise are needed on 3.2.1 and several of them are
-      # unnecessary on 3.2.3, so running both is what shows which. Paying the
-      # corpus fetch twice is the cost of that comparison.
-      - name: Run the guards against real images
-        if: runner.os == 'Linux' && (matrix.oiio == '3.2.1' || matrix.oiio == '3.2.3')
+      # unnecessary on 3.2.3, so running both is what shows which.
+      - name: Run the tests on real images
         shell: micromamba-shell {0}
+        if: matrix.oiio != '3.1.14'
         run: |
           set -euo pipefail
           export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           corpora=$(mktemp -d)
           fetch() {
-            local repo="$1" dest="$2"
-            shift 2
-            git clone --quiet --filter=blob:none --no-checkout --depth 1 \
-              "https://github.com/AcademySoftwareFoundation/$repo" "$corpora/$dest"
-            git -C "$corpora/$dest" sparse-checkout set --no-cone "$@"
-            git -C "$corpora/$dest" checkout --quiet
+            local repo="$1" commit="$2" dest="$corpora/$3"
+            shift 3
+            git init --quiet "$dest"
+            git -C "$dest" remote add origin "https://github.com/AcademySoftwareFoundation/$repo"
+            git -C "$dest" sparse-checkout set --no-cone "$@"
+            git -C "$dest" fetch --quiet --filter=blob:none --depth 1 origin "$commit"
+            git -C "$dest" checkout --quiet FETCH_HEAD
           }
-          fetch openexr-images exr \
-            DisplayWindow/t08.exr DisplayWindow/t11.exr DisplayWindow/t14.exr \
-            ScanLines/Desk.exr ScanLines/Blobbies.exr \
-            MultiResolution/ColorCodedLevels.exr MultiResolution/Kapaa.exr \
-            'v2/LowResLeftView/*.exr'
-          fetch OpenImageIO-images oiio grid-overscan.exr \
-            gif/gif_oiio_logo_with_alpha.gif
-          fetch openexr openexr src/test/bin/test_images/objectid.deep.exr
-          du -sh "$corpora"
-          find "$corpora" -name '*.exr' | sort
+          fetch openexr-images e38ffb0790f62f05a6f083a6fa4cac150b3b7452 exr \
+            '/*' '!/v2/LeftView/' '!/v2/Stereo/'
+          fetch OpenImageIO-images d13e98f92b4e75ae7cd949cc5aa1df219560fb93 oiio \
+            '/*' '!/raw/' '!/src/'
+          fetch openexr b1dcf0edb6292d51cad3ad0b4554d2f6fe4c28de openexr \
+            /src/test/bin/test_images/objectid.deep.exr
+          du -sh "$corpora"/*
           OIIO_BIND_REQUIRE_CORPUS=1 \
           OIIO_BIND_TEST_IMAGES="$corpora/oiio" \
           OIIO_BIND_TEST_EXR_IMAGES="$corpora/exr" \
           OIIO_BIND_TEST_DEEP_IMAGES="$corpora/openexr/src/test/bin/test_images" \
-            cargo test --release --locked --test corpus_guard_test --test deep_test \
-            -- --nocapture
+            cargo test --release --locked --no-fail-fast \
+            --test corpus_guard_test --test corpus_test --test deep_test \
+            --test differential_test -- --nocapture
 
       # The four examples are compiled by --all-targets and by cargo test,
       # so they cannot rot syntactically, but nothing ever ran them: a panic,
@@ -332,7 +322,7 @@ jobs:
       # nothing still exits 0 and prints a spec full of zeros, which is
       # exactly the failure worth catching.
       - name: Smoke-test the examples
-        if: runner.os == 'Linux' && matrix.oiio == '3.2.1'
+        if: matrix.oiio == '3.2.1'
         shell: micromamba-shell {0}
         run: |
           set -euo pipefail
@@ -379,6 +369,99 @@ jobs:
           grep -qE '^tests/images/test16[.]png[[:space:]]+0[[:space:]]+16x16x4[[:space:]]+b1291e4ff7e887b5$' "$out/hash.txt"
 
           rm -rf "$out"
+
+  # Not on a push to main, which carries what the pull request has already
+  # tested. GitHub gives a macOS job up when no machine takes it for fifteen
+  # minutes and reports the run as failed, which kept main red with nothing
+  # wrong in it. On a pull request the Retry macOS workflow starts the job
+  # again. Before a release, start this workflow by hand on the commit to tag.
+  #
+  # One OpenImageIO version, because the platform is what this job adds. Linux
+  # covers every version. macos-26 is the newest arm64 image and so the last
+  # to be retired: macos-14 stopped being served on 2026-11-06.
+  macos:
+    name: macOS arm64 / OIIO 3.2.1
+    if: github.event_name != 'push'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          toolchain: 1.95.0
+
+      - name: Install OpenImageIO
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3
+        with:
+          environment-file: .github/ci/environment-3.2.yml
+          cache-environment: true
+          cache-downloads: true
+          generate-run-shell: true
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: macos-26-oiio-3.2.1
+
+      - name: Run optimized tests
+        shell: micromamba-shell {0}
+        env:
+          # See the Linux job.
+          OIIO_BIND_TRACE: "1"
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="$CONDA_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          export DYLD_LIBRARY_PATH="$CONDA_PREFIX/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+          export DYLD_FALLBACK_LIBRARY_PATH="$CONDA_PREFIX/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+          test "$(pkg-config --modversion OpenImageIO)" = 3.2.1.2
+          cargo test --workspace --release --locked --no-fail-fast -- --nocapture
+
+  # The demonstration viewer is not in the workspace, so no other job builds it.
+  viewer:
+    name: Viewer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          toolchain: 1.95.0
+          components: clippy, rustfmt
+
+      - name: Install OpenImageIO
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3
+        with:
+          environment-file: .github/ci/environment-3.2.yml
+          cache-environment: true
+          cache-downloads: true
+          generate-run-shell: true
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: viewer
+          workspaces: viewer
+
+      - name: Check and test the viewer
+        shell: micromamba-shell {0}
+        working-directory: viewer
+        run: |
+          set -euo pipefail
+          export PKG_CONFIG_PATH="$CONDA_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          cargo fmt -- --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
 
   windows:
     name: Windows x86_64 / OIIO 3.1.14
@@ -479,7 +562,7 @@ jobs:
       # debug assertions and overflow checks, runs on Linux, where a second
       # build costs seconds rather than minutes.
       - name: Run optimized tests
-        run: cargo test --workspace --release --locked -- --nocapture
+        run: cargo test --workspace --release --locked --no-fail-fast -- --nocapture
 
   # Windows on the 3.2 line, which the vcpkg job above does not cover: it
   # builds OpenImageIO from source and pinning a second version there would
@@ -537,4 +620,36 @@ jobs:
 
       - name: Run optimized tests
         shell: bash -el {0}
-        run: cargo test --workspace --release --locked -- --nocapture
+        run: cargo test --workspace --release --locked --no-fail-fast -- --nocapture
+
+  # One check that stands for the whole run, for a branch rule to require. A
+  # macOS job that found no machine is a warning in it; any other job that did
+  # not pass is an error.
+  result:
+    name: CI result
+    if: always()
+    needs:
+      - quality
+      - dependencies
+      - semver
+      - linux
+      - macos
+      - viewer
+      - windows
+      - windows-conda
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/ci/macos_runner.py result

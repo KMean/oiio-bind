@@ -10,6 +10,11 @@ immediately below.
 Remember that publishing is irreversible: a published version can be yanked,
 but never replaced or deleted.
 
+A push to `main` does not run macOS. Before publishing, start the CI workflow
+by hand on `main` (Actions, CI, Run workflow) and wait for its macOS job to
+pass. Write the number of that run in the section of the release. The Retry
+macOS workflow starts the job again up to three times when no machine takes it.
+
 ## Published: `oiio` 0.4.0 and `oiio-sys` 0.5.0
 
 Prepared 2026-12-08. **Both are minor bumps.** `oiio` changes no signature,
