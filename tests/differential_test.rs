@@ -15,21 +15,11 @@
 
 mod common;
 
-use common::{f32_ramp, write_image, ScratchDir};
+use common::{corpus_path, f32_ramp, write_image, ScratchDir, EXR_IMAGES, OIIO_IMAGES};
 use oiio::{f16, ImageInput, ImageSpec, Pixel, PixelFormat};
 use oiio_sys::imageio as sysio;
 use oiio_sys::typedesc::{typedesc_from_basetype_arraylen, BaseType};
-use std::path::{Path, PathBuf};
-
-fn oiio_corpus() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("OIIO_BIND_TEST_IMAGES")?);
-    path.is_dir().then_some(path)
-}
-
-fn exr_corpus() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("OIIO_BIND_TEST_EXR_IMAGES")?);
-    path.is_dir().then_some(path)
-}
+use std::path::Path;
 
 /// An initialized scalar slice viewed as its bytes, for exact comparison.
 fn as_bytes<T: Pixel>(values: &[T]) -> &[u8] {
@@ -141,18 +131,12 @@ fn whole_image_decodes_match_the_raw_api() {
     assert_whole_image_matches::<u8>(&png, BaseType::UInt8);
 
     // The corpus adds real encoders' output.
-    if let Some(root) = exr_corpus() {
-        let desk = root.join("ScanLines/Desk.exr");
-        if desk.is_file() {
-            assert_whole_image_matches::<f16>(&desk, BaseType::Float16);
-        }
+    if let Some(desk) = corpus_path(EXR_IMAGES, "ScanLines/Desk.exr") {
+        assert_whole_image_matches::<f16>(&desk, BaseType::Float16);
     }
-    if let Some(root) = oiio_corpus() {
-        for name in ["png/oiio-logo-with-alpha.png", "tahoe-gps.jpg"] {
-            let path = root.join(name);
-            if path.is_file() {
-                assert_whole_image_matches::<u8>(&path, BaseType::UInt8);
-            }
+    for name in ["png/oiio-logo-with-alpha.png", "tahoe-gps.jpg"] {
+        if let Some(path) = corpus_path(OIIO_IMAGES, name) {
+            assert_whole_image_matches::<u8>(&path, BaseType::UInt8);
         }
     }
 }
@@ -184,13 +168,10 @@ fn conversion_on_read_matches_the_raw_api() {
     let (_, _, _, raw) = sys_read_whole(&exr, 0, 0, BaseType::UInt8, 1);
     assert_eq!(as_bytes(&safe), &raw[..]);
 
-    if let Some(root) = oiio_corpus() {
-        let mips = root.join("miplevels.tx");
-        if mips.is_file() {
-            let safe = safe_read_whole::<f32>(&mips, 0, 0);
-            let (_, _, _, raw) = sys_read_whole(&mips, 0, 0, BaseType::Float32, 4);
-            assert_eq!(as_bytes(&safe), &raw[..]);
-        }
+    if let Some(mips) = corpus_path(OIIO_IMAGES, "miplevels.tx") {
+        let safe = safe_read_whole::<f32>(&mips, 0, 0);
+        let (_, _, _, raw) = sys_read_whole(&mips, 0, 0, BaseType::Float32, 4);
+        assert_eq!(as_bytes(&safe), &raw[..]);
     }
 }
 
@@ -234,33 +215,21 @@ fn chunked_scanline_reads_match_the_raw_whole_image() {
     write_image(&exr, &spec, &halves).unwrap();
     assert_chunked_scanlines_match(&exr);
 
-    if let Some(root) = oiio_corpus() {
-        // Data window at -250,-250 inside a 1000x1000 display window: the
-        // negative-origin geometry every overscan render has.
-        let overscan = root.join("grid-overscan.exr");
-        if overscan.is_file() {
-            assert_chunked_scanlines_match(&overscan);
-        }
+    // Data window at -250,-250 inside a 1000x1000 display window: the
+    // negative-origin geometry every overscan render has.
+    if let Some(overscan) = corpus_path(OIIO_IMAGES, "grid-overscan.exr") {
+        assert_chunked_scanlines_match(&overscan);
     }
-    if let Some(root) = exr_corpus() {
-        let desk = root.join("ScanLines/Desk.exr");
-        if desk.is_file() {
-            assert_chunked_scanlines_match(&desk);
-        }
+    if let Some(desk) = corpus_path(EXR_IMAGES, "ScanLines/Desk.exr") {
+        assert_chunked_scanlines_match(&desk);
     }
 }
 
 #[test]
 fn tile_blocks_match_the_raw_tile_reads() {
-    let Some(root) = exr_corpus() else {
-        eprintln!("skipping: set OIIO_BIND_TEST_EXR_IMAGES for the tiled corpus case");
+    let Some(golden) = corpus_path(EXR_IMAGES, "Tiles/GoldenGate.exr") else {
         return;
     };
-    let golden = root.join("Tiles/GoldenGate.exr");
-    if !golden.is_file() {
-        eprintln!("skipping: no Tiles/GoldenGate.exr in the corpus");
-        return;
-    }
 
     // 1262x860 with 128px tiles: 1262 and 860 are not tile multiples, so
     // the second block ends on the ragged right/bottom edge.
@@ -312,15 +281,9 @@ fn tile_blocks_match_the_raw_tile_reads() {
 
 #[test]
 fn every_mip_level_matches_the_raw_api() {
-    let Some(root) = oiio_corpus() else {
-        eprintln!("skipping: set OIIO_BIND_TEST_IMAGES for the mip corpus case");
+    let Some(mips) = corpus_path(OIIO_IMAGES, "miplevels.tx") else {
         return;
     };
-    let mips = root.join("miplevels.tx");
-    if !mips.is_file() {
-        eprintln!("skipping: no miplevels.tx in the corpus");
-        return;
-    }
 
     // Eleven levels, 1024^2 down to 1x1; the small ones are smaller than
     // their own 64px tiles, which is the geometry corner worth the sweep.
