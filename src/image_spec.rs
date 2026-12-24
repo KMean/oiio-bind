@@ -203,6 +203,9 @@ impl ImageSpec {
     }
 
     /// Attach a metadata attribute, replacing any attribute of the same name.
+    ///
+    /// A name with a NUL character in it is an error once the specification is
+    /// used.
     pub fn with_attribute(
         mut self,
         name: impl Into<String>,
@@ -213,6 +216,9 @@ impl ImageSpec {
     }
 
     /// Attach a metadata attribute, replacing any attribute of the same name.
+    ///
+    /// A name with a NUL character in it is an error once the specification is
+    /// used.
     pub fn set_attribute(&mut self, name: impl Into<String>, value: impl Into<AttributeValue>) {
         let name = name.into();
         let value = value.into();
@@ -369,15 +375,16 @@ impl ImageSpec {
 
     pub(crate) fn from_sys(spec: &sys::imageio::ImageSpec) -> Result<Self> {
         let channels = positive("channel count", sys::imageio::imagespec_nchannels(spec))?;
-        let channel_names = sys::imageio::imagespec_channel_names(spec)
-            .as_ref()
-            .map(|names| {
-                names
-                    .iter()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let names = sys::imageio::imagespec_channel_names(spec);
+        let Some(names) = names.as_ref() else {
+            return Err(Error::InvalidImageSpec(
+                "OpenImageIO could not copy the channel names".to_owned(),
+            ));
+        };
+        let channel_names = names
+            .iter()
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect();
         let attributes = sys::imageio::imagespec_attribute_names(spec)
             .into_iter()
             .map(|name| {
@@ -541,7 +548,35 @@ impl ImageSpec {
         sys::imageio::imagespec_set_deep(pinned.as_mut(), self.deep);
 
         for (name, value) in &self.attributes {
+            // OpenImageIO ends a name at its first NUL.
+            if name.contains('\0') {
+                return Err(Error::InvalidImageSpec(format!(
+                    "the attribute name {name:?} contains a NUL character"
+                )));
+            }
             value.write(pinned.as_mut(), name)?;
+            // OpenImageIO drops an attribute without a name.
+            if !name.is_empty() && !sys::imageio::imagespec_has_attribute(&pinned, name) {
+                return Err(Error::InvalidImageSpec(format!(
+                    "OpenImageIO could not store the attribute {name:?}"
+                )));
+            }
+        }
+
+        // The setters for these have no result, and leave the old value when
+        // there is no memory for the new one.
+        let names = sys::imageio::imagespec_channel_names(&pinned);
+        let names_stored = names.as_ref().is_some_and(|stored| {
+            stored
+                .iter()
+                .map(|name| name.as_bytes())
+                .eq(self.channel_names.iter().map(|name| name.as_bytes()))
+        });
+        let formats = self.channel_formats.as_ref().map_or(0, Vec::len);
+        if !names_stored || sys::imageio::imagespec_channelformats(&pinned).len() != formats {
+            return Err(Error::InvalidImageSpec(
+                "OpenImageIO could not store the channel names and formats".to_owned(),
+            ));
         }
 
         Ok(spec)

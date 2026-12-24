@@ -218,12 +218,10 @@ impl ImageInput {
             subimage_i32,
             mip_level_i32,
         );
+        // A level the file does not have comes back as an empty description.
+        // None at all means that an exception stopped the query.
         let Some(spec) = spec.as_ref() else {
-            let _ = sys::imageio::imageinput_geterror(self.inner_mut());
-            return Err(Error::InvalidImageLevel {
-                subimage,
-                mip_level,
-            });
+            return Err(self.take_error("describe image"));
         };
         if !sys::imageio::imagespec_valid(spec) {
             let _ = sys::imageio::imageinput_geterror(self.inner_mut());
@@ -722,7 +720,15 @@ impl ImageInput {
     /// one.
     pub fn is_valid_file(&self, image_path: &Path) -> Result<bool> {
         let filename = path_to_utf8(image_path)?;
-        Ok(sys::imageio::imageinput_valid_file(self.inner(), filename))
+        let _ = sys::imageio::get_error(true);
+        let valid = sys::imageio::imageinput_valid_file(self.inner(), filename);
+        // A probe that says no may leave a message too. The shim puts the
+        // operation before the reason of an exception that stopped it.
+        let error = sys::imageio::get_error(true);
+        if !valid && error.contains("probe image file: ") {
+            return Err(Error::operation("probe image file", error));
+        }
+        Ok(valid)
     }
 
     /// The raw reader handle, for wrappers whose shim takes the native
@@ -863,6 +869,11 @@ impl ImageOutput {
             };
             sys::imageio::imagespec_vector_push(list, native_spec);
         }
+        if native_specs.as_ref().map_or(0, |list| list.len()) != specs.len() {
+            return Err(Error::InvalidImageSpec(
+                "OpenImageIO could not allocate an image specification".to_owned(),
+            ));
+        }
 
         let mut output = Self::open_plugin(image_path)?;
         let path_str = path_to_utf8(image_path)?;
@@ -974,7 +985,14 @@ impl ImageOutput {
     /// Features are OpenImageIO's own names, such as `"tiles"`,
     /// `"mipmap"`, `"multiimage"`, or `"deepdata"`.
     pub fn plugin_supports(image_path: &Path, feature: &str) -> Result<bool> {
-        Ok(Self::open_plugin(image_path)?.supports(feature))
+        let mut output = Self::open_plugin(image_path)?;
+        let supported = output.supports(feature);
+        // The writer is new and nothing else was asked of it, so an error on
+        // it is the exception that stopped this query.
+        if !supported && sys::imageio::imageoutput_has_error(output.inner()) {
+            return Err(output.take_error("query image format"));
+        }
+        Ok(supported)
     }
 
     /// Return the output plugin's format name.
@@ -1717,6 +1735,17 @@ fn global_error() -> String {
         sys::imageio::get_error(true)
     } else {
         "OpenImageIO did not provide an error message".to_owned()
+    }
+}
+
+/// The message for an object OpenImageIO did not hand back: `message`, with the
+/// reason when an exception left one.
+pub(crate) fn null_reason(message: &str) -> String {
+    let reason = sys::imageio::get_error(true);
+    if reason.is_empty() {
+        message.to_owned()
+    } else {
+        format!("{message}: {reason}")
     }
 }
 

@@ -66,6 +66,14 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      # An exception that leaves a C++ shim ends the process, and nothing else
+      # fails when one is added without its guard. The self-test runs first, so
+      # that a checker which stopped seeing the shims fails here too.
+      - name: Check shim guards
+        run: |
+          python3 .github/ci/check_shim_guards.py --self-test
+          python3 .github/ci/check_shim_guards.py
+
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 

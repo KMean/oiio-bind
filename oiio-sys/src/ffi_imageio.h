@@ -9,6 +9,30 @@
 #include <string>
 #include <vector>
 
+// How cxx runs a bridge function that returns `Result`. Its own version catches
+// std::exception only, and anything else would end the process.
+// The generated code reaches this header by another path, which `#pragma once`
+// takes for another file.
+#ifndef OIIO_BIND_TRYCATCH
+#    define OIIO_BIND_TRYCATCH
+namespace rust {
+namespace behavior {
+template<typename Try, typename Fail>
+void
+trycatch(Try&& func, Fail&& fail) noexcept
+{
+    try {
+        func();
+    } catch (const std::exception& exception) {
+        fail(exception.what());
+    } catch (...) {
+        fail("OpenImageIO raised an unrecognised exception");
+    }
+}
+}  // namespace behavior
+}  // namespace rust
+#endif
+
 namespace oiio {
 enum class Aggregate : uint8_t;
 enum class BaseType : uint8_t;
@@ -85,23 +109,25 @@ std::unique_ptr<ImageSpec>
 imagespec_copy(const ImageSpec& spec);
 
 TypeDesc
-imagespec_format(const ImageSpec& spec);
+imagespec_format(const ImageSpec& spec) noexcept;
 
 void
-imagespec_set_format(ImageSpec& spec, TypeDesc format);
+imagespec_set_format(ImageSpec& spec, TypeDesc format) noexcept;
 
 void
-imagespec_set_origin(ImageSpec& spec, int x, int y, int z);
+imagespec_set_origin(ImageSpec& spec, int x, int y, int z) noexcept;
 
 void
-imagespec_set_dimensions(ImageSpec& spec, int width, int height, int depth);
+imagespec_set_dimensions(ImageSpec& spec, int width, int height,
+                         int depth) noexcept;
 
 void
 imagespec_set_full(ImageSpec& spec, int full_x, int full_y, int full_z,
-                   int full_width, int full_height, int full_depth);
+                   int full_width, int full_height, int full_depth) noexcept;
 
 void
-imagespec_set_tile_size(ImageSpec& spec, int width, int height, int depth);
+imagespec_set_tile_size(ImageSpec& spec, int width, int height,
+                        int depth) noexcept;
 
 void
 imagespec_set_channel_names(ImageSpec& spec,
@@ -112,13 +138,13 @@ imagespec_set_channelformats(ImageSpec& spec,
                              rust::Slice<const TypeDesc> formats);
 
 void
-imagespec_set_alpha_channel(ImageSpec& spec, int index);
+imagespec_set_alpha_channel(ImageSpec& spec, int index) noexcept;
 
 void
-imagespec_set_z_channel(ImageSpec& spec, int index);
+imagespec_set_z_channel(ImageSpec& spec, int index) noexcept;
 
 void
-imagespec_set_deep(ImageSpec& spec, bool deep);
+imagespec_set_deep(ImageSpec& spec, bool deep) noexcept;
 
 void
 imagespec_attribute_int(ImageSpec& spec, const rust::Str name, int value);
@@ -188,70 +214,70 @@ rust::Vec<rust::String>
 imagespec_attribute_names(const ImageSpec& spec);
 
 int
-imagespec_x(const ImageSpec& spec);
+imagespec_x(const ImageSpec& spec) noexcept;
 
 int
-imagespec_y(const ImageSpec& spec);
+imagespec_y(const ImageSpec& spec) noexcept;
 
 int
-imagespec_z(const ImageSpec& spec);
+imagespec_z(const ImageSpec& spec) noexcept;
 
 int
-imagespec_width(const ImageSpec& spec);
+imagespec_width(const ImageSpec& spec) noexcept;
 
 int
-imagespec_height(const ImageSpec& spec);
+imagespec_height(const ImageSpec& spec) noexcept;
 
 int
-imagespec_depth(const ImageSpec& spec);
+imagespec_depth(const ImageSpec& spec) noexcept;
 
 int
-imagespec_full_x(const ImageSpec& spec);
+imagespec_full_x(const ImageSpec& spec) noexcept;
 
 int
-imagespec_full_y(const ImageSpec& spec);
+imagespec_full_y(const ImageSpec& spec) noexcept;
 
 int
-imagespec_full_z(const ImageSpec& spec);
+imagespec_full_z(const ImageSpec& spec) noexcept;
 
 int
-imagespec_full_width(const ImageSpec& spec);
+imagespec_full_width(const ImageSpec& spec) noexcept;
 
 int
-imagespec_full_height(const ImageSpec& spec);
+imagespec_full_height(const ImageSpec& spec) noexcept;
 
 int
-imagespec_full_depth(const ImageSpec& spec);
+imagespec_full_depth(const ImageSpec& spec) noexcept;
 
 int
-imagespec_tile_width(const ImageSpec& spec);
+imagespec_tile_width(const ImageSpec& spec) noexcept;
 
 int
-imagespec_tile_height(const ImageSpec& spec);
+imagespec_tile_height(const ImageSpec& spec) noexcept;
 
 int
-imagespec_tile_depth(const ImageSpec& spec);
+imagespec_tile_depth(const ImageSpec& spec) noexcept;
 
 int
-imagespec_nchannels(const ImageSpec& spec);
+imagespec_nchannels(const ImageSpec& spec) noexcept;
 
 int
-imagespec_alpha_channel(const ImageSpec& spec);
+imagespec_alpha_channel(const ImageSpec& spec) noexcept;
 
 int
-imagespec_z_channel(const ImageSpec& spec);
+imagespec_z_channel(const ImageSpec& spec) noexcept;
 
 bool
-imagespec_deep(const ImageSpec& spec);
+imagespec_deep(const ImageSpec& spec) noexcept;
 
 bool
-imagespec_valid(const ImageSpec& spec);
+imagespec_valid(const ImageSpec& spec) noexcept;
 
 std::unique_ptr<std::vector<std::string>>
 imagespec_channel_names(const ImageSpec& spec);
 
 rust::Slice<const TypeDesc>
-imagespec_channelformats(const ImageSpec& spec);
+imagespec_channelformats(const ImageSpec& spec) noexcept;
 #pragma endregion
 
 #pragma region ImageInput
@@ -421,10 +447,10 @@ void
 imageinput_seterror(ImageInput& imageinput, const rust::Str message);
 
 void
-imageinput_set_threads(ImageInput& imageinput, int n);
+imageinput_set_threads(ImageInput& imageinput, int n) noexcept;
 
 int
-imageinput_threads(const ImageInput& imageinput);
+imageinput_threads(const ImageInput& imageinput) noexcept;
 #pragma endregion
 
 #pragma region ImageOutput
@@ -557,10 +583,10 @@ void
 imageoutput_seterror(ImageOutput& imageoutput, const rust::Str message);
 
 void
-imageoutput_set_threads(ImageOutput& imageoutput, int n);
+imageoutput_set_threads(ImageOutput& imageoutput, int n) noexcept;
 
 int
-imageoutput_threads(const ImageOutput& imageoutput);
+imageoutput_threads(const ImageOutput& imageoutput) noexcept;
 #pragma endregion
 
 #pragma region Utility Functions
@@ -568,10 +594,10 @@ void
 shutdown();
 
 int
-openimageio_version();
+openimageio_version() noexcept;
 
 int
-openimageio_build_version();
+openimageio_build_version() noexcept;
 
 bool
 has_error();
@@ -665,19 +691,19 @@ copy_image(int nchannels, int width, int height, int depth,
            int64_t dst_zstride);
 
 bool
-wrap_black(int& coord, int origin, int width);
+wrap_black(int& coord, int origin, int width) noexcept;
 
 bool
-wrap_clamp(int& coord, int origin, int width);
+wrap_clamp(int& coord, int origin, int width) noexcept;
 
 bool
-wrap_periodic(int& coord, int origin, int width);
+wrap_periodic(int& coord, int origin, int width) noexcept;
 
 bool
-wrap_periodic_pow2(int& coord, int origin, int width);
+wrap_periodic_pow2(int& coord, int origin, int width) noexcept;
 
 bool
-wrap_mirror(int& coord, int origin, int width);
+wrap_mirror(int& coord, int origin, int width) noexcept;
 
 void
 debug(const rust::Str message);

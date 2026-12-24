@@ -532,7 +532,7 @@ fn a_spec_too_large_to_allocate_is_an_error_not_an_abort() {
 
     // DeepImage::new reaches the same DeepData::init and needs the same cap:
     // 65536 x 65536 pixels truncate to a negative int, and the resize that
-    // negative reaches throws out of a noexcept shim -- std::terminate.
+    // negative reaches throws.
     assert!(
         DeepImage::new(&deep).is_err(),
         "a deep image past the int pixel cap should be refused, not truncated"
@@ -935,6 +935,10 @@ fn a_failed_read_cannot_leak_through_point_access_or_write_to() {
         .interpolated_pixel_into(1.5, 1.5, oiio::Wrap::Black, &mut blended)
         .is_err());
     assert!(blended.iter().all(|value| *value == 0.0), "scrubbed");
+
+    // A write triggers the same read, and used to report success.
+    let mut buffer = ImageBuf::from_path(&cut).unwrap();
+    assert!(buffer.set_pixel_at(0, 0, &[1.0; 3]).is_err());
 
     let mut buffer = ImageBuf::from_path(&cut).unwrap();
     let mut output = oiio::ImageOutput::create(&scratch.file("published.exr"), &spec).unwrap();

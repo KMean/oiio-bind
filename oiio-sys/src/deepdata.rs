@@ -59,9 +59,8 @@ mod ffi {
         pub fn deepdata_ab_channel(deepdata: &DeepData) -> i32;
 
         /// Owned rather than borrowed: the name's bytes come verbatim from the
-        /// file and may not be UTF-8, which a borrowed `&str` would turn into
-        /// `std::terminate` inside the noexcept wrapper. The shim converts
-        /// lossily instead.
+        /// file and may not be UTF-8, which a borrowed `&str` cannot hold. The
+        /// shim converts lossily instead.
         pub fn deepdata_channelname(deepdata: &DeepData, c: i32) -> String;
 
         pub fn deepdata_channeltype(deepdata: &DeepData, c: i32) -> TypeDesc;

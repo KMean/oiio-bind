@@ -111,9 +111,8 @@ impl DeepImage {
 
         // DeepData::init indexes its per-pixel sample vectors with an int, so a
         // pixel count past i32::MAX truncates to a negative one and the resize
-        // below throws out of a shim cxx wraps noexcept -- std::terminate. This
-        // is the same cap ImageBuf::new applies to a deep spec; DeepImage was
-        // the other half of it.
+        // below throws. This is the same cap ImageBuf::new applies to a deep
+        // spec; DeepImage was the other half of it.
         let pixels = spec.pixel_count()?;
         if pixels > i32::MAX as usize {
             return Err(Error::InvalidImageSpec(format!(
@@ -244,6 +243,22 @@ impl DeepImage {
         let pixel = self.pixel_index(x, y)?;
         self.require_z(OPERATION)?;
         self.require_layer_alphas(OPERATION, self, pixel, Touched::ExactOverlaps, 0.0)?;
+        // Merging allocates only the storage of samples that were counted and
+        // never written, and has no way to say that it failed. This write goes
+        // to a sample that does not exist, so it does nothing but allocate.
+        if self.samples_at(pixel) > 1 {
+            let mut error = String::new();
+            if !sys::deepdata::deepdata_set_deep_value(
+                self.inner_mut(),
+                pixel,
+                0,
+                -1,
+                0.0,
+                &mut error,
+            ) {
+                return Err(Error::operation(OPERATION, error));
+            }
+        }
         sys::deepdata::deepdata_merge_overlaps(self.inner_mut(), pixel);
         Ok(())
     }
@@ -392,11 +407,42 @@ impl DeepImage {
             Touched::SpanningDepth,
             depth,
         )?;
+        self.reserve_split(pixel, depth)?;
         Ok(sys::deepdata::deepdata_split(
             self.inner_mut(),
             pixel,
             depth,
         ))
+    }
+
+    /// Make room for the samples that splitting a pixel at `depth` adds.
+    ///
+    /// Growing the pixel is all that can fail in a split, and a split that
+    /// stopped there would answer that it split nothing.
+    fn reserve_split(&mut self, pixel: i64, depth: f32) -> Result<()> {
+        let (Some(front), Some(back)) = (self.z_channel(), self.z_back_channel()) else {
+            return Ok(());
+        };
+        let samples = sys::deepdata::deepdata_samples(self.inner(), pixel);
+        let value = |channel: u32, sample: i32| {
+            sys::deepdata::deepdata_deep_value(self.inner(), pixel, channel as i32, sample)
+        };
+        let spanning = (0..samples)
+            .filter(|&sample| value(front, sample) < depth && value(back, sample) > depth)
+            .count();
+        if spanning == 0 {
+            return Ok(());
+        }
+        let mut error = String::new();
+        if !sys::deepdata::deepdata_set_capacity(
+            self.inner_mut(),
+            pixel,
+            samples.saturating_add(spanning as i32),
+            &mut error,
+        ) {
+            return Err(Error::operation("split deep samples", error));
+        }
+        Ok(())
     }
 
     /// Refuse when splitting or merging `values`' pixel through this image's

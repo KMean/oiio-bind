@@ -396,8 +396,7 @@ impl ImageBuf {
 
         // An empty or reversed range must not reach C++: OpenImageIO sizes
         // the buffer as chend - chbegin, so an inverted range turns a
-        // negative count into a huge resize whose length_error is
-        // std::terminate under the noexcept shim, and an equal pair
+        // negative count into a huge resize that throws, and an equal pair
         // allocates zero channels that the reader then writes one channel
         // of every pixel into.
         if channels.start >= channels.end {
@@ -514,12 +513,28 @@ impl ImageBuf {
 
     /// The image's specification.
     pub fn spec(&self) -> Result<ImageSpec> {
-        ImageSpec::from_sys(sys::imagebuf::imagebuf_spec(self.inner()))
+        self.described(sys::imagebuf::imagebuf_spec(self.inner()))
     }
 
     /// The specification of the file on disk, before any conversion.
     pub fn native_spec(&self) -> Result<ImageSpec> {
-        ImageSpec::from_sys(sys::imagebuf::imagebuf_nativespec(self.inner()))
+        self.described(sys::imagebuf::imagebuf_nativespec(self.inner()))
+    }
+
+    /// Convert this buffer's specification, or give the reason there is none.
+    ///
+    /// The shims answer with an empty one when reading the header throws, and
+    /// leave the reason on the buffer.
+    fn described(&self, spec: &sys::imageio::ImageSpec) -> Result<ImageSpec> {
+        if sys::imageio::imagespec_nchannels(spec) == 0
+            && sys::imagebuf::imagebuf_has_error(self.inner())
+        {
+            return Err(Error::operation(
+                "read image specification",
+                self.take_error(),
+            ));
+        }
+        ImageSpec::from_sys(spec)
     }
 
     /// Where this buffer's pixels live.
@@ -763,23 +778,22 @@ impl ImageBuf {
                 pixel::as_bytes_mut(pixels),
             )
         };
-        if !succeeded {
-            return Err(Error::operation(
+        let result = if succeeded {
+            self.require_filled("read image buffer pixels")
+        } else {
+            Err(Error::operation(
                 "read image buffer pixels",
-                sys::imagebuf::imagebuf_geterror(self.inner(), true),
-            ));
-        }
-        if let Err(error) = self.require_filled("read image buffer pixels") {
-            // The copy has already happened, so the caller's slice is holding
-            // whatever the allocation held. Returning an error is not enough on
-            // its own: scrub it, so a caller who ignores the error still cannot
-            // read process memory out of it.
-            // SAFETY: as above; `pixels` is a slice of initialized scalars and
-            // zero is a valid bit pattern for every one of them.
+                self.take_error(),
+            ))
+        };
+        if result.is_err() {
+            // The copy may have happened, or part of it, so the caller's slice
+            // may be holding whatever the allocation held. Returning an error
+            // is not enough on its own: scrub it, so a caller who ignores the
+            // error still cannot read process memory out of it.
             pixel::as_bytes_mut(pixels).fill(0);
-            return Err(error);
         }
-        Ok(())
+        result
     }
 
     /// Copy a contiguous buffer into a region.
@@ -1106,21 +1120,17 @@ impl ImageBuf {
                 format!("{x},{y} is outside the data window"),
             ));
         }
+        // A file-backed buffer reads its pixels on first use, which this call
+        // runs. If that read throws there is no DeepData; if it fails, the
+        // spec still says deep but the DeepData was never initialised, and its
+        // channel queries would dereference a null implementation.
+        //
         // SAFETY: a deep ImageBuf owns its DeepData for as long as it lives,
         // and the exclusive borrow of self keeps anything else from reaching
         // it while this runs. The pointer is checked for null before use.
-        let deep = unsafe { sys::imagebuf::imagebuf_deepdata_mut(self.inner_mut()).as_mut() };
+        let deep = unsafe { sys::imagebuf::imagebuf_deepdata_mut(self.inner_mut()).as_mut() }
+            .filter(|deep| sys::deepdata::deepdata_initialized(deep));
         let Some(deep) = deep else {
-            return Err(Error::operation(
-                OPERATION,
-                "the image has no deep data".to_owned(),
-            ));
-        };
-        // A file-backed buffer reads its pixels on first use, which the call
-        // above ran. If that read failed, the spec still says deep but the
-        // DeepData was never initialised, and its channel queries would
-        // dereference a null implementation.
-        if !sys::deepdata::deepdata_initialized(deep) {
             let why = self.take_error();
             return Err(Error::operation(
                 OPERATION,
@@ -1130,7 +1140,7 @@ impl ImageBuf {
                     format!("the deep pixels could not be read: {why}")
                 },
             ));
-        }
+        };
         // SAFETY: DeepData is a C++ object that is never moved out of here.
         let mut deep = unsafe { std::pin::Pin::new_unchecked(deep) };
         if sys::deepdata::deepdata_z_channel(&deep) < 0 {
@@ -1328,7 +1338,7 @@ impl ImageBuf {
         if inner.is_null() {
             return Err(Error::operation(
                 operation,
-                "OpenImageIO returned a null image buffer".to_owned(),
+                crate::imageio::null_reason("OpenImageIO returned a null image buffer"),
             ));
         }
         Ok(Self { inner })
@@ -1436,7 +1446,9 @@ impl ImageBuf {
         self.require_flat("write a pixel")?;
         self.require_inside("write a pixel", x, y)?;
         sys::imagebuf::imagebuf_setpixel(self.inner_mut(), x, y, 0, values);
-        Ok(())
+        // The write triggers the deferred file read, as the point reads do,
+        // and its failure is only on the buffer.
+        self.require_filled("write a pixel")
     }
 
     /// A bilinearly interpolated pixel at a continuous coordinate, written
@@ -1624,6 +1636,9 @@ impl ImageBuf {
         let dimensions = self.spec()?.dimensions();
         crate::image_spec::window_end("data window", origin, dimensions)?;
         self.set_origin(origin);
+        if self.spec()?.origin() != origin {
+            return Err(Error::operation("set origin", self.take_error()));
+        }
         Ok(())
     }
 
@@ -1655,6 +1670,10 @@ impl ImageBuf {
             origin[2],
             end[2],
         );
+        let spec = self.spec()?;
+        if spec.full_origin() != origin || spec.full_dimensions() != size {
+            return Err(Error::operation("set display window", self.take_error()));
+        }
         Ok(())
     }
 
@@ -1675,6 +1694,9 @@ impl ImageBuf {
             )));
         }
         sys::imagebuf::imagebuf_set_orientation(self.inner_mut(), orientation as i32);
+        if sys::imagebuf::imagebuf_orientation(self.inner()) != orientation as i32 {
+            return Err(Error::operation("set orientation", self.take_error()));
+        }
         Ok(())
     }
 
@@ -1722,6 +1744,9 @@ impl ImageBuf {
     }
 
     /// An owned copy of the thumbnail this buffer carries, if any.
+    ///
+    /// `None` is also the answer when reading the file's header for one runs
+    /// out of memory.
     pub fn thumbnail(&self) -> Result<Option<ImageBuf>> {
         let shared = sys::imagebuf::imagebuf_get_thumbnail(self.inner());
         let Some(stored) = shared.as_ref() else {
@@ -1741,10 +1766,14 @@ impl ImageBuf {
     /// OpenImageIO stores a copy, using the same failure-swallowing copy
     /// constructor [`ImageBuf::try_clone`] describes, so the stored copy is
     /// checked here and a copy that failed is an error, not a quiet broken
-    /// thumbnail.
+    /// thumbnail. The buffer then has no thumbnail: OpenImageIO drops the old
+    /// one before it copies.
     pub fn set_thumbnail(&mut self, thumbnail: &ImageBuf) -> Result<()> {
         sys::imagebuf::imagebuf_set_thumbnail(self.inner_mut(), thumbnail.inner());
         let stored = sys::imagebuf::imagebuf_get_thumbnail(self.inner());
+        if stored.is_null() && thumbnail.is_initialized() {
+            return Err(Error::operation("set thumbnail", self.take_error()));
+        }
         if let Some(stored) = stored.as_ref() {
             if sys::imagebuf::imagebuf_has_error(stored) {
                 let message = sys::imagebuf::imagebuf_geterror(stored, false);

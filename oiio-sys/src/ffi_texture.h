@@ -52,7 +52,8 @@ texturesystem_get_texture_handle(TextureSystem& texturesystem,
                                  const rust::Str filename);
 
 bool
-texturesystem_handle_good(TextureSystem& texturesystem, TextureHandle* handle);
+texturesystem_handle_good(TextureSystem& texturesystem,
+                          TextureHandle* handle) noexcept;
 
 // Whether the handle's file really exists and is readable; good() alone is
 // only the broken flag, which a never-opened missing file has not earned.
@@ -85,7 +86,9 @@ texturesystem_environment_by_handle(TextureSystem& texturesystem,
                                     rust::Slice<float> result,
                                     rust::String& error);
 
-// Whether the name is a UDIM pattern such as "tex.<UDIM>.exr".
+// Whether the name is a UDIM pattern such as "tex.<UDIM>.exr". For this and the
+// two below, an exception answers as if there were no such set, and
+// texturesystem_geterror gives the reason.
 bool
 texturesystem_is_udim(TextureSystem& texturesystem, const rust::Str filename);
 
