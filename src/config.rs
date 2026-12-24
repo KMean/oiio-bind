@@ -180,14 +180,30 @@ fn unquote(value: &str) -> &str {
 
 fn set_int(operation: &'static str, name: &str, value: i32) -> Result<()> {
     check_allowed(name)?;
-    if serialized(|| sys::imageio::attribute_int(name, value)) {
-        Ok(())
-    } else {
-        Err(Error::operation(
-            operation,
-            format!("OpenImageIO does not accept {value} for {name}"),
-        ))
+    store(
+        operation,
+        || sys::imageio::attribute_int(name, value),
+        || format!("OpenImageIO does not accept {value} for {name}"),
+    )
+}
+
+/// Run a setter under the lock. OpenImageIO refuses a name or a type without a
+/// message, so one that is there after a refusal is the exception that stopped
+/// the setter.
+fn store(
+    operation: &'static str,
+    set: impl FnOnce() -> bool,
+    refused: impl FnOnce() -> String,
+) -> Result<()> {
+    let _ = sys::imageio::get_error(true);
+    if serialized(set) {
+        return Ok(());
     }
+    let reason = sys::imageio::get_error(true);
+    Err(Error::operation(
+        operation,
+        if reason.is_empty() { refused() } else { reason },
+    ))
 }
 
 /// How many threads OpenImageIO may use for its own parallel work.
@@ -389,14 +405,11 @@ pub fn set_attribute_int(name: &str, value: i32) -> Result<()> {
 /// Set any floating-point attribute by name.
 pub fn set_attribute_float(name: &str, value: f32) -> Result<()> {
     check_allowed(name)?;
-    if serialized(|| sys::imageio::attribute_float(name, value)) {
-        Ok(())
-    } else {
-        Err(Error::operation(
-            "set attribute",
-            format!("OpenImageIO does not accept {value} for {name}"),
-        ))
-    }
+    store(
+        "set attribute",
+        || sys::imageio::attribute_float(name, value),
+        || format!("OpenImageIO does not accept {value} for {name}"),
+    )
 }
 
 /// Set any string attribute by name.
@@ -410,14 +423,11 @@ pub fn set_attribute_string(name: &str, value: &str) -> Result<()> {
     if name == "options" {
         check_options(value)?;
     }
-    if serialized(|| sys::imageio::attribute_string(name, value)) {
-        Ok(())
-    } else {
-        Err(Error::operation(
-            "set attribute",
-            format!("OpenImageIO does not accept a string for {name}"),
-        ))
-    }
+    store(
+        "set attribute",
+        || sys::imageio::attribute_string(name, value),
+        || format!("OpenImageIO does not accept a string for {name}"),
+    )
 }
 
 /// Read any integer attribute by name, or `None` if OpenImageIO has no such

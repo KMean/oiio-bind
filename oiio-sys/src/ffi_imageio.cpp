@@ -765,7 +765,7 @@ imageinput_supports(const ImageInput& imageinput, const rust::Str feature)
 bool
 imageinput_valid_file(const ImageInput& imageinput, const rust::Str filename)
 {
-    return detail::guarded<bool>(detail::no_channel, "probe image file", [&] {
+    return detail::guarded<bool>(detail::library_error, "probe image file", [&] {
         // The base ImageInput::valid_file const_casts `this` and, for plugins
         // without an override, re-opens and closes the receiver on the probe
         // file, silently closing the caller's live reader and resetting its
@@ -1250,7 +1250,7 @@ imageoutput_format_name(const ImageOutput& imageoutput)
 int
 imageoutput_supports(const ImageOutput& imageoutput, const rust::Str feature)
 {
-    return detail::guarded<int>(detail::no_channel, "query image format", [&] {
+    return detail::guarded<int>(imageoutput, "query image format", [&] {
         return imageoutput.supports(
             OIIO::string_view(feature.data(), feature.size()));
     });
@@ -1872,7 +1872,7 @@ attribute(const rust::Str name, TypeDesc type, rust::Slice<uint8_t> value)
 bool
 attribute_float(const rust::Str name, float value)
 {
-    return detail::guarded<bool>(detail::no_channel, "store setting", [&] {
+    return detail::guarded<bool>(detail::library_error, "store setting", [&] {
         return OIIO::attribute(std::string_view(name.data(), name.length()),
                                value);
     });
@@ -1881,7 +1881,7 @@ attribute_float(const rust::Str name, float value)
 bool
 attribute_int(const rust::Str name, const int value)
 {
-    return detail::guarded<bool>(detail::no_channel, "store setting", [&] {
+    return detail::guarded<bool>(detail::library_error, "store setting", [&] {
         return OIIO::attribute(std::string_view(name.data(), name.length()),
                                value);
     });
@@ -1890,7 +1890,7 @@ attribute_int(const rust::Str name, const int value)
 bool
 attribute_string(const rust::Str name, const rust::Str value)
 {
-    return detail::guarded<bool>(detail::no_channel, "store setting", [&] {
+    return detail::guarded<bool>(detail::library_error, "store setting", [&] {
         // OIIO's string overload wants a TypeString and the address of a C
         // string, so the value has to be null-terminated and must outlive the
         // call. A rust::Str is neither owned nor terminated, hence the copy.
