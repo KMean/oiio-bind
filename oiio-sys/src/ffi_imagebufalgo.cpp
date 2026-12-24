@@ -377,7 +377,8 @@ working_images_fit(std::vector<OIIO::imagesize_t> sizes)
 // Refuse a flat result there is no memory for.
 //
 // ImageBufImpl::new_pixels catches the bad_alloc of the result and records it,
-// and on 3.2 most operations then notice that no pixels came: IBAprep checks.
+// and from 3.2.2 most operations then notice that no pixels came: IBAprep
+// checks (imagebufalgo.cpp:284 at v3.2.2.0).
 // Those that make the result themselves (channels, channel_append, copy, and
 // flatten and an upright reorient of a flat image), that use the options form
 // of IBAprep, which does not check (transpose, imagebufalgo.cpp:391 at

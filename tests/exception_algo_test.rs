@@ -41,14 +41,14 @@ fn assert_caught<T>(result: Result<T>, reason: &str) {
 }
 
 /// A result there is no room for is not left on its destination without the
-/// pixels, which the next access would go looking for. 3.1 marks such pixels as
-/// valid and crashes before the call returns.
+/// pixels, which the next access would go looking for. Before 3.2.2 OpenImageIO
+/// goes on without the pixels and crashes before the call returns.
 #[test]
 fn child_result_without_room() {
     if !is_alone() {
         return;
     }
-    if !common::released_on_3_2_from(0) {
+    if !common::released_on_3_2_from(2) {
         eprintln!("skipping: this OpenImageIO crashes in the call");
         return;
     }
@@ -88,7 +88,7 @@ fn a_result_that_cannot_be_allocated_leaves_an_empty_image() {
     }
 }
 
-/// These do not notice on 3.2 either, and ended the process. The shims ask for
+/// These do not notice on 3.2.2 and later either, and ended the process. The shims ask for
 /// the memory first, whatever the version.
 #[test]
 fn child_unchecked_result_without_room() {

@@ -29,7 +29,7 @@ This fork's changes, newest first.
   made. A deep image with no room for its samples was left on the destination
   of `paste`, `copy`, `crop`, `deep_merge` and `deepen`, and crashed the next
   access.
-- On 3.2, a flat result that `algo` has no room for is taken off its
+- From 3.2.2, a flat result that `algo` has no room for is taken off its
   destination too. The next pixel access divided by zero.
 - `algo::copy`, `transpose`, `channels`, `channel_append`, `demosaic`, `fft`,
   `ifft`, `compare_yee`, `make_kernel`, `fillholes_pushpull`, `unsharp_mask`, and
@@ -99,7 +99,7 @@ What the guard does not cover:
   stopped it goes on waiting forever. OpenImageIO gives no way to wake it.
 - The `algo` functions that ask for their memory first do not keep it. When
   another thread takes it before OpenImageIO does, the process can still end.
-- On 3.1 a flat image too large to allocate still ends the process inside most
+- Before 3.2.2 a flat image too large to allocate still ends the process in most
   `algo` functions, such as `resample`, `resize`, `crop` and `add`. OpenImageIO
   goes on without its pixels.
 - Memory running out while OpenImageIO stores a large attribute or a name still
