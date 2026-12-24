@@ -38,7 +38,8 @@
 //     the next read dereferences null if the tile's own allocation threw, and
 //     succeeds with uninitialised pixels if the file reader did. Any other
 //     lookup of it waits forever. The cache and texture shims therefore refuse
-//     a cache that an exception came out of (ffi_imagecache.h).
+//     a cache once an exception came out of a call that may read tiles
+//     (ffi_imagecache.h).
 //   - An ImageBuf whose file read throws can go on calling its pixels valid,
 //     and one whose deep image could not be allocated reports it all the same.
 //     A shim that may read or replace one declares detail::PixelReads first,
@@ -46,9 +47,10 @@
 //     (ffi_pixel_read_guard.h).
 //
 // Nor does it cover a failed assertion, a stack overflow, an unchecked malloc
-// inside OpenImageIO, a throw in a destructor, or Rust's own allocator, which
-// aborts. A `rust::String` allocates with it, so a failure whose reason goes
-// into one still ends the process when not even that much memory is left.
+// inside OpenImageIO, an OpenImageIO function that is itself noexcept, a throw
+// in a destructor, or Rust's own allocator, which aborts. A `rust::String`
+// allocates with it, so a failure whose reason goes into one still ends the
+// process when not even that much memory is left.
 
 #include <OpenImageIO/imageio.h>
 #include <OpenImageIO/strutil.h>

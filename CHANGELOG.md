@@ -18,11 +18,12 @@ This fork's changes, newest first.
   unread. OpenImageIO could leave its pixels marked valid with nothing in them,
   and the next access returned uninitialised memory or crashed. This holds for
   the `ImageBuf` methods, for `algo` and for `make_texture_from_buffer`.
-  Changes made to the buffer's specification since it was opened are lost with
-  the pixels.
-- The same holds for a deep `ImageBuf`. OpenImageIO kept sample arrays shorter
-  than the image when memory ran out for them, and the next access, such as
-  `ImageBuf::deep_sample_count`, went past their end.
+  Changes made to a flat buffer's specification since it was opened are lost
+  with the pixels.
+- The same holds for a deep `ImageBuf`, and for a clone of one that was not read
+  yet. OpenImageIO kept sample arrays shorter than the image when memory ran out
+  for them, and the next access, such as `ImageBuf::deep_sample_count`, went
+  past their end.
 - An `ImageBuf` that was empty before an `algo` call is empty again when an
   exception stops the call, and so is one whose new image was only partly
   made. A deep image with no room for its samples was left on the destination
@@ -30,25 +31,49 @@ This fork's changes, newest first.
   access.
 - On 3.2, a flat result that `algo` has no room for is taken off its
   destination too. The next pixel access divided by zero.
+- `algo::copy`, `transpose`, `channels`, `channel_append`, `demosaic`, `ifft`,
+  `compare_yee`, and `flatten` of a flat image, return an error when there is no
+  memory for their result or working images. OpenImageIO does not check for it
+  in these, and all but `copy` ended the process on 3.2.3.0.
 - The `algo` functions read the file of an unread `ImageBuf` before
   OpenImageIO splits the work over its thread pool. An exception from a read
   inside the pool is dropped, and on 3.1.12 `algo::pixel_stats` of a 4096 by
   4096 file there was no memory to read returned `Ok` with every value zero.
-- An `ImageCache` or `TextureSystem` that an exception came out of refuses
-  every later read, with an error that says so. OpenImageIO keeps the
-  unfinished tile, and reading it again was an access violation or returned
-  uninitialised pixels. Create a new cache to go on.
+  The file of an unread destination is read too, unless the operation replaces
+  the destination without looking at it.
+- `ImageCache` and `TextureSystem` refuse every later read once an exception
+  came out of a call that may read tiles, with an error that says so.
+  OpenImageIO keeps the unfinished tile, and reading it again was an access
+  violation or returned uninitialised pixels. Create a new cache to go on. Low
+  memory is not the only cause: a small malformed file can declare an image too
+  large to allocate.
+- On 3.2.3.0 and later 3.2 releases, an exception while a file is only being
+  opened or described is the error of that call alone, and the cache stays in
+  use. Before 3.2.3.0 OpenImageIO may leave a lock held there, so the cache is
+  refused as above.
 - `TextureSystem::is_udim`, `resolve_udim`, `inventory_udim` and `invalidate`,
   and `ImageCache::invalidate`, return an error when an exception stops them,
-  or when one stopped the texture system or cache before. The answer they had
-  then was the one for a name with no tiles. `handle` on both now gives
-  OpenImageIO's reason for a name it cannot resolve.
+  or when one made the texture system or cache unusable before. The answer they
+  had then was the one for a name with no tiles.
+- `ImageCache::handle` gives OpenImageIO's reason the first time a file cannot
+  be opened. It and `TextureSystem::handle` say when an exception stopped them,
+  or made the cache unusable before.
+- `ImageCache::tile` and `thread_state` give OpenImageIO's reason when there is
+  one.
 - `ImageBuf::set_pixel_at` returns an error when the deferred read of the
   buffer's file fails or throws. It returned `Ok(())` for a file that is cut
   short, with the value not written, and ended the process when the read threw.
 - `ImageCache::thumbnail` returns an error when an exception stops the
   thumbnail from being read. It returned `Ok(None)`, as for a file without
   one.
+- More calls return an error when memory runs out, where they returned a result
+  that did not say so: `DeepImage::split_samples` and `merge_overlap_samples`,
+  `ImageBuf::set_thumbnail`, `ImageInput::is_valid_file`, and the calls that
+  take an `ImageSpec`, when its names, formats or attributes could not be
+  stored, or return one, when its names could not be copied.
+  `ImageInput::image_spec_at` returned `Error::InvalidImageLevel`, as for a
+  level the file does not have, and the setters in `oiio::config` said that
+  OpenImageIO does not accept the value.
 - Failed writes to a deep image now read `store deep sample: bad allocation`,
   with the operation before the reason.
 
@@ -58,14 +83,43 @@ What the guard does not cover:
   OpenImageIO drops it, so a call that runs out of memory there can return `Ok`
   with pixels missing.
 - Some calls have no error to return, or do not see the one that was caught.
-  `DeepImage::merge_overlap_samples` returns `Ok(())` with the samples
-  unmerged when there is no memory to merge them, and the `ColorConfig`
-  queries answer as they do for a name that is not there.
-  `ImageBuf::deep_sample_count` returns 0 when the samples cannot be read.
-- A flat image too large to allocate can still end the process inside
-  OpenImageIO, which goes on without its pixels. On 3.1 it does so for the
-  results of `algo::resample`, `resize`, `copy`, `crop` and `add`, and on 3.2
-  for that of `copy` when OpenImageIO was built with its contract checks.
+  The `ColorConfig` queries answer as they do for a name that is not there.
+  `ImageBuf::deep_sample_count` returns 0 when the samples cannot be read,
+  `ImageBuf::thumbnail` returns `Ok(None)` when the header cannot be, and `stats`
+  of a cache or texture system is empty. The printed form of an attribute of
+  another type than a string, an integer or a float can be empty while its bytes
+  are there.
+- A thread that was already waiting for the tile of a cache when an exception
+  stopped it goes on waiting forever. OpenImageIO gives no way to wake it.
+- On 3.1 a flat image too large to allocate still ends the process inside most
+  `algo` functions, such as `resample`, `resize`, `crop` and `add`. OpenImageIO
+  goes on without its pixels.
+- Memory running out while OpenImageIO stores a large attribute or a name still
+  ends the process. It does not check the allocation, or makes it in a function
+  that is `noexcept`.
+
+### Files that cannot be read
+
+- An `algo` function, `ImageBuf::write`, `write_as` and
+  `make_texture_from_buffer` return an error when the file of an unread
+  `ImageBuf` opens and then cannot be read, as when it is cut short.
+  OpenImageIO worked on what the allocation held, and most of these returned
+  `Ok(())`.
+- `ImageBuf::set_pixels` returns that error too. It returned `Ok(())` for pixels
+  that were lost.
+- `ImageBuf::set_deep_sample_count` reads the file of an unread deep image before
+  it sets the count. The next access read the file and put the old count back.
+- Changes made to the specification of a deep `ImageBuf` before its file is read
+  stay when it is. The first access, an `algo` call or `ImageBuf::read` put back
+  the file's own origin, display window, orientation and attributes. They stay
+  when the read fails, too.
+- A deep `ImageBuf` keeps the samples it has when reading the same subimage and
+  level again fails.
+- A deep `ImageBuf` whose file cannot be read tries it once for each access, and
+  its error gives the reason once instead of once for each access before.
+- `algo::normalize` returns OpenImageIO's reason when it fails. It returned an
+  error without one, and left it for the next call on that destination to
+  report.
 
 ### Filter and kernel extents are bounded
 
