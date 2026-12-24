@@ -203,6 +203,9 @@ impl ImageSpec {
     }
 
     /// Attach a metadata attribute, replacing any attribute of the same name.
+    ///
+    /// A name with a NUL character in it is an error once the specification is
+    /// used.
     pub fn with_attribute(
         mut self,
         name: impl Into<String>,
@@ -213,6 +216,9 @@ impl ImageSpec {
     }
 
     /// Attach a metadata attribute, replacing any attribute of the same name.
+    ///
+    /// A name with a NUL character in it is an error once the specification is
+    /// used.
     pub fn set_attribute(&mut self, name: impl Into<String>, value: impl Into<AttributeValue>) {
         let name = name.into();
         let value = value.into();
@@ -542,6 +548,12 @@ impl ImageSpec {
         sys::imageio::imagespec_set_deep(pinned.as_mut(), self.deep);
 
         for (name, value) in &self.attributes {
+            // OpenImageIO ends a name at its first NUL.
+            if name.contains('\0') {
+                return Err(Error::InvalidImageSpec(format!(
+                    "the attribute name {name:?} contains a NUL character"
+                )));
+            }
             value.write(pinned.as_mut(), name)?;
             // OpenImageIO drops an attribute without a name.
             if !name.is_empty() && !sys::imageio::imagespec_has_attribute(&pinned, name) {

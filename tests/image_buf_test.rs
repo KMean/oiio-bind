@@ -15,6 +15,19 @@ fn fixture(scratch: &ScratchDir, name: &str) -> (std::path::PathBuf, ImageSpec, 
     (path, spec, pixels)
 }
 
+/// OpenImageIO would store the attribute under the part before the NUL.
+#[test]
+fn an_attribute_name_with_a_nul_is_an_error() {
+    let spec = ImageSpec::new(2, 2, 1, PixelFormat::F32).unwrap();
+    for name in ["a\0b", "a\0", "\0b"] {
+        let error = ImageBuf::new(&spec.clone().with_attribute(name, 7)).unwrap_err();
+        assert!(error.to_string().contains("NUL character"), "{error}");
+    }
+    let image = ImageBuf::new(&spec.with_attribute("a", 7)).unwrap();
+    let attribute = image.spec().unwrap().attribute("a").cloned();
+    assert_eq!(attribute, Some(AttributeValue::Int(7)));
+}
+
 #[test]
 fn allocates_a_zeroed_image() {
     let spec = ImageSpec::new(6, 4, 3, PixelFormat::F32).unwrap();
