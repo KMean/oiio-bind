@@ -166,6 +166,27 @@ fn a_second_read_that_fails_keeps_the_deep_samples() {
     assert_eq!(image.deep_value(1, 1, 0, 1).unwrap(), 7.0);
 }
 
+/// OpenImageIO marks the copy as still to be read from the file.
+#[test]
+fn a_deep_copy_keeps_its_samples_when_the_file_is_gone() {
+    let scratch = ScratchDir::new("deepcopy");
+    let path = deep_file(&scratch, "deep.exr");
+    let mut image = ImageBuf::from_path(&path).unwrap();
+    image.read().unwrap();
+    image.set_deep_value(1, 1, 0, 1, 7.0).unwrap();
+    let mut copy = ImageBuf::empty().unwrap();
+    algo::reorient(&mut copy, &image).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(copy.deep_sample_count(1, 1), 2);
+    assert_eq!(copy.deep_value(1, 1, 0, 1).unwrap(), 7.0);
+
+    let written = scratch.file("written.exr");
+    copy.write(&written).unwrap();
+    let written = ImageBuf::from_path(&written).unwrap();
+    assert_eq!(written.deep_sample_count(1, 1), 2);
+    assert_eq!(written.deep_value(1, 1, 0, 1).unwrap(), 7.0);
+}
+
 /// An unread deep image with every part of its description changed that a read
 /// used to put back.
 fn edited(path: &Path) -> ImageBuf {
