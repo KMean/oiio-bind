@@ -488,4 +488,34 @@ replacing_image(ImageBuf& imagebuf, Body&& body) -> decltype(body())
     }
 }
 
+// Whether `imagebuf` is a deep image that ImageBuf::copy made of one with a
+// name. It holds the samples, and OpenImageIO still counts it as unread
+// (imagebuf.cpp:2445-2449 at v3.2.3.0): the next access reads subimage 0 of the
+// file over them.
+inline bool
+is_unread_deep_copy(const ImageBuf& imagebuf) noexcept
+{
+    return !imagebuf.pixels_valid() && !imagebuf.uname().empty()
+           && holds_deep(imagebuf);
+}
+
+// Make `dst` a copy of `src`, a deep image that has its samples.
+//
+// The copy constructor keeps the mark that says the samples are there, which
+// ImageBuf::copy and the copy assignment do not. What is particular to a buffer
+// and not to its image is left as ImageBuf::copy leaves it.
+inline void
+copy_deep_image(ImageBuf& dst, const ImageBuf& src)
+{
+    if (&dst == &src)
+        return;
+    // First, so that the old image and the new one are not held together.
+    dst.clear();
+    ImageBuf copy(src);
+    copy.threads(dst.threads());
+    copy.set_write_format(OIIO::cspan<OIIO::TypeDesc>());
+    copy.set_write_tiles(0, 0, 0);
+    dst = std::move(copy);
+}
+
 }  // namespace oiio::detail

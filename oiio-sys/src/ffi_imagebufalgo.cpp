@@ -2606,13 +2606,17 @@ imagebufalgo_channels(ImageBuf& dst, const ImageBuf& src, int nchannels,
                                      "channels", true))
                 return false;
         }
-        return OIIO::ImageBufAlgo::channels(
+        const bool succeeded = OIIO::ImageBufAlgo::channels(
             dst, src, nchannels,
             OIIO::cspan<int>(channelorder.data(),
                              std::ptrdiff_t(channelorder.size())),
             to_cspan(channelvalues),
             OIIO::cspan<std::string>(names.data(), std::ptrdiff_t(names.size())),
             shuffle_channel_names, nthreads);
+        // Channels asked for in the order they are in make it copy the image.
+        if (succeeded && detail::is_unread_deep_copy(dst))
+            detail::copy_deep_image(dst, src);
+        return succeeded;
     });
 }
 
@@ -3196,6 +3200,11 @@ imagebufalgo_deepen(ImageBuf& dst, const ImageBuf& src, float zvalue,
                 "deepen: the destination must be empty, so it can take "
                 "the deep specification this builds");
             return false;
+        }
+        if (detail::holds_deep(src)) {
+            // OpenImageIO copies an image that is deep already.
+            detail::copy_deep_image(dst, src);
+            return true;
         }
         return OIIO::ImageBufAlgo::deepen(dst, src, zvalue, roi, nthreads);
     });
@@ -4400,9 +4409,12 @@ imagebufalgo_reorient(ImageBuf& dst, const ImageBuf& src, int nthreads)
         // An upright source is copied over the destination whole.
         if (src.orientation() != 1)
             detail::require_pixels(dst);
-        else if (src.initialized() && !src.deep()
-                 && refuse_unallocatable(dst, src.roi(), src.nchannels(),
-                                         src.spec().format, "reorient", true))
+        else if (detail::holds_deep(src)) {
+            detail::copy_deep_image(dst, src);
+            return true;
+        } else if (src.initialized()
+                   && refuse_unallocatable(dst, src.roi(), src.nchannels(),
+                                           src.spec().format, "reorient", true))
             return false;
         return reorient_checked(dst, src, nthreads);
     });

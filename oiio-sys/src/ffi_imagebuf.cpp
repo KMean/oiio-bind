@@ -140,6 +140,12 @@ imagebuf_clone_checked(const ImageBuf& imagebuf, rust::String& error)
     // not catch a throw while copying the specification's own storage.
     return detail::guarded<std::unique_ptr<ImageBuf>>(
         error, "copy image", [&]() -> std::unique_ptr<ImageBuf> {
+            // The copy of a deep image goes back to subimage 0, read or not
+            // (imagebuf.cpp:568-581 at v3.2.3.0), and one that was not read yet
+            // would then take its samples from there.
+            if (detail::holds_deep(imagebuf)
+                && (imagebuf.subimage() > 0 || imagebuf.miplevel() > 0))
+                detail::require_pixels(imagebuf);
             auto copy = std::make_unique<ImageBuf>(imagebuf);
             if (copy->has_error()) {
                 const std::string recorded = copy->geterror(true);
@@ -417,6 +423,10 @@ imagebuf_copy(ImageBuf& imagebuf, const ImageBuf& src, TypeDesc format)
     return detail::guarded<bool>(imagebuf, "copy image", [&] {
         const detail::ReadFirst reads(src);
         return detail::replacing_image(imagebuf, [&] {
+            if (detail::holds_deep(src)) {
+                detail::copy_deep_image(imagebuf, src);
+                return true;
+            }
             return imagebuf.copy(src, format);
         });
     });
@@ -428,6 +438,11 @@ imagebuf_copy_to_imagebuf(const ImageBuf& imagebuf, TypeDesc format)
     return detail::guarded<std::unique_ptr<ImageBuf>>(
         imagebuf, "copy image", [&] {
             return detail::reading_pixels(imagebuf, [&] {
+                if (detail::holds_deep(imagebuf)) {
+                    auto copy = std::make_unique<ImageBuf>();
+                    detail::copy_deep_image(*copy, imagebuf);
+                    return copy;
+                }
                 return std::make_unique<ImageBuf>(imagebuf.copy(format));
             });
         });

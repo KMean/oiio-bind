@@ -129,6 +129,18 @@ What the guard does not cover:
   error without one, and left it for the next call on that destination to
   report.
 
+### Copies of deep images
+
+- A clone of a deep `ImageBuf` opened at a subimage other than the first and not
+  read yet held the samples of the first. `try_clone` and `clone` now read the
+  file before they copy such a buffer, and `try_clone` returns an error when it
+  cannot be read. `clone` panics, as it does when there is no memory.
+- `algo::reorient` of an upright deep image, `algo::deepen` of an image that is
+  deep already, and `algo::channels` when it keeps every channel in its place,
+  give a copy of the image in memory. OpenImageIO read the file again at the
+  first access: changes to the samples were lost, and an image opened at another
+  subimage turned into the first.
+
 ### Filter and kernel extents are bounded
 
 - A `filter_width` given to `resize`, `fit`, `warp`, `rotate` or `st_warp`
