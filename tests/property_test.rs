@@ -247,6 +247,9 @@ proptest! {
         region in any_region(),
     ) {
         let Some(source) = shape.build() else { return Ok(()) };
+        if tracing() {
+            eprintln!("CASE measurements {shape:?} region {region:?}");
+        }
 
         if let Ok(stats) = algo::pixel_stats(&source, region) {
             for (index, value) in stats.min.iter().chain(&stats.max).enumerate() {
@@ -279,6 +282,9 @@ proptest! {
         region in any_region(),
     ) {
         let (Some(first), Some(second)) = (a.build(), b.build()) else { return Ok(()) };
+        if tracing() {
+            eprintln!("CASE two sources {a:?} and {b:?} region {region:?}");
+        }
 
         macro_rules! probe {
             ($name:literal, $call:expr) => {{
@@ -308,6 +314,9 @@ proptest! {
             // st_warp reads its coordinates from an arbitrary second image, so
             // any output follows from that input rather than from a bad read.
             // Exercise it; do not judge its pixels.
+            if tracing() {
+                eprintln!("-> st_warp");
+            }
             let mut dst = ImageBuf::empty().unwrap();
             let _ = algo::st_warp(
                 &mut dst,
@@ -420,6 +429,9 @@ proptest! {
     ) {
         let Some(source) = shape.build() else { return Ok(()) };
         let constants: Vec<f32> = (0..length).map(|i| 0.1 * i as f32).collect();
+        if tracing() {
+            eprintln!("CASE {length} constants {shape:?} region {region:?}");
+        }
 
         macro_rules! probe {
             ($name:literal, $call:expr) => {{
