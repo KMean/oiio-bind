@@ -5,8 +5,8 @@ This fork's changes, newest first.
 ## 0.4.2 — 2026-12-25
 
 `oiio` moves to 0.4.2 and `oiio-sys` to 0.5.2. Both are patches, and no signature
-changed. Four fixes for channel ranges that ended the process or reached outside
-an image:
+changed. The fixes are for calls that ended the process or reached outside an
+image or a name:
 
 - `algo::crop` and `algo::cut` return an error for a region that starts past the
   source's last channel. They ended the process, on 3.1.12, 3.2.0 and 3.2.3
@@ -21,6 +21,11 @@ an image:
   source leaves the extra ones as they were. Before 3.2.2 it filled them from
   the source's next pixel and read past the end of the source's memory, and
   3.2.0 and 3.2.1 could end the process.
+- `algo::convolve` with `normalize` reads a kernel that is not `f32` as what it
+  is. The check on the sum of its taps read any kernel as `f32`: it could refuse
+  a good one, and read past the end of its memory.
+- `ColorConfig`'s lookups by name no longer look one byte past the end of the
+  name.
 
 ## 0.4.1 — 2026-12-25
 

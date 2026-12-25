@@ -19,9 +19,9 @@ macOS workflow starts the job again up to three times when no machine takes it.
 ## Published: `oiio` 0.4.2 and `oiio-sys` 0.5.2
 
 Prepared 2026-12-25. **Both are patches.** No signature changed in either
-crate. The content is five `algo` operations that ended the process or reached
-outside an image for some channel ranges. `oiio` asks for `oiio-sys` 0.5.2, since
-the change is in its C++ shims.
+crate. The content is six `algo` operations that ended the process or reached
+outside an image, and two colour lookups that read one byte past a name. `oiio`
+asks for `oiio-sys` 0.5.2, since the change is in its C++ shims.
 
 Gates, all run on 2026-12-25 at these versions, against the vcpkg 3.1.12 and a
 locally built 3.2.3.0, each with the three corpus variables set and
@@ -31,8 +31,8 @@ locally built 3.2.3.0, each with the three corpus variables set and
 - [x] `cargo clippy --workspace --all-targets -- -D warnings`, on both
 - [x] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
 - [x] `DOCS_RS=1 cargo doc --workspace --no-deps`
-- [x] `cargo test --workspace --release --all-targets`: **664 pass** on both
-- [x] `cargo test --workspace --release --doc`: **26 pass** on both, so 690 in
+- [x] `cargo test --workspace --release --all-targets`: **665 pass** on both
+- [x] `cargo test --workspace --release --doc`: **26 pass** on both, so 691 in
       total
 - [x] `cargo semver-checks` for both crates: no further bump required
 - [x] `cargo publish -p oiio-sys --dry-run` packages and verifies

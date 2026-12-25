@@ -3717,6 +3717,19 @@ convolve_checked(ImageBuf& dst, const ImageBuf& src,
     // The kernel is a third image, so IBAprep never sees it.
     if (refuse_deep(dst, kernel, "convolve", "kernel"))
         return false;
+    // The taps are read as float below, so any other kernel is converted
+    // first. convolve makes the same copy (imagebufalgo.cpp:829 at v3.1.14.1)
+    // and makes none of a float one.
+    ImageBuf converted;
+    const ImageBuf* taps = &kernel;
+    if (kernel.spec().format != OIIO::TypeFloat || !kernel.localpixels()) {
+        if (!images_fit(kernel.roi(), kernel.nchannels(), OIIO::TypeFloat)
+            || !converted.copy(kernel, OIIO::TypeFloat)) {
+            dst.errorfmt("convolve: the kernel could not be read as float");
+            return false;
+        }
+        taps = &converted;
+    }
     if (normalize) {
         // convolve_ normalises by 1/sum, summing channel 0 of every kernel
         // pixel in float in this order (imagebufalgo.cpp:850-856 at
@@ -3724,7 +3737,7 @@ convolve_checked(ImageBuf& dst, const ImageBuf& src,
         // sum past FLT_MAX makes every pixel zero, both under a success. The
         // same sum, in the same order, says which it would be.
         float sum = 0.0f;
-        for (ImageBuf::ConstIterator<float> tap(kernel); !tap.done(); ++tap)
+        for (ImageBuf::ConstIterator<float> tap(*taps); !tap.done(); ++tap)
             sum += tap[0];
         const float scale = 1.0f / sum;
         if (!std::isfinite(scale) || scale == 0.0f) {
@@ -3737,7 +3750,7 @@ convolve_checked(ImageBuf& dst, const ImageBuf& src,
             return false;
         }
     }
-    return OIIO::ImageBufAlgo::convolve(dst, src, kernel, normalize, roi,
+    return OIIO::ImageBufAlgo::convolve(dst, src, *taps, normalize, roi,
                                         nthreads);
 }
 
