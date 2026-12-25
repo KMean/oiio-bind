@@ -36,14 +36,10 @@ locally built 3.2.3.0, each with the three corpus variables set and
 - [x] `cargo semver-checks` for both crates: no further bump required
 - [x] `cargo publish -p oiio-sys --dry-run` packages and verifies
 - [x] `cargo package --list -p oiio` names 93 files and no build directory
-- [ ] CI started by hand on `main`: run 51757872447 at 5382a89 passed on Linux and
-      Windows. No macOS machine took its macOS job in four attempts, so that job
-      did not run.
-
-The last macOS passes before it were OpenImageIO 3.1.14 at 72725a6 (run
-51702254553) and 3.2.1 at 62a6ca6 (run 51670915377). Of the changes to the
-library, the copy of deep images has not run on macOS with 3.2.1, and the NUL
-check on attribute names has not run on macOS.
+- [x] CI on the release pull request: run 51801229040 at 6aa54bb, with its macOS
+      job passed, 685 tests on 3.2.1. The run started by hand on `main`,
+      51757872447, passed on Linux and Windows, and no macOS machine took its
+      macOS job.
 
 ## Published: `oiio` 0.4.0 and `oiio-sys` 0.5.0
 
