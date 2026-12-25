@@ -154,6 +154,16 @@ library_clamps_mutual_channel_range()
     return released_on_3_2_from(3);
 }
 
+// `resample` clamped its channels to the destination alone, and read past each
+// source pixel when the destination has more. Fixed by PR #5541.
+//
+// SHIPPED in v3.2.2.0 as ff8552151. Not on the 3.1 line.
+inline bool
+library_clamps_resample_channels()
+{
+    return released_on_3_2_from(2);
+}
+
 // `make_kernel("binomial", w, h)` sized its tap arrays from the odd-rounded
 // kernel image but filled them from the requested extent, overrunning for an
 // even size, and truncated a fractional extent to the wrong binomial row.

@@ -5,10 +5,14 @@
 
 namespace oiio {
 namespace {
-inline OIIO::string_view
-to_string_view(const rust::Str text) noexcept
+// A copy, because ColorConfig hands names to OpenColorIO through
+// c_str(string_view), which looks for a terminator one byte past the end
+// (strutil.cpp:152 at v3.2.3.0). Rust text has none, and that byte can lie
+// outside its allocation.
+inline std::string
+to_string(const rust::Str text)
 {
-    return OIIO::string_view(text.data(), text.size());
+    return std::string(text.data(), text.size());
 }
 
 // Names come back as const char*, which may be null when an index or role is
@@ -84,8 +88,7 @@ colorconfig_color_space_index(const ColorConfig& config, rust::Str name)
     // difference, and every role that colorconvert accepts.
     return detail::guarded<int>(
         detail::no_channel, "find colour space", -1, [&] {
-            const std::string_view c_name(name.data(), name.size());
-            return config.getColorSpaceIndex(c_name);
+            return config.getColorSpaceIndex(to_string(name));
         });
 }
 
@@ -123,7 +126,7 @@ colorconfig_color_space_for_role(const ColorConfig& config, const rust::Str role
     return detail::guarded<rust::String>(
         detail::no_channel, "resolve colour role", [&] {
             return to_rust_string(
-                config.getColorSpaceNameByRole(to_string_view(role)));
+                config.getColorSpaceNameByRole(to_string(role)));
         });
 }
 

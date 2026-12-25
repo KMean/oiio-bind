@@ -89,6 +89,34 @@ fn convolving_with_a_blur_spreads_a_single_bright_pixel() {
     );
 }
 
+/// The sum of the taps is checked before OpenImageIO divides by it. Read as
+/// `f32`, full `u8` taps are NaN and the kernel would be refused.
+#[test]
+fn convolving_normalises_a_kernel_of_any_pixel_type() {
+    let mut source = single_channel(8, 8);
+    for y in 0..8 {
+        for x in 0..8 {
+            set(&mut source, x, y, 0.5);
+        }
+    }
+    for format in [
+        PixelFormat::U8,
+        PixelFormat::U16,
+        PixelFormat::F16,
+        PixelFormat::F32,
+        PixelFormat::F64,
+    ] {
+        let mut kernel = ImageBuf::new(&ImageSpec::new(3, 3, 1, format).unwrap()).unwrap();
+        algo::fill(&mut kernel, &[1.0], None).unwrap();
+
+        let mut result = ImageBuf::empty().unwrap();
+        algo::convolve(&mut result, &source, &kernel, true, None)
+            .unwrap_or_else(|error| panic!("{format:?}: {error}"));
+        let middle = value(&result, 4, 4);
+        assert!((middle - 0.5).abs() < 1e-3, "{format:?}: {middle}");
+    }
+}
+
 /// An empty kernel makes OpenImageIO divide by a zero sum, fill the image with
 /// NaN, and report success.
 #[test]

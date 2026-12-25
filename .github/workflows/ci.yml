@@ -227,17 +227,14 @@ jobs:
       - name: Run optimized tests
         shell: micromamba-shell {0}
         env:
-          # property_test aborts on OIIO 3.2.1 roughly one run in five, from
-          # an image_span getptr contract assertion with hfft_ firing just
-          # before it. Linux and macOS have both hit it there and neither ever
-          # has on 3.1.14, so it is the version rather than the platform. An abort
-          # cannot be caught, and proptest does not persist its inputs, so
-          # without this the log records which assertion fired and nothing
-          # about which of forty-odd operations was called with what.
+          # A crash inside OpenImageIO cannot be caught, and the inputs of
+          # property_test are random and not kept. This writes each call to the
+          # log before it is made, so that a crash names the call.
           #
-          # Only on 3.2.1, because it costs about 3000 lines a run. The empty
-          # branch is off: a GitHub expression yielding "" still defines the
-          # variable, which is why tracing() tests for a non-empty value.
+          # Only on 3.2.1, whose own checks turn a bad read into a crash, and
+          # because it costs thousands of lines a run. The empty branch is off:
+          # a GitHub expression yielding "" still defines the variable, which is
+          # why tracing() tests for a non-empty value.
           OIIO_BIND_TRACE: ${{ matrix.oiio == '3.2.1' && '1' || '' }}
         run: |
           export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -620,6 +617,9 @@ jobs:
 
       - name: Run optimized tests
         shell: bash -el {0}
+        env:
+          # See the Linux job.
+          OIIO_BIND_TRACE: "1"
         run: cargo test --workspace --release --locked --no-fail-fast -- --nocapture
 
   # One check that stands for the whole run, for a branch rule to require. A

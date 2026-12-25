@@ -538,6 +538,23 @@ refuse_wide_region(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     return true;
 }
 
+// A region that begins at or past the source's last channel. crop, and copy
+// inside fixNonFinite, clamp only the end of the range to the source, so the
+// range comes out empty, and then take the address of its first channel. 3.2
+// ends the process on image_span's bounds check there, and 3.1 divides by the
+// zero-byte pixel in parallel_convert_image.
+static bool
+refuse_region_past_channels(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
+                            const char* operation)
+{
+    if (!roi.defined() || !src.initialized()
+        || roi.chbegin < src.nchannels())
+        return false;
+    dst.errorfmt("{}: the region starts at channel {} and the source has {}",
+                 operation, roi.chbegin, src.nchannels());
+    return true;
+}
+
 // The colour engine mishandles a region that starts above channel zero in
 // three separate ways, all measured: it transforms channels 0..n rather than
 // the ones asked for, it leaves the requested upper channels merely copied,
@@ -1126,7 +1143,8 @@ imagebufalgo_crop(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     return detail::guarded<bool>(dst, "crop", [&] {
         const detail::PixelReads destination(dst);
         const detail::ReadFirst reads(src);
-        if (refuse_empty_region(dst, src, roi, "crop"))
+        if (refuse_empty_region(dst, src, roi, "crop")
+            || refuse_region_past_channels(dst, src, roi, "crop"))
             return false;
         return OIIO::ImageBufAlgo::crop(dst, src, roi, nthreads);
     });
@@ -1168,11 +1186,17 @@ imagebufalgo_transpose(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
             return false;
         if (refuse_deep(dst, src, "transpose", "source"))
             return false;
-        const ROI region = roi.defined() ? roi : src.roi();
+        ROI region = roi.defined() ? roi : src.roi();
         if (refuse_unallocatable(dst, region,
                                  std::min(region.chend, src.nchannels()),
                                  src.spec().format, "transpose"))
             return false;
+        // Before 3.2.3 the kernel clamps its channels to the source and not to
+        // the destination, and writes past a destination that has fewer.
+        if (dst.initialized()) {
+            region.chend = std::min(region.chend, dst.nchannels());
+            return OIIO::ImageBufAlgo::transpose(dst, src, region, nthreads);
+        }
         return OIIO::ImageBufAlgo::transpose(dst, src, roi, nthreads);
     });
 }
@@ -1749,7 +1773,19 @@ imagebufalgo_resample(ImageBuf& dst, const ImageBuf& src, bool interpolate,
         const detail::ReadFirst reads(dst, src);
         if (refuse_empty_region(dst, src, roi, "resample"))
             return false;
-        return OIIO::ImageBufAlgo::resample(dst, src, interpolate, roi,
+        // Before 3.2.2 the kernel takes its channels from the destination
+        // alone and reads that many from each source pixel. The clamp is the
+        // one 3.2.2 makes, and so is the answer when no channel is left.
+        ROI region = roi;
+        if (dst.initialized() && !detail::library_clamps_resample_channels()) {
+            if (!region.defined())
+                region = dst.roi();
+            region.chend = std::min({ region.chend, dst.nchannels(),
+                                      src.nchannels() });
+            if (region.chbegin >= region.chend)
+                return true;
+        }
+        return OIIO::ImageBufAlgo::resample(dst, src, interpolate, region,
                                             nthreads);
     });
 }
@@ -2017,6 +2053,11 @@ imagebufalgo_fix_non_finite(ImageBuf& dst, const ImageBuf& src, int mode,
     return detail::guarded<bool>(dst, "fix_non_finite", [&] {
         const detail::ReadFirst reads(dst, src);
         if (refuse_empty_region(dst, src, roi, "fix_non_finite"))
+            return false;
+        // From 3.2.3 there is nothing to do for such a region, and it is
+        // answered that way.
+        if (!detail::library_clamps_mutual_channel_range()
+            && refuse_region_past_channels(dst, src, roi, "fix_non_finite"))
             return false;
         // The kernel iterates Iterator<T,T> over the destination's type while
         // reading the source; a pre-allocated destination of a different width
@@ -3676,6 +3717,19 @@ convolve_checked(ImageBuf& dst, const ImageBuf& src,
     // The kernel is a third image, so IBAprep never sees it.
     if (refuse_deep(dst, kernel, "convolve", "kernel"))
         return false;
+    // The taps are read as float below, so any other kernel is converted
+    // first. convolve makes the same copy (imagebufalgo.cpp:829 at v3.1.14.1)
+    // and makes none of a float one.
+    ImageBuf converted;
+    const ImageBuf* taps = &kernel;
+    if (kernel.spec().format != OIIO::TypeFloat || !kernel.localpixels()) {
+        if (!images_fit(kernel.roi(), kernel.nchannels(), OIIO::TypeFloat)
+            || !converted.copy(kernel, OIIO::TypeFloat)) {
+            dst.errorfmt("convolve: the kernel could not be read as float");
+            return false;
+        }
+        taps = &converted;
+    }
     if (normalize) {
         // convolve_ normalises by 1/sum, summing channel 0 of every kernel
         // pixel in float in this order (imagebufalgo.cpp:850-856 at
@@ -3683,7 +3737,7 @@ convolve_checked(ImageBuf& dst, const ImageBuf& src,
         // sum past FLT_MAX makes every pixel zero, both under a success. The
         // same sum, in the same order, says which it would be.
         float sum = 0.0f;
-        for (ImageBuf::ConstIterator<float> tap(kernel); !tap.done(); ++tap)
+        for (ImageBuf::ConstIterator<float> tap(*taps); !tap.done(); ++tap)
             sum += tap[0];
         const float scale = 1.0f / sum;
         if (!std::isfinite(scale) || scale == 0.0f) {
@@ -3696,7 +3750,7 @@ convolve_checked(ImageBuf& dst, const ImageBuf& src,
             return false;
         }
     }
-    return OIIO::ImageBufAlgo::convolve(dst, src, kernel, normalize, roi,
+    return OIIO::ImageBufAlgo::convolve(dst, src, *taps, normalize, roi,
                                         nthreads);
 }
 
@@ -4991,7 +5045,8 @@ imagebufalgo_cut(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     return detail::guarded<bool>(dst, "cut", [&] {
         const detail::PixelReads destination(dst);
         const detail::ReadFirst reads(src);
-        if (refuse_empty_region(dst, src, roi, "cut"))
+        if (refuse_empty_region(dst, src, roi, "cut")
+            || refuse_region_past_channels(dst, src, roi, "cut"))
             return false;
         return OIIO::ImageBufAlgo::cut(dst, src, roi, nthreads);
     });
