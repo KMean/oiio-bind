@@ -1799,6 +1799,9 @@ impl ImageBuf {
     /// OpenImageIO. [`Clone`] uses this and panics on failure, which is the
     /// convention for `Clone` under memory pressure; call this directly to
     /// handle the failure instead.
+    ///
+    /// A deep image opened at a subimage or level other than the first is read
+    /// here if it was not read yet, and a file that cannot be read is an error.
     pub fn try_clone(&self) -> Result<Self> {
         let mut error = String::new();
         let inner = sys::imagebuf::imagebuf_clone_checked(self.inner(), &mut error);
@@ -1822,8 +1825,8 @@ impl ImageBuf {
 }
 
 impl Clone for ImageBuf {
-    /// Panics when the copy cannot be allocated; use
-    /// [`ImageBuf::try_clone`] to handle that as an error instead.
+    /// Panics when the copy cannot be made; use [`ImageBuf::try_clone`] to
+    /// handle that as an error instead.
     fn clone(&self) -> Self {
         self.try_clone()
             .expect("copying this image buffer failed; ImageBuf::try_clone reports the reason")
