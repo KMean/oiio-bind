@@ -2,6 +2,25 @@
 
 This fork's changes, newest first.
 
+## Unreleased
+
+Channel ranges that ended the process or reached outside an image:
+
+- `algo::crop` and `algo::cut` return an error for a region that starts past the
+  source's last channel. They ended the process, on every supported version of
+  OpenImageIO, when the destination was allocated with enough channels for the
+  region.
+- `algo::fix_non_finite` returns an error for the same region before 3.2.3, where
+  it ended the process. From 3.2.3 OpenImageIO has nothing to do for it and
+  reports success.
+- `algo::transpose` into an allocated destination with fewer channels than the
+  source writes the channels the destination has. Before 3.2.3 it wrote the
+  others too, over the next pixel and past the end of the destination's memory.
+- `algo::resample` into an allocated destination with more channels than the
+  source leaves the extra ones as they were. Before 3.2.2 it filled them from
+  the source's next pixel and read past the end of the source's memory, and
+  3.2.0 and 3.2.1 could end the process.
+
 ## 0.4.1 — 2026-12-25
 
 `oiio` moves to 0.4.1 and `oiio-sys` to 0.5.1. Both are patches: no signature
