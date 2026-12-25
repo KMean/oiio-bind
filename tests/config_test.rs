@@ -130,6 +130,16 @@ fn use_imagecache_is_refused_with_a_reason() {
     assert_eq!(config::attribute_int("imagebuf:use_imagecache"), Some(0));
 }
 
+/// OpenImageIO compares the whole name, so a NUL does not get a refused name
+/// past the check.
+#[test]
+fn a_nul_does_not_get_a_refused_name_through() {
+    for name in ["imagebuf:use_imagecache\0", "imagebuf:use_imagecache\0x"] {
+        assert!(config::set_attribute_int(name, 1).is_err(), "{name:?}");
+    }
+    assert_eq!(config::attribute_int("imagebuf:use_imagecache"), Some(0));
+}
+
 #[test]
 fn an_unknown_attribute_is_an_error_not_a_silent_no_op() {
     assert!(config::set_attribute_int("not:a:real:attribute", 1).is_err());

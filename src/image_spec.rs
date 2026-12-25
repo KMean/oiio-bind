@@ -548,12 +548,6 @@ impl ImageSpec {
         sys::imageio::imagespec_set_deep(pinned.as_mut(), self.deep);
 
         for (name, value) in &self.attributes {
-            // OpenImageIO ends a name at its first NUL.
-            if name.contains('\0') {
-                return Err(Error::InvalidImageSpec(format!(
-                    "the attribute name {name:?} contains a NUL character"
-                )));
-            }
             value.write(pinned.as_mut(), name)?;
             // OpenImageIO drops an attribute without a name.
             if !name.is_empty() && !sys::imageio::imagespec_has_attribute(&pinned, name) {
