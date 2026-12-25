@@ -2,14 +2,15 @@
 
 This fork's changes, newest first.
 
-## Unreleased
+## 0.4.2 — 2026-12-25
 
-Channel ranges that ended the process or reached outside an image:
+`oiio` moves to 0.4.2 and `oiio-sys` to 0.5.2. Both are patches, and no signature
+changed. Four fixes for channel ranges that ended the process or reached outside
+an image:
 
 - `algo::crop` and `algo::cut` return an error for a region that starts past the
-  source's last channel. They ended the process, on every supported version of
-  OpenImageIO, when the destination was allocated with enough channels for the
-  region.
+  source's last channel. They ended the process, on 3.1.12, 3.2.0 and 3.2.3
+  alike, when the destination was allocated with enough channels for the region.
 - `algo::fix_non_finite` returns an error for the same region before 3.2.3, where
   it ended the process. From 3.2.3 OpenImageIO has nothing to do for it and
   reports success.
