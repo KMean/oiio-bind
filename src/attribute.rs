@@ -125,6 +125,12 @@ impl AttributeValue {
         mut spec: std::pin::Pin<&mut sys::imageio::ImageSpec>,
         name: &str,
     ) -> Result<()> {
+        // OpenImageIO ends a name at its first NUL.
+        if name.contains('\0') {
+            return Err(Error::InvalidImageSpec(format!(
+                "the attribute name {name:?} contains a NUL character"
+            )));
+        }
         match self {
             Self::Int(value) => sys::imageio::imagespec_attribute_int(spec, name, *value),
             Self::Float(value) => sys::imageio::imagespec_attribute_float(spec, name, *value),

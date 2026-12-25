@@ -77,9 +77,9 @@ This fork's changes, newest first.
   `ImageInput::image_spec_at` returned `Error::InvalidImageLevel`, as for a
   level the file does not have, and the setters in `oiio::config` said that
   OpenImageIO does not accept the value.
-- An attribute of an `ImageSpec` whose name contains a NUL character is an error
-  when the specification is used. OpenImageIO stored it under the part before the
-  NUL.
+- An attribute of an `ImageSpec` or a `TextureConfig` whose name contains a NUL
+  character is an error when the specification or the configuration is used.
+  OpenImageIO stored it under the part before the NUL.
 - Failed writes to a deep image now read `store deep sample: bad allocation`,
   with the operation before the reason.
 

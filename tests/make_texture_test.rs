@@ -43,6 +43,24 @@ fn mip_levels(path: &Path) -> u32 {
     levels
 }
 
+/// OpenImageIO would store the attribute under the part before the NUL.
+#[test]
+fn a_texture_attribute_name_with_a_nul_is_an_error() {
+    let scratch = ScratchDir::new("maketx-nul-name");
+    let output = scratch.file("named.tx");
+    for name in ["a\0b", "maketx:checknan\0", "\0b"] {
+        let error = make_texture_from_buffer(
+            TextureMode::Texture,
+            &checkerboard(16),
+            &output,
+            &TextureConfig::new().with_attribute(name, 7),
+        )
+        .expect_err("a name with a NUL must be refused");
+        assert!(error.to_string().contains("NUL character"), "{error}");
+        assert!(!output.exists());
+    }
+}
+
 #[test]
 fn writes_a_mipmapped_tiled_texture() {
     let scratch = ScratchDir::new("maketx");

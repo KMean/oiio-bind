@@ -309,7 +309,8 @@ impl TextureConfig {
     /// Set any other configuration attribute by name.
     ///
     /// This is the escape hatch for the `maketx:` settings the methods above
-    /// do not cover. Setting the same name twice keeps the last value.
+    /// do not cover. Setting the same name twice keeps the last value. A name
+    /// with a NUL character in it is an error when the texture is made.
     ///
     /// Attributes outside `maketx:` are copied into the texture's metadata.
     /// One of them changes how the texture is read back: unless a
