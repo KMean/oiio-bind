@@ -61,8 +61,10 @@ def judge(needs, jobs):
         if name == MACOS_JOB:
             if outcome == "skipped":
                 continue
+            # The jobs decide, not the outcome: `needs` says "abandoned" for a
+            # job that the jobs API calls "cancelled".
             macos = macos_of(jobs)
-            if outcome == "cancelled" and macos and all(map(never_started, macos)):
+            if macos and all(map(never_started, macos)):
                 no_mac = True
                 continue
         wrong.append(f"{name}: {outcome}")
@@ -163,6 +165,7 @@ def self_test():
     for given, jobs, expected in [
         (needs(linux="success", macos="success"), [linux, passed], ([], False)),
         (needs(linux="success", macos="skipped"), [linux, skipped], ([], False)),
+        (needs(linux="success", macos="abandoned"), [linux, absent], ([], True)),
         (needs(linux="success", macos="cancelled"), [linux, absent], ([], True)),
         (
             needs(linux="success", macos="cancelled"),
@@ -175,7 +178,7 @@ def self_test():
             (["macos: failure"], False),
         ),
         (
-            needs(linux="failure", macos="cancelled"),
+            needs(linux="failure", macos="abandoned"),
             [broken, absent],
             (["linux: failure"], True),
         ),
