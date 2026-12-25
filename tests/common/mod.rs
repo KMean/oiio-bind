@@ -33,6 +33,52 @@ impl Drop for ScratchDir {
     }
 }
 
+/// The variable that names the OpenImageIO test images, a checkout of
+/// <https://github.com/AcademySoftwareFoundation/OpenImageIO-images>.
+pub const OIIO_IMAGES: &str = "OIIO_BIND_TEST_IMAGES";
+
+/// The variable that names the OpenEXR test images, a checkout of
+/// <https://github.com/AcademySoftwareFoundation/openexr-images>.
+pub const EXR_IMAGES: &str = "OIIO_BIND_TEST_EXR_IMAGES";
+
+/// Report that a test is skipping, or fail if the run says it must not.
+///
+/// A missing variable and a variable that points somewhere wrong look the same
+/// to every helper here: the test skips, prints a line and passes. That is
+/// right for a developer who has not downloaded 700MB of images, and wrong for
+/// a run that is supposed to use them, where a renamed fixture or a typo in a
+/// path reads as a clean suite.
+///
+/// So `OIIO_BIND_REQUIRE_CORPUS` turns every such skip into a failure. CI sets
+/// it alongside the paths.
+pub fn skip(reason: &str) {
+    if std::env::var_os("OIIO_BIND_REQUIRE_CORPUS").is_some_and(|value| !value.is_empty()) {
+        panic!("{reason} (OIIO_BIND_REQUIRE_CORPUS is set, so this is a failure)");
+    }
+    eprintln!("skipping: {reason}");
+}
+
+/// The corpus that `variable` names, or `None` after reporting the skip.
+pub fn corpus(variable: &str) -> Option<PathBuf> {
+    let root = std::env::var_os(variable)
+        .map(PathBuf::from)
+        .filter(|path| path.is_dir());
+    if root.is_none() {
+        skip(&format!("set {variable} to a checkout of the images"));
+    }
+    root
+}
+
+/// A file or directory of a corpus, or `None` after reporting the skip.
+pub fn corpus_path(variable: &str, relative: &str) -> Option<PathBuf> {
+    let path = corpus(variable)?.join(relative);
+    if path.exists() {
+        return Some(path);
+    }
+    skip(&format!("{} is not in the corpus", path.display()));
+    None
+}
+
 /// A deterministic ramp, distinct per channel and per pixel.
 pub fn f32_ramp(count: usize) -> Vec<f32> {
     (0..count).map(|index| index as f32 * 0.125 - 4.0).collect()

@@ -7,52 +7,16 @@
 //! The corpus is large and not vendored, so these tests are opt-in. Point
 //! `OIIO_BIND_TEST_IMAGES` at a checkout of
 //! <https://github.com/AcademySoftwareFoundation/OpenImageIO-images> and they
-//! run; without it they report that they were skipped and pass.
+//! run; without it they report that they were skipped and pass. The OpenEXR
+//! images are a second corpus, named by `OIIO_BIND_TEST_EXR_IMAGES`. With
+//! `OIIO_BIND_REQUIRE_CORPUS` set, a missing file is a failure.
 
 use std::path::{Path, PathBuf};
 
 use oiio::{AttributeValue, ImageBuf, ImageCache, ImageInput, PixelFormat};
 
 mod common;
-use common::ScratchDir;
-
-/// The corpus root, or `None` when the suite should be skipped.
-fn corpus() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("OIIO_BIND_TEST_IMAGES")?);
-    path.is_dir().then_some(path)
-}
-
-/// The OpenEXR test images, from
-/// <https://github.com/AcademySoftwareFoundation/openexr-images>, pointed at
-/// by `OIIO_BIND_TEST_EXR_IMAGES`.
-fn exr_corpus() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("OIIO_BIND_TEST_EXR_IMAGES")?);
-    path.is_dir().then_some(path)
-}
-
-macro_rules! corpus_or_skip {
-    ($name:literal) => {
-        match corpus() {
-            Some(root) => root,
-            None => {
-                eprintln!("skipping {}: set OIIO_BIND_TEST_IMAGES", $name);
-                return;
-            }
-        }
-    };
-}
-
-macro_rules! exr_corpus_or_skip {
-    ($name:literal) => {
-        match exr_corpus() {
-            Some(root) => root,
-            None => {
-                eprintln!("skipping {}: set OIIO_BIND_TEST_EXR_IMAGES", $name);
-                return;
-            }
-        }
-    };
-}
+use common::{corpus, corpus_path, ScratchDir, EXR_IMAGES, OIIO_IMAGES};
 
 fn walk(root: &Path, files: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(root) else {
@@ -112,7 +76,9 @@ fn is_image_extension(path: &Path) -> bool {
 /// error that arrives as a normal `Err`.
 #[test]
 fn reads_every_image_in_the_corpus_without_crashing() {
-    let root = corpus_or_skip!("corpus sweep");
+    let Some(root) = corpus(OIIO_IMAGES) else {
+        return;
+    };
 
     let mut files = Vec::new();
     walk(&root, &mut files);
@@ -187,12 +153,9 @@ fn reads_every_image_in_the_corpus_without_crashing() {
 /// because we construct it deliberately.
 #[test]
 fn reads_an_overscan_exr() {
-    let root = corpus_or_skip!("overscan");
-    let path = root.join("grid-overscan.exr");
-    if !path.is_file() {
-        eprintln!("skipping overscan: {} is absent", path.display());
+    let Some(path) = corpus_path(OIIO_IMAGES, "grid-overscan.exr") else {
         return;
-    }
+    };
 
     let mut input = ImageInput::from_path(&path).unwrap();
     let spec = input.image_spec().unwrap();
@@ -231,14 +194,10 @@ fn reads_an_overscan_exr() {
 /// partial-edge-tile case that once failed silently.
 #[test]
 fn reads_tiled_mipmapped_textures() {
-    let root = corpus_or_skip!("textures");
-
-    let mut checked = 0usize;
     for name in ["checker.tx", "grid.tx", "miplevels.tx"] {
-        let path = root.join(name);
-        if !path.is_file() {
+        let Some(path) = corpus_path(OIIO_IMAGES, name) else {
             continue;
-        }
+        };
 
         let mut input = ImageInput::from_path(&path).unwrap();
         let base = input.image_spec().unwrap();
@@ -274,31 +233,21 @@ fn reads_tiled_mipmapped_textures() {
         }
         assert!(level > 1, "{name} should have more than one mip level");
         println!("  {level} mip levels read");
-        checked += 1;
     }
-
-    assert!(checked > 0, "no .tx textures found in the corpus");
 }
 
 /// The cache and the direct reader must agree on a file neither of them wrote.
 #[test]
 fn the_cache_and_the_reader_agree_on_real_files() {
-    let root = corpus_or_skip!("cache agreement");
-
-    let mut checked = 0usize;
     for name in ["grid.tif", "checker.tif", "grid-overscan.exr"] {
-        let path = root.join(name);
-        if !path.is_file() {
+        let Some(path) = corpus_path(OIIO_IMAGES, name) else {
             continue;
-        }
+        };
 
         let mut input = ImageInput::from_path(&path).unwrap();
         let spec = input.image_spec().unwrap();
         let window = spec.data_window().unwrap();
         let count = window.element_count().unwrap();
-        if count > 8_000_000 {
-            continue;
-        }
 
         let mut direct = vec![0.0_f32; count];
         input.read_image_into(&mut direct).unwrap();
@@ -308,22 +257,16 @@ fn the_cache_and_the_reader_agree_on_real_files() {
         cache.get_pixels_into(&path, window, &mut cached).unwrap();
 
         assert_eq!(direct, cached, "{name}: cache and reader disagree");
-        checked += 1;
     }
-
-    assert!(checked > 0, "none of the expected files were found");
 }
 
 /// Real files carry metadata this crate did not invent, including types it
 /// models as `AttributeValue::Other`.
 #[test]
 fn surfaces_metadata_from_a_real_photograph() {
-    let root = corpus_or_skip!("metadata");
-    let path = root.join("tahoe-gps.jpg");
-    if !path.is_file() {
-        eprintln!("skipping metadata: {} is absent", path.display());
+    let Some(path) = corpus_path(OIIO_IMAGES, "tahoe-gps.jpg") else {
         return;
-    }
+    };
 
     let input = ImageInput::from_path(&path).unwrap();
     let spec = input.image_spec().unwrap();
@@ -353,7 +296,9 @@ fn surfaces_metadata_from_a_real_photograph() {
 /// windows, and deliberately corrupted files.
 #[test]
 fn reads_the_openexr_test_images() {
-    let root = exr_corpus_or_skip!("openexr corpus");
+    let Some(root) = corpus(EXR_IMAGES) else {
+        return;
+    };
 
     let mut files = Vec::new();
     walk(&root, &mut files);
@@ -439,12 +384,9 @@ fn reads_the_openexr_test_images() {
 /// errors, not crashes, and must not quietly succeed.
 #[test]
 fn rejects_damaged_exrs_without_crashing() {
-    let root = exr_corpus_or_skip!("damaged exrs");
-    let damaged = root.join("Damaged");
-    if !damaged.is_dir() {
-        eprintln!("skipping damaged: {} is absent", damaged.display());
+    let Some(damaged) = corpus_path(EXR_IMAGES, "Damaged") else {
         return;
-    }
+    };
 
     // These come from fuzzing corpora and mostly have no extension at all:
     // `..._exr`, `clusterfuzz-testcase-...`, `poc-...`, `memory_DOS_1`,
@@ -580,12 +522,9 @@ fn rejects_damaged_exrs_without_crashing() {
 /// rather than by maketx.
 #[test]
 fn reads_multi_resolution_exrs() {
-    let root = exr_corpus_or_skip!("multi-resolution");
-    let directory = root.join("MultiResolution");
-    if !directory.is_dir() {
-        eprintln!("skipping: {} is absent", directory.display());
+    let Some(directory) = corpus_path(EXR_IMAGES, "MultiResolution") else {
         return;
-    }
+    };
 
     let mut files = Vec::new();
     walk(&directory, &mut files);
@@ -653,12 +592,9 @@ fn reads_multi_resolution_exrs() {
 /// Multi-part EXRs appear as several subimages.
 #[test]
 fn reads_multi_part_exrs() {
-    let root = exr_corpus_or_skip!("multi-part");
-    let directory = root.join("Beachball");
-    if !directory.is_dir() {
-        eprintln!("skipping: {} is absent", directory.display());
+    let Some(directory) = corpus_path(EXR_IMAGES, "Beachball") else {
         return;
-    }
+    };
 
     let mut files = Vec::new();
     walk(&directory, &mut files);
@@ -707,7 +643,9 @@ fn reads_multi_part_exrs() {
 /// timecode or a camera matrix silently is worse than refusing to write it.
 #[test]
 fn carries_unmodelled_metadata_through_a_round_trip() {
-    let root = exr_corpus_or_skip!("metadata round trip");
+    let Some(root) = corpus(EXR_IMAGES) else {
+        return;
+    };
 
     let mut files = Vec::new();
     walk(&root, &mut files);
@@ -800,12 +738,9 @@ fn carries_unmodelled_metadata_through_a_round_trip() {
 /// An ImageBuf must load a real file as happily as one we produced.
 #[test]
 fn image_buf_loads_real_files() {
-    let root = corpus_or_skip!("image buf");
-    let path = root.join("grid.tif");
-    if !path.is_file() {
-        eprintln!("skipping image buf: {} is absent", path.display());
+    let Some(path) = corpus_path(OIIO_IMAGES, "grid.tif") else {
         return;
-    }
+    };
 
     let mut image = ImageBuf::from_path(&path).unwrap();
     image.read().unwrap();
@@ -827,14 +762,11 @@ fn a_10_bit_dpx_written_as_u16_tiff_keeps_16_bits() {
     // DPX and Cineon readers record oiio:BitsPerSample=10, and the TIFF writer
     // honours it for uint16, so an explicit U16 used to write a 10-bit file.
     // dpx_nuke_16bits_rgba.dpx is 10-bit as well, despite its name.
-    let root = corpus_or_skip!("10-bit dpx to u16 tiff");
     let scratch = ScratchDir::new("corpusbitdepth");
     for name in ["dpx_nuke_10bits_rgb.dpx", "dpx_nuke_16bits_rgba.dpx"] {
-        let source = root.join("dpx").join(name);
-        if !source.is_file() {
-            eprintln!("skipping {name}: {} is absent", source.display());
+        let Some(source) = corpus_path(OIIO_IMAGES, &format!("dpx/{name}")) else {
             continue;
-        }
+        };
         let mut image = ImageBuf::from_path(&source).unwrap();
         image.read().unwrap();
         let spec = image.spec().unwrap();

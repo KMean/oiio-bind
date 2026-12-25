@@ -49,9 +49,9 @@ reporting here**, including:
 
 That OpenImageIO itself is sound. It is a large C++ library and this crate
 does not audit it, so a malformed file that crashes a reader will crash the
-process. That risk is measured rather than assumed: the opt-in corpus suite
-reads all 185 files of OpenEXR's `Damaged` directory, a fuzzing corpus, and
-requires each to end in an error or an image rather than a crash.
+process. That risk is measured rather than assumed: the corpus suite, which CI
+runs on Linux, reads all 185 files of OpenEXR's `Damaged` directory, a fuzzing
+corpus, and requires each to end in an error or an image rather than a crash.
 
 Nor does it claim that `oiio-sys` is safe to use directly. That crate is the
 raw FFI surface and its functions are `unsafe` for the usual reasons.

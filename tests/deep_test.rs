@@ -5,18 +5,13 @@
 
 mod common;
 
-use common::{f32_ramp, write_image, ScratchDir};
+use common::{corpus, f32_ramp, skip, write_image, ScratchDir, EXR_IMAGES};
 use oiio::{DeepImage, Error, ImageInput, ImageSpec, PixelFormat};
 use std::path::PathBuf;
 
-fn exr_corpus() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("OIIO_BIND_TEST_EXR_IMAGES")?);
-    path.is_dir().then_some(path)
-}
-
-/// Find a deep EXR in the corpus, if one is available.
+/// Find a deep EXR in the corpus, or report the skip.
 fn a_deep_file() -> Option<PathBuf> {
-    let root = exr_corpus()?;
+    let root = corpus(EXR_IMAGES)?;
     for relative in [
         "v2/Stereo/Balls.exr",
         "v2/LeftView/Balls.exr",
@@ -28,13 +23,13 @@ fn a_deep_file() -> Option<PathBuf> {
             return Some(path);
         }
     }
+    skip("no deep file is in the corpus");
     None
 }
 
 #[test]
 fn reads_a_deep_image_and_its_samples() {
     let Some(path) = a_deep_file() else {
-        eprintln!("skipping: set OIIO_BIND_TEST_EXR_IMAGES to a corpus with deep files");
         return;
     };
 

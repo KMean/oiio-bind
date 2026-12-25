@@ -207,6 +207,25 @@ What the guard does not cover:
   overflows while computing the window's end, which panicked in a debug
   build.
 
+### CI
+
+- macOS is one job, against 3.2.1, and runs on pull requests and when the
+  workflow is started by hand. GitHub reports a run as failed when no macOS
+  machine takes its job, which kept `main` red with nothing wrong in it. A new
+  workflow starts such a job again, up to three times.
+- A new `CI result` check stands for the whole run. A missing macOS machine is
+  a warning in it.
+- `corpus_test` and `differential_test` run on the real images too, and
+  `OIIO_BIND_REQUIRE_CORPUS` covers them and `deep_test`. The images are
+  fetched at fixed commits.
+- `cargo deny` checks the dependencies of the library and of the viewer for
+  vulnerabilities, yanked versions and licenses, and Dependabot proposes
+  updates. Both lockfiles leave the yanked `serde` 1.0.229, and the viewer's
+  also leaves four more yanked versions and a `url` with a known vulnerability
+  (RUSTSEC-2026-0592).
+- The viewer is built, linted and tested.
+- A failing test binary no longer keeps the ones after it from running.
+
 ## 0.4.0 — 2026-12-08
 
 `oiio` moves to 0.4.0 and `oiio-sys` to 0.5.0. Both are minor bumps, which

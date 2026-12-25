@@ -4,3 +4,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # The library and the viewer have a lockfile each.
+  - package-ecosystem: cargo
+    directories:
+      - /
+      - /viewer
+    schedule:
+      interval: weekly
+    # One pull request for the compatible updates. A breaking one gets its own.
+    groups:
+      compatible:
+        update-types:
+          - minor
+          - patch

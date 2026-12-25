@@ -51,33 +51,12 @@ mod common;
 
 use std::path::PathBuf;
 
+use common::{corpus, corpus_path, skip, EXR_IMAGES, OIIO_IMAGES};
 use oiio::{algo, ImageBuf, ImageSpec, PixelFormat, Roi};
 
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
-
-/// Report that a test is skipping, or fail if the run says it must not.
-///
-/// A missing variable and a variable pointing somewhere wrong are the same
-/// thing to every helper here: both skip, both print a line, both pass. That
-/// is right for a developer who has not downloaded 700MB of images, and wrong
-/// for a run that is supposed to be exercising them, where a renamed fixture
-/// or a typo in a path reads as a clean suite.
-///
-/// So `OIIO_BIND_REQUIRE_CORPUS` turns every skip in this file into a
-/// failure. CI sets it alongside the paths, which is what keeps a broken
-/// fetch from looking like a green run.
-fn skip(reason: &str) {
-    if required() {
-        panic!("{reason} (OIIO_BIND_REQUIRE_CORPUS is set, so this is a failure)");
-    }
-    eprintln!("skipping: {reason}");
-}
-
-fn required() -> bool {
-    std::env::var_os("OIIO_BIND_REQUIRE_CORPUS").is_some_and(|v| !v.is_empty())
-}
 
 /// Report a skip that `OIIO_BIND_REQUIRE_CORPUS` must not turn into a
 /// failure, because no public corpus carries the fixture.
@@ -89,11 +68,6 @@ fn required() -> bool {
 /// not exist to fetch.
 fn skip_not_public(reason: &str) {
     eprintln!("skipping: {reason} (no public corpus carries this fixture)");
-}
-
-fn corpus_root(variable: &str) -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os(variable)?);
-    path.is_dir().then_some(path)
 }
 
 /// Every directory named by `variable`, which may hold a list in the
@@ -145,15 +119,7 @@ fn deep_fixture(candidates: &[&str], public: bool) -> Option<(String, ImageBuf)>
 /// Every test here names the file it needs rather than sweeping, so a
 /// corpus that is present but missing one file skips that test alone.
 fn load(variable: &str, relative: &str) -> Option<ImageBuf> {
-    let Some(root) = corpus_root(variable) else {
-        skip(&format!("set {variable}"));
-        return None;
-    };
-    let path = root.join(relative);
-    if !path.is_file() {
-        skip(&format!("{} is not in the corpus", path.display()));
-        return None;
-    }
+    let path = corpus_path(variable, relative)?;
     let mut image = ImageBuf::from_path(&path).expect("could not open the corpus file");
     image
         .read()
@@ -163,10 +129,7 @@ fn load(variable: &str, relative: &str) -> Option<ImageBuf> {
 
 /// The first of `candidates` that is present, with its name.
 fn load_any(variable: &str, candidates: &[&str]) -> Option<(String, ImageBuf)> {
-    let Some(root) = corpus_root(variable) else {
-        skip(&format!("set {variable}"));
-        return None;
-    };
+    let root = corpus(variable)?;
     for relative in candidates {
         if root.join(relative).is_file() {
             let image = load(variable, relative)?;
@@ -177,8 +140,6 @@ fn load_any(variable: &str, candidates: &[&str]) -> Option<(String, ImageBuf)> {
     None
 }
 
-const OIIO_IMAGES: &str = "OIIO_BIND_TEST_IMAGES";
-const EXR_IMAGES: &str = "OIIO_BIND_TEST_EXR_IMAGES";
 const DEEP_IMAGES: &str = "OIIO_BIND_TEST_DEEP_IMAGES";
 
 /// One of the four real deep render elements, low resolution so that a test
@@ -492,15 +453,6 @@ fn copying_between_two_real_windows_that_do_not_meet_is_refused() {
 /// the constant can be judged against real numbers rather than invented ones.
 #[test]
 fn the_distance_guard_clears_a_real_four_element_composite() {
-    let Some(root) = corpus_root(EXR_IMAGES) else {
-        skip(&format!("set {EXR_IMAGES}"));
-        return;
-    };
-    if !root.join("v2/LowResLeftView/Balls.exr").is_file() {
-        skip("the v2 render elements are not in the corpus");
-        return;
-    }
-
     // Flat, because the arithmetic operations are flat; flattened from the
     // deep originals, so the data windows are the ones the renderer wrote
     // rather than ones this test made up.
@@ -1479,15 +1431,9 @@ fn pasting_a_deep_image_with_integer_channels_keeps_the_identifiers() {
 /// array of similar numbers. Here it is grey where it should be blue.
 #[test]
 fn every_mip_level_of_a_colour_coded_pyramid_reads_as_itself() {
-    let Some(root) = corpus_root(EXR_IMAGES) else {
-        skip(&format!("set {EXR_IMAGES}"));
+    let Some(path) = corpus_path(EXR_IMAGES, "MultiResolution/ColorCodedLevels.exr") else {
         return;
     };
-    let path = root.join("MultiResolution/ColorCodedLevels.exr");
-    if !path.is_file() {
-        skip(&format!("{} is not in the corpus", path.display()));
-        return;
-    }
 
     // The level count is always available from a cache. Whether it is also
     // available from the buffer depends on the library version.
@@ -1622,18 +1568,12 @@ fn every_mip_level_of_a_colour_coded_pyramid_reads_as_itself() {
 /// pyramid, every level of which must still answer through every entry point.
 #[test]
 fn ripmap_levels_above_zero_are_refused_and_mip_levels_are_not() {
-    let Some(root) = corpus_root(EXR_IMAGES) else {
-        skip(&format!("set {EXR_IMAGES}"));
+    let Some(ripmap) = corpus_path(EXR_IMAGES, "MultiResolution/Kapaa.exr") else {
         return;
     };
-    let ripmap = root.join("MultiResolution/Kapaa.exr");
-    let mipmap = root.join("MultiResolution/ColorCodedLevels.exr");
-    for path in [&ripmap, &mipmap] {
-        if !path.is_file() {
-            skip(&format!("{} is not in the corpus", path.display()));
-            return;
-        }
-    }
+    let Some(mipmap) = corpus_path(EXR_IMAGES, "MultiResolution/ColorCodedLevels.exr") else {
+        return;
+    };
 
     let refused = |what: &str, level: u32, result: oiio::Result<()>| match result {
         Ok(()) => panic!("{what} answered level {level} of a RIPMAP file"),

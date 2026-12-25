@@ -342,6 +342,6 @@ fn the_default_options_match_openimageio() {
 fn the_active_configuration_can_be_asked_what_it_has() {
     let config = ColorConfig::new().unwrap();
     let spaces = config.color_space_names();
-    println!("{} colour spaces: {:?}", spaces.len(), &spaces);
+    println!("{} colour spaces: {:?}", spaces.len(), spaces);
     assert!(!spaces.is_empty(), "even the built-in config names spaces");
 }

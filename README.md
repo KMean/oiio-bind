@@ -408,18 +408,19 @@ cargo test --workspace --release --locked
 ```
 
 GitHub Actions runs the optimized suite on Linux, macOS and Windows. Linux
-builds against OpenImageIO 3.1.14, 3.2.1 and 3.2.3, macOS against 3.1.14 and
-3.2.1, and Windows against 3.1.14 through vcpkg and 3.2.1 through conda. The
-vcpkg job deliberately uses the vcpkg discovery path, the conda job on Windows
-uses the `OIIO_INCLUDE_DIR` and `OIIO_LIBRARY_DIR` overrides, and the Linux and
-macOS jobs use `pkg-config`. The debug suite runs on Linux, since
+builds against OpenImageIO 3.1.14, 3.2.1 and 3.2.3, macOS against 3.2.1, and
+Windows against 3.1.14 through vcpkg and 3.2.1 through conda. macOS runs on
+pull requests and when the workflow is started by hand, not on a push to
+`main`. The vcpkg job deliberately uses the vcpkg discovery path, the conda job
+on Windows uses the `OIIO_INCLUDE_DIR` and `OIIO_LIBRARY_DIR` overrides, and
+the Linux and macOS jobs use `pkg-config`. The debug suite runs on Linux, since
 debug assertions and overflow checks only exist in that profile.
 
 ### Testing against real images
 
 Those tests all read images this crate wrote, which proves it agrees with
-itself. Three further suites read files it did not write, and are opt-in
-because the corpora are large and not vendored:
+itself. Three further suites and part of `differential_test` read files it did
+not write, and are opt-in because the corpora are large and not vendored:
 
 ```bash
 git clone https://github.com/AcademySoftwareFoundation/OpenImageIO-images
@@ -428,7 +429,7 @@ OIIO_BIND_TEST_IMAGES=/path/to/OpenImageIO-images \
 OIIO_BIND_TEST_EXR_IMAGES=/path/to/openexr-images \
 OIIO_BIND_TEST_DEEP_IMAGES=/path/to/openexr/src/test/bin/test_images \
   cargo test --test corpus_test --test corpus_guard_test --test deep_test \
-  -- --nocapture
+  --test differential_test -- --nocapture
 ```
 
 Each variable names the directory that *contains* the corpus, so
@@ -437,17 +438,17 @@ Each variable names the directory that *contains* the corpus, so
 
 A path that does not exist is treated as an absent variable: the suite skips
 and passes, printing one line to say so. That is right for a developer who has
-not downloaded 700MB of images, and it means a typo looks exactly like
-success. Set `OIIO_BIND_REQUIRE_CORPUS=1` to turn every missing fixture in
-`corpus_guard_test` into a failure instead, which is what CI does. One fixture
-is exempt by name, a deep render carrying a real `ZBack` channel, because no
-public corpus has one. The GIF test also skips when the linked OpenImageIO was
-built without a GIF reader, because that depends on the library's build and
-not on the corpus.
+not downloaded 700MB of images, and it means a typo looks exactly like success.
+Set `OIIO_BIND_REQUIRE_CORPUS=1` to turn every missing fixture in these suites
+into a failure instead, which is what CI does. One fixture in
+`corpus_guard_test` is exempt by name, a deep render carrying a real `ZBack`
+channel, because no public corpus has one. The GIF test also skips when the
+linked OpenImageIO was built without a GIF reader, because that depends on the
+library's build and not on the corpus.
 
-CI fetches only the files those tests name, sparsely: 52MB rather than the
-700MB the corpora weigh, which is why the guard suite runs on every push while
-the full corpus sweeps stay local.
+CI runs all four on Linux against 3.2.1 and 3.2.3, on both corpora at fixed
+commits. It leaves out the camera raw files, the sources and the full-size
+stereo renders, which no test needs.
 
 `corpus_test` reads every image in both corpora — overscan EXRs with negative
 data window origins, tiled mip pyramids, multi-part files, real camera
