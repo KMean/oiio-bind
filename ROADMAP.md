@@ -290,8 +290,8 @@ The `ImageBufAlgo` surface this project set out to bind is now complete.
 ## Publishing
 
 **Published.** `oiio-sys` 0.1.0 and `oiio` 0.1.1 went to crates.io on
-2026-08-15, `oiio-sys` first; the current releases are `oiio` 0.4.0 and
-`oiio-sys` 0.5.0. `contrib/publishing.md` has the checklist and what was
+2026-08-15, `oiio-sys` first; the current releases are `oiio` 0.4.1 and
+`oiio-sys` 0.5.1. `contrib/publishing.md` has the checklist and what was
 verified.
 
 ## On binding OpenImageIO safely

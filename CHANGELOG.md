@@ -2,7 +2,14 @@
 
 This fork's changes, newest first.
 
-## Unreleased
+## 0.4.1 — 2026-12-25
+
+`oiio` moves to 0.4.1 and `oiio-sys` to 0.5.1. Both are patches: no signature
+changed, and `ImageBuf::try_set_origin` is the one addition. Running out of
+memory, damaged files and extreme arguments now give an error in many places
+where the process ended or the result was wrong. Some calls that returned `Ok`
+are refused for that reason, among them a negative `filter_width`, which used to
+select the filter's own width; pass `None` or `Some(0.0)` for it.
 
 ### C++ exceptions no longer end the process
 
