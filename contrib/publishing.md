@@ -37,7 +37,9 @@ locally built 3.2.3.0, each with the three corpus variables set and
 - [x] `cargo semver-checks` for both crates: no further bump required
 - [x] `cargo publish -p oiio-sys --dry-run` packages and verifies
 - [x] `cargo package --list -p oiio` names 94 files and no build directory
-- [x] CI passed on the release pull request before the merge
+- [x] CI on the release pull request: run 51827211401 at 311d787 passed on Linux
+      and Windows. No macOS machine took its macOS job in four attempts, so this
+      release was not tested on macOS.
 
 ## Published: `oiio` 0.4.1 and `oiio-sys` 0.5.1
 

@@ -57,20 +57,20 @@ happen inside OpenImageIO, not in the Rust. Instrumenting only the Rust side
 finds nothing, which is the trap worth knowing about before spending a day on
 it.
 
-That means building OpenImageIO with ASan, on Linux:
+That means building OpenImageIO with ASan, on Linux. The `Memory checks` jobs in
+CI do it, and run the property tests and the rest of the suite against the
+result. The same script does it here:
 
 ```bash
-cmake -S <oiio-source> -B build-asan \
-      -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-      -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer" \
-      -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address" \
-      -DCMAKE_INSTALL_PREFIX=<prefix>
-cmake --build build-asan --target install -j
+.github/ci/sanitized_oiio.sh build <oiio-source> <prefix>
+.github/ci/sanitized_oiio.sh test <prefix>
 ```
 
-then pointing the crate at it with `export OIIO_ROOT=<prefix>`. No fuzz
-targets exist in this repository yet. Once one is added under `fuzz/`, for
-example an `algo_shapes` target for the API shapes below, it runs under the
+Give it a machine, or a memory limit, of its own: some tests ask for very large
+blocks.
+
+No fuzz targets exist in this repository yet. Once one is added under `fuzz/`,
+for example an `algo_shapes` target for the API shapes below, it runs under the
 same sanitizer:
 
 ```bash
