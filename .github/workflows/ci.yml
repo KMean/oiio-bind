@@ -367,6 +367,82 @@ jobs:
 
           rm -rf "$out"
 
+  # A read or a write a few bytes outside an image goes unnoticed in every
+  # other job unless it happens to end the process. Here OpenImageIO and the
+  # shims are compiled with AddressSanitizer, which reports it and fails.
+  #
+  # The two versions are the ones that still need this crate's guards. The
+  # container is for its packages: OpenImageIO 3.1 and later need OpenColorIO
+  # 2.3, and the ubuntu-24.04 runner has 2.1.
+  memory:
+    name: Memory checks / OIIO ${{ matrix.oiio }}
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - oiio: 3.1.14.1
+            commit: 559efc6f3cbddfec25c7bcca177c9f0c656f6da8
+          - oiio: 3.2.1.2
+            commit: 5c4408f545f1da5f30102c5f1c7151dbd9faf522
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install packages
+        run: |
+          apt-get update -q
+          apt-get install -qy --no-install-recommends \
+            ca-certificates cmake curl g++ git ninja-build pkg-config zstd \
+            libfmt-dev libgif-dev libimath-dev libjpeg-turbo8-dev \
+            libopencolorio-dev libopenexr-dev libopenjp2-7-dev libpng-dev \
+            libtiff-dev libwebp-dev robin-map-dev zlib1g-dev
+
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          toolchain: 1.95.0
+
+      - name: Cache the instrumented OpenImageIO
+        id: library
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/oiio
+          key: asan-ubuntu-26.04-${{ matrix.commit }}-${{ hashFiles('.github/ci/sanitized_oiio.sh') }}
+
+      # Ubuntu installs OpenColorIO's CMake files one folder higher than they
+      # expect, so the include folder they work out does not exist. The build
+      # reads a copy that names /usr.
+      - name: Build OpenImageIO with AddressSanitizer
+        if: steps.library.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git init --quiet /tmp/oiio
+          git -C /tmp/oiio fetch --quiet --depth 1 \
+            https://github.com/AcademySoftwareFoundation/OpenImageIO \
+            ${{ matrix.commit }}
+          git -C /tmp/oiio checkout --quiet FETCH_HEAD
+          mkdir /tmp/ocio
+          cp /usr/share/cmake/OpenColorIO*.cmake /tmp/ocio/
+          sed -i 's|\${_IMPORT_PREFIX}|/usr|g' /tmp/ocio/OpenColorIOTargets*.cmake
+          OIIO_CMAKE_ARGS=-DOpenColorIO_DIR=/tmp/ocio \
+            bash .github/ci/sanitized_oiio.sh build /tmp/oiio /opt/oiio
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: asan-ubuntu-26.04-oiio-${{ matrix.oiio }}
+
+      - name: Run the tests
+        run: bash .github/ci/sanitized_oiio.sh test /opt/oiio
+
   # Not on a push to main, which carries what the pull request has already
   # tested. GitHub gives a macOS job up when no machine takes it for fifteen
   # minutes and reports the run as failed, which kept main red with nothing
@@ -633,6 +709,7 @@ jobs:
       - dependencies
       - semver
       - linux
+      - memory
       - macos
       - viewer
       - windows
