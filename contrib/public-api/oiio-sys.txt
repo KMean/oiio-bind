@@ -1,0 +1,923 @@
+pub mod oiio_sys
+pub mod oiio_sys::color
+#[repr(C)] pub struct oiio_sys::color::ColorConfig
+impl cxx::extern_type::ExternType for oiio_sys::color::ColorConfig
+pub type oiio_sys::color::ColorConfig::Kind = cxx::extern_type::kind::Opaque
+impl cxx::unique_ptr::UniquePtrTarget for oiio_sys::color::ColorConfig
+impl !core::marker::Send for oiio_sys::color::ColorConfig
+impl !core::marker::Sync for oiio_sys::color::ColorConfig
+pub fn oiio_sys::color::colorconfig_color_space_for_role(&oiio_sys::color::ColorConfig, &str) -> alloc::string::String
+pub fn oiio_sys::color::colorconfig_color_space_index(&oiio_sys::color::ColorConfig, &str) -> i32
+pub fn oiio_sys::color::colorconfig_color_space_names(&oiio_sys::color::ColorConfig) -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio_sys::color::colorconfig_default() -> cxx::unique_ptr::UniquePtr<oiio_sys::color::ColorConfig>
+pub fn oiio_sys::color::colorconfig_from_file(&str) -> cxx::unique_ptr::UniquePtr<oiio_sys::color::ColorConfig>
+pub fn oiio_sys::color::colorconfig_geterror(&oiio_sys::color::ColorConfig) -> alloc::string::String
+pub fn oiio_sys::color::colorconfig_name(&oiio_sys::color::ColorConfig) -> alloc::string::String
+pub fn oiio_sys::color::colorconfig_role_names(&oiio_sys::color::ColorConfig) -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio_sys::color::colorconfig_supports_opencolorio() -> bool
+pub mod oiio_sys::deepdata
+#[repr(C)] pub struct oiio_sys::deepdata::DeepData
+impl cxx::extern_type::ExternType for oiio_sys::deepdata::DeepData
+pub type oiio_sys::deepdata::DeepData::Kind = cxx::extern_type::kind::Opaque
+impl cxx::unique_ptr::UniquePtrTarget for oiio_sys::deepdata::DeepData
+impl !core::marker::Send for oiio_sys::deepdata::DeepData
+impl !core::marker::Sync for oiio_sys::deepdata::DeepData
+pub fn oiio_sys::deepdata::deepdata_a_channel(&oiio_sys::deepdata::DeepData) -> i32
+pub fn oiio_sys::deepdata::deepdata_ab_channel(&oiio_sys::deepdata::DeepData) -> i32
+pub fn oiio_sys::deepdata::deepdata_ag_channel(&oiio_sys::deepdata::DeepData) -> i32
+pub fn oiio_sys::deepdata::deepdata_all_channeltypes(&oiio_sys::deepdata::DeepData) -> &[oiio_sys::deepdata::TypeDesc]
+pub fn oiio_sys::deepdata::deepdata_all_data(&oiio_sys::deepdata::DeepData) -> &[core::ffi::primitives::c_char]
+pub fn oiio_sys::deepdata::deepdata_all_samples(&oiio_sys::deepdata::DeepData) -> &[u32]
+pub fn oiio_sys::deepdata::deepdata_allocated(&oiio_sys::deepdata::DeepData) -> bool
+pub fn oiio_sys::deepdata::deepdata_ar_channel(&oiio_sys::deepdata::DeepData) -> i32
+pub fn oiio_sys::deepdata::deepdata_capacity(&oiio_sys::deepdata::DeepData, i64) -> i32
+pub fn oiio_sys::deepdata::deepdata_channelname(&oiio_sys::deepdata::DeepData, i32) -> alloc::string::String
+pub fn oiio_sys::deepdata::deepdata_channels(&oiio_sys::deepdata::DeepData) -> i32
+pub fn oiio_sys::deepdata::deepdata_channelsize(&oiio_sys::deepdata::DeepData, i32) -> usize
+pub fn oiio_sys::deepdata::deepdata_channeltype(&oiio_sys::deepdata::DeepData, i32) -> oiio_sys::deepdata::TypeDesc
+pub fn oiio_sys::deepdata::deepdata_clear(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>)
+pub fn oiio_sys::deepdata::deepdata_clone(&oiio_sys::deepdata::DeepData) -> cxx::unique_ptr::UniquePtr<oiio_sys::deepdata::DeepData>
+pub fn oiio_sys::deepdata::deepdata_clone_with_channeltypes(&oiio_sys::deepdata::DeepData, &[oiio_sys::deepdata::TypeDesc]) -> cxx::unique_ptr::UniquePtr<oiio_sys::deepdata::DeepData>
+pub fn oiio_sys::deepdata::deepdata_copy_deep_pixel(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, &oiio_sys::deepdata::DeepData, i64) -> bool
+pub fn oiio_sys::deepdata::deepdata_copy_deep_sample(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, &oiio_sys::deepdata::DeepData, i64, i32) -> bool
+pub fn oiio_sys::deepdata::deepdata_data_ptr(&oiio_sys::deepdata::DeepData, i64, i32, i32) -> *const u8
+pub fn oiio_sys::deepdata::deepdata_deep_value(&oiio_sys::deepdata::DeepData, i64, i32, i32) -> f32
+pub fn oiio_sys::deepdata::deepdata_deep_value_uint(&oiio_sys::deepdata::DeepData, i64, i32, i32) -> u32
+pub fn oiio_sys::deepdata::deepdata_default() -> cxx::unique_ptr::UniquePtr<oiio_sys::deepdata::DeepData>
+pub fn oiio_sys::deepdata::deepdata_erase_samples(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, i32)
+pub fn oiio_sys::deepdata::deepdata_free(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>)
+pub fn oiio_sys::deepdata::deepdata_get_pointers(&oiio_sys::deepdata::DeepData, &mut [*mut u8]) -> usize
+pub fn oiio_sys::deepdata::deepdata_init(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, &[oiio_sys::deepdata::TypeDesc], &[alloc::string::String])
+pub fn oiio_sys::deepdata::deepdata_init_from_spec(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, &oiio_sys::deepdata::ImageSpec, &mut alloc::string::String) -> bool
+pub fn oiio_sys::deepdata::deepdata_initialized(&oiio_sys::deepdata::DeepData) -> bool
+pub fn oiio_sys::deepdata::deepdata_insert_samples(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, i32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::deepdata::deepdata_layer_alpha_conflict(&oiio_sys::deepdata::DeepData, &oiio_sys::deepdata::DeepData, i64, i32, f32) -> alloc::string::String
+pub fn oiio_sys::deepdata::deepdata_merge_deep_pixels(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, &oiio_sys::deepdata::DeepData, i32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::deepdata::deepdata_merge_layer_alpha_conflict(&oiio_sys::deepdata::DeepData, i64, &oiio_sys::deepdata::DeepData, i64) -> alloc::string::String
+pub fn oiio_sys::deepdata::deepdata_merge_overlaps(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64)
+pub fn oiio_sys::deepdata::deepdata_mut_data_ptr(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, i32) -> *mut u8
+pub fn oiio_sys::deepdata::deepdata_new_from_spec(&oiio_sys::deepdata::ImageSpec) -> cxx::unique_ptr::UniquePtr<oiio_sys::deepdata::DeepData>
+pub fn oiio_sys::deepdata::deepdata_occlusion_cull(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64)
+pub fn oiio_sys::deepdata::deepdata_occlusion_cull_depends_on_order(&oiio_sys::deepdata::DeepData, i64) -> bool
+pub fn oiio_sys::deepdata::deepdata_opaque_z(&oiio_sys::deepdata::DeepData, i64) -> f32
+pub fn oiio_sys::deepdata::deepdata_opaque_z_depends_on_order(&oiio_sys::deepdata::DeepData, i64) -> bool
+pub fn oiio_sys::deepdata::deepdata_pixels(&oiio_sys::deepdata::DeepData) -> i64
+pub fn oiio_sys::deepdata::deepdata_same_channeltypes(&oiio_sys::deepdata::DeepData, &oiio_sys::deepdata::DeepData) -> bool
+pub fn oiio_sys::deepdata::deepdata_samples(&oiio_sys::deepdata::DeepData, i64) -> i32
+pub fn oiio_sys::deepdata::deepdata_samplesize(&oiio_sys::deepdata::DeepData) -> usize
+pub fn oiio_sys::deepdata::deepdata_set_all_samples(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, &[u32], &mut alloc::string::String) -> bool
+pub fn oiio_sys::deepdata::deepdata_set_capacity(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::deepdata::deepdata_set_deep_value(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, i32, f32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::deepdata::deepdata_set_deep_value_uint(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, i32, u32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::deepdata::deepdata_set_samples(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, i32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::deepdata::deepdata_sort(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64)
+pub fn oiio_sys::deepdata::deepdata_split(core::pin::Pin<&mut oiio_sys::deepdata::DeepData>, i64, f32) -> bool
+pub fn oiio_sys::deepdata::deepdata_z_back_channel(&oiio_sys::deepdata::DeepData) -> i32
+pub fn oiio_sys::deepdata::deepdata_z_channel(&oiio_sys::deepdata::DeepData) -> i32
+pub type oiio_sys::deepdata::ImageSpec = oiio_sys::imageio::ImageSpec
+pub type oiio_sys::deepdata::TypeDesc = oiio_sys::typedesc::TypeDesc
+pub mod oiio_sys::filesystem
+#[repr(C)] pub struct oiio_sys::filesystem::IOProxy
+impl cxx::extern_type::ExternType for oiio_sys::filesystem::IOProxy
+pub type oiio_sys::filesystem::IOProxy::Kind = cxx::extern_type::kind::Opaque
+impl cxx::unique_ptr::UniquePtrTarget for oiio_sys::filesystem::IOProxy
+impl !core::marker::Send for oiio_sys::filesystem::IOProxy
+impl !core::marker::Sync for oiio_sys::filesystem::IOProxy
+pub fn oiio_sys::filesystem::ioproxy_close(core::pin::Pin<&mut oiio_sys::filesystem::IOProxy>)
+pub unsafe fn oiio_sys::filesystem::ioproxy_memreader_new(&[u8]) -> cxx::unique_ptr::UniquePtr<oiio_sys::filesystem::IOProxy>
+pub fn oiio_sys::filesystem::ioproxy_proxytype(&oiio_sys::filesystem::IOProxy) -> &str
+pub fn oiio_sys::filesystem::ioproxy_size(&oiio_sys::filesystem::IOProxy) -> u64
+pub fn oiio_sys::filesystem::ioproxy_vecoutput_bytes(&oiio_sys::filesystem::IOProxy) -> alloc::vec::Vec<u8>
+pub fn oiio_sys::filesystem::ioproxy_vecoutput_new() -> cxx::unique_ptr::UniquePtr<oiio_sys::filesystem::IOProxy>
+pub mod oiio_sys::imagebuf
+#[repr(i32)] pub enum oiio_sys::imagebuf::IBStorage
+pub oiio_sys::imagebuf::IBStorage::APPBUFFER
+pub oiio_sys::imagebuf::IBStorage::IMAGECACHE
+pub oiio_sys::imagebuf::IBStorage::LOCALBUFFER
+pub oiio_sys::imagebuf::IBStorage::UNINITIALIZED
+impl cxx::extern_type::ExternType for oiio_sys::imagebuf::IBStorage
+pub type oiio_sys::imagebuf::IBStorage::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::I, cxx::B, cxx::S, cxx::t, cxx::o, cxx::r, cxx::a, cxx::g, cxx::e)
+pub type oiio_sys::imagebuf::IBStorage::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imagebuf::IBStorage
+impl core::marker::Sync for oiio_sys::imagebuf::IBStorage
+#[repr(i32)] pub enum oiio_sys::imagebuf::InitializePixels
+pub oiio_sys::imagebuf::InitializePixels::No = 0
+pub oiio_sys::imagebuf::InitializePixels::Yes = 1
+impl cxx::extern_type::ExternType for oiio_sys::imagebuf::InitializePixels
+pub type oiio_sys::imagebuf::InitializePixels::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::I, cxx::n, cxx::i, cxx::t, cxx::i, cxx::a, cxx::l, cxx::i, cxx::z, cxx::e, cxx::P, cxx::i, cxx::x, cxx::e, cxx::l, cxx::s)
+pub type oiio_sys::imagebuf::InitializePixels::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imagebuf::InitializePixels
+impl core::marker::Sync for oiio_sys::imagebuf::InitializePixels
+#[repr(i32)] pub enum oiio_sys::imagebuf::WrapMode
+pub oiio_sys::imagebuf::WrapMode::WrapBlack
+pub oiio_sys::imagebuf::WrapMode::WrapClamp
+pub oiio_sys::imagebuf::WrapMode::WrapDefault
+pub oiio_sys::imagebuf::WrapMode::WrapMirror
+pub oiio_sys::imagebuf::WrapMode::WrapPeriodic
+pub oiio_sys::imagebuf::WrapMode::_WrapLast
+impl cxx::extern_type::ExternType for oiio_sys::imagebuf::WrapMode
+pub type oiio_sys::imagebuf::WrapMode::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::W, cxx::r, cxx::a, cxx::p, cxx::M, cxx::o, cxx::d, cxx::e)
+pub type oiio_sys::imagebuf::WrapMode::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imagebuf::WrapMode
+impl core::marker::Sync for oiio_sys::imagebuf::WrapMode
+#[repr(C)] pub struct oiio_sys::imagebuf::ImageBuf
+impl cxx::extern_type::ExternType for oiio_sys::imagebuf::ImageBuf
+pub type oiio_sys::imagebuf::ImageBuf::Kind = cxx::extern_type::kind::Opaque
+impl cxx::shared_ptr::SharedPtrTarget for oiio_sys::imagebuf::ImageBuf
+impl cxx::unique_ptr::UniquePtrTarget for oiio_sys::imagebuf::ImageBuf
+impl !core::marker::Send for oiio_sys::imagebuf::ImageBuf
+impl !core::marker::Sync for oiio_sys::imagebuf::ImageBuf
+#[repr(C)] pub struct oiio_sys::imagebuf::ImageBufIteratorBase
+impl cxx::extern_type::ExternType for oiio_sys::imagebuf::ImageBufIteratorBase
+pub type oiio_sys::imagebuf::ImageBufIteratorBase::Kind = cxx::extern_type::kind::Opaque
+impl !core::marker::Send for oiio_sys::imagebuf::ImageBufIteratorBase
+impl !core::marker::Sync for oiio_sys::imagebuf::ImageBufIteratorBase
+pub fn oiio_sys::imagebuf::imagebuf_cachedpixels(&oiio_sys::imagebuf::ImageBuf) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_clear_thumbnail(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>)
+pub fn oiio_sys::imagebuf::imagebuf_clone_checked(&oiio_sys::imagebuf::ImageBuf, &mut alloc::string::String) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagebuf::ImageBuf>
+pub fn oiio_sys::imagebuf::imagebuf_contains_roi(&oiio_sys::imagebuf::ImageBuf, oiio_sys::imagebuf::ROI) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_contiguous(&oiio_sys::imagebuf::ImageBuf) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_copy(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ImageBuf, oiio_sys::imagebuf::TypeDesc) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_copy_deep_pixel(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, &oiio_sys::imagebuf::ImageBuf, i32, i32, i32) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_copy_metadata(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ImageBuf)
+pub fn oiio_sys::imagebuf::imagebuf_copy_pixels(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ImageBuf) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_copy_to_imagebuf(&oiio_sys::imagebuf::ImageBuf, oiio_sys::imagebuf::TypeDesc) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagebuf::ImageBuf>
+pub fn oiio_sys::imagebuf::imagebuf_deep(&oiio_sys::imagebuf::ImageBuf) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_deep_erase_samples(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, i32, i32)
+pub fn oiio_sys::imagebuf::imagebuf_deep_insert_samples(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, i32, i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebuf::imagebuf_deep_pixel_ptr(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32, i32, i32) -> *const u8
+pub fn oiio_sys::imagebuf::imagebuf_deep_samples(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_deep_value(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32, i32, i32) -> f32
+pub fn oiio_sys::imagebuf::imagebuf_deep_value_uint(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32, i32, i32) -> u32
+pub unsafe fn oiio_sys::imagebuf::imagebuf_deepdata(&oiio_sys::imagebuf::ImageBuf) -> *const oiio_sys::imagebuf::DeepData
+pub unsafe fn oiio_sys::imagebuf::imagebuf_deepdata_mut(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>) -> *mut oiio_sys::imagebuf::DeepData
+pub fn oiio_sys::imagebuf::imagebuf_default() -> cxx::unique_ptr::UniquePtr<oiio_sys::imagebuf::ImageBuf>
+pub fn oiio_sys::imagebuf::imagebuf_error(&oiio_sys::imagebuf::ImageBuf, &str)
+pub fn oiio_sys::imagebuf::imagebuf_file_format_name(&oiio_sys::imagebuf::ImageBuf) -> &str
+pub unsafe fn oiio_sys::imagebuf::imagebuf_get_pixels(&oiio_sys::imagebuf::ImageBuf, oiio_sys::imagebuf::ROI, oiio_sys::imagebuf::TypeDesc, *mut u8, i64, i64, i64) -> bool
+pub unsafe fn oiio_sys::imagebuf::imagebuf_get_pixels_span(&oiio_sys::imagebuf::ImageBuf, &oiio_sys::imagebuf::ROI, oiio_sys::imagebuf::TypeDesc, &mut [u8]) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_get_thumbnail(&oiio_sys::imagebuf::ImageBuf) -> cxx::shared_ptr::SharedPtr<oiio_sys::imagebuf::ImageBuf>
+pub fn oiio_sys::imagebuf::imagebuf_getchannel(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32, i32, oiio_sys::imagebuf::WrapMode) -> f32
+pub fn oiio_sys::imagebuf::imagebuf_geterror(&oiio_sys::imagebuf::ImageBuf, bool) -> alloc::string::String
+pub unsafe fn oiio_sys::imagebuf::imagebuf_getpixel(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32, *mut f32, i32, oiio_sys::imagebuf::WrapMode)
+pub fn oiio_sys::imagebuf::imagebuf_has_error(&oiio_sys::imagebuf::ImageBuf) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_has_thumbnail(&oiio_sys::imagebuf::ImageBuf) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_imagecache(&oiio_sys::imagebuf::ImageBuf) -> cxx::shared_ptr::SharedPtr<oiio_sys::imagebuf::ImageCache>
+pub fn oiio_sys::imagebuf::imagebuf_init_spec(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &str, i32, i32) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_initialized(&oiio_sys::imagebuf::ImageBuf) -> bool
+pub unsafe fn oiio_sys::imagebuf::imagebuf_interppixel(&oiio_sys::imagebuf::ImageBuf, f32, f32, *mut f32, oiio_sys::imagebuf::WrapMode)
+pub unsafe fn oiio_sys::imagebuf::imagebuf_interppixel_NDC(&oiio_sys::imagebuf::ImageBuf, f32, f32, *mut f32, oiio_sys::imagebuf::WrapMode)
+pub unsafe fn oiio_sys::imagebuf::imagebuf_interppixel_bicubic(&oiio_sys::imagebuf::ImageBuf, f32, f32, *mut f32, oiio_sys::imagebuf::WrapMode)
+pub unsafe fn oiio_sys::imagebuf::imagebuf_interppixel_bicubic_NDC(&oiio_sys::imagebuf::ImageBuf, f32, f32, *mut f32, oiio_sys::imagebuf::WrapMode)
+pub fn oiio_sys::imagebuf::imagebuf_iterator_clear_error(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBufIteratorBase>)
+pub fn oiio_sys::imagebuf::imagebuf_iterator_deep_samples(&oiio_sys::imagebuf::ImageBufIteratorBase) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_iterator_deep_value(&oiio_sys::imagebuf::ImageBufIteratorBase, i32, i32) -> f32
+pub fn oiio_sys::imagebuf::imagebuf_iterator_deep_value_uint(&oiio_sys::imagebuf::ImageBufIteratorBase, i32, i32) -> u32
+pub fn oiio_sys::imagebuf::imagebuf_iterator_done(&oiio_sys::imagebuf::ImageBufIteratorBase) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_iterator_exists(&oiio_sys::imagebuf::ImageBufIteratorBase) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_iterator_has_error(&oiio_sys::imagebuf::ImageBufIteratorBase) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_iterator_localpixels(&oiio_sys::imagebuf::ImageBufIteratorBase) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_iterator_next(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBufIteratorBase>)
+pub fn oiio_sys::imagebuf::imagebuf_iterator_pos(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBufIteratorBase>, i32, i32, i32)
+pub fn oiio_sys::imagebuf::imagebuf_iterator_range(&oiio_sys::imagebuf::ImageBufIteratorBase) -> oiio_sys::imagebuf::ROI
+pub unsafe fn oiio_sys::imagebuf::imagebuf_iterator_rawptr(&oiio_sys::imagebuf::ImageBufIteratorBase) -> *const u8
+pub fn oiio_sys::imagebuf::imagebuf_iterator_rerange(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBufIteratorBase>, i32, i32, i32, i32, i32, i32, oiio_sys::imagebuf::WrapMode)
+pub fn oiio_sys::imagebuf::imagebuf_iterator_valid(&oiio_sys::imagebuf::ImageBufIteratorBase) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_iterator_valid_coordianates(&oiio_sys::imagebuf::ImageBufIteratorBase, i32, i32, i32) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_iterator_wrap(&oiio_sys::imagebuf::ImageBufIteratorBase) -> oiio_sys::imagebuf::WrapMode
+pub fn oiio_sys::imagebuf::imagebuf_iterator_x(&oiio_sys::imagebuf::ImageBufIteratorBase) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_iterator_y(&oiio_sys::imagebuf::ImageBufIteratorBase) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_iterator_z(&oiio_sys::imagebuf::ImageBufIteratorBase) -> i32
+pub unsafe fn oiio_sys::imagebuf::imagebuf_localpixels(&oiio_sys::imagebuf::ImageBuf) -> *const u8
+pub unsafe fn oiio_sys::imagebuf::imagebuf_localpixels_mut(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>) -> *mut u8
+pub fn oiio_sys::imagebuf::imagebuf_lock(&oiio_sys::imagebuf::ImageBuf)
+pub fn oiio_sys::imagebuf::imagebuf_make_writeable(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, bool) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_merge_metadata(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ImageBuf, bool, &str, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_miplevel(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_name(&oiio_sys::imagebuf::ImageBuf) -> &str
+pub fn oiio_sys::imagebuf::imagebuf_nativespec(&oiio_sys::imagebuf::ImageBuf) -> &oiio_sys::imagebuf::ImageSpec
+pub fn oiio_sys::imagebuf::imagebuf_nchannels(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub unsafe fn oiio_sys::imagebuf::imagebuf_new_from_buffer(&oiio_sys::imagebuf::ImageSpec, *mut u8, i64, i64, i64) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagebuf::ImageBuf>
+pub unsafe fn oiio_sys::imagebuf::imagebuf_new_from_file(&str, i32, i32, cxx::shared_ptr::SharedPtr<oiio_sys::imagebuf::ImageCache>, *const oiio_sys::imagebuf::ImageSpec, *mut oiio_sys::imagebuf::IOProxy) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagebuf::ImageBuf>
+pub fn oiio_sys::imagebuf::imagebuf_new_from_spec(&oiio_sys::imagebuf::ImageSpec, oiio_sys::imagebuf::InitializePixels) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagebuf::ImageBuf>
+pub fn oiio_sys::imagebuf::imagebuf_new_from_spec_checked(&oiio_sys::imagebuf::ImageSpec, &mut alloc::string::String) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagebuf::ImageBuf>
+pub fn oiio_sys::imagebuf::imagebuf_nmiplevels(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_nsubimages(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_orientation(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_oriented_full_height(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_oriented_full_width(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_oriented_full_x(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_oriented_full_y(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_oriented_height(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_oriented_width(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_oriented_x(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_oriented_y(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_pixel_stride(&oiio_sys::imagebuf::ImageBuf) -> i64
+pub unsafe fn oiio_sys::imagebuf::imagebuf_pixeladdr(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32, i32) -> *const u8
+pub unsafe fn oiio_sys::imagebuf::imagebuf_pixeladdr_mut(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32, i32) -> *mut u8
+pub fn oiio_sys::imagebuf::imagebuf_pixelindex(&oiio_sys::imagebuf::ImageBuf, i32, i32, i32, bool) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_pixels_valid(&oiio_sys::imagebuf::ImageBuf) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_pixeltype(&oiio_sys::imagebuf::ImageBuf) -> oiio_sys::imagebuf::TypeDesc
+pub fn oiio_sys::imagebuf::imagebuf_read(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, bool, oiio_sys::imagebuf::TypeDesc) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_read_subset(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, i32, bool, oiio_sys::imagebuf::TypeDesc) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_reset(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>)
+pub unsafe fn oiio_sys::imagebuf::imagebuf_reset_from_buffer(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ImageSpec, *mut u8, i64, i64, i64)
+pub unsafe fn oiio_sys::imagebuf::imagebuf_reset_from_file(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &str, i32, i32, cxx::shared_ptr::SharedPtr<oiio_sys::imagebuf::ImageCache>, *const oiio_sys::imagebuf::ImageSpec, *mut oiio_sys::imagebuf::IOProxy)
+pub fn oiio_sys::imagebuf::imagebuf_reset_from_spec(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ImageSpec, oiio_sys::imagebuf::InitializePixels)
+pub fn oiio_sys::imagebuf::imagebuf_roi(&oiio_sys::imagebuf::ImageBuf) -> oiio_sys::imagebuf::ROI
+pub fn oiio_sys::imagebuf::imagebuf_roi_full(&oiio_sys::imagebuf::ImageBuf) -> oiio_sys::imagebuf::ROI
+pub fn oiio_sys::imagebuf::imagebuf_scanline_stride(&oiio_sys::imagebuf::ImageBuf) -> i64
+pub fn oiio_sys::imagebuf::imagebuf_set_deep_samples(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, i32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_set_deep_value(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, i32, i32, f32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_set_deep_value_uint(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, i32, i32, u32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_set_full(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, i32, i32, i32)
+pub fn oiio_sys::imagebuf::imagebuf_set_orientation(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32)
+pub fn oiio_sys::imagebuf::imagebuf_set_origin(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32)
+pub unsafe fn oiio_sys::imagebuf::imagebuf_set_pixels(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, oiio_sys::imagebuf::ROI, oiio_sys::imagebuf::TypeDesc, *const u8, i64, i64, i64) -> bool
+pub unsafe fn oiio_sys::imagebuf::imagebuf_set_pixels_span(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ROI, oiio_sys::imagebuf::TypeDesc, &[u8]) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_set_roi_full(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ROI)
+pub fn oiio_sys::imagebuf::imagebuf_set_threads(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32)
+pub fn oiio_sys::imagebuf::imagebuf_set_thumbnail(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &oiio_sys::imagebuf::ImageBuf)
+pub fn oiio_sys::imagebuf::imagebuf_set_write_format(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, oiio_sys::imagebuf::TypeDesc)
+pub fn oiio_sys::imagebuf::imagebuf_set_write_format_from_channel_names(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &[oiio_sys::imagebuf::TypeDesc])
+pub unsafe fn oiio_sys::imagebuf::imagebuf_set_write_ioproxy(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, *mut oiio_sys::imagebuf::IOProxy)
+pub fn oiio_sys::imagebuf::imagebuf_set_write_tiles(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32)
+pub fn oiio_sys::imagebuf::imagebuf_setpixel(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, &[f32])
+pub fn oiio_sys::imagebuf::imagebuf_setpixel_i(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, &[f32])
+pub unsafe fn oiio_sys::imagebuf::imagebuf_setpixel_with_coordinates(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, i32, i32, i32, *const f32, i32)
+pub fn oiio_sys::imagebuf::imagebuf_spec(&oiio_sys::imagebuf::ImageBuf) -> &oiio_sys::imagebuf::ImageSpec
+pub fn oiio_sys::imagebuf::imagebuf_specmod(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>) -> core::pin::Pin<&mut oiio_sys::imagebuf::ImageSpec>
+pub fn oiio_sys::imagebuf::imagebuf_storage(&oiio_sys::imagebuf::ImageBuf) -> oiio_sys::imagebuf::IBStorage
+pub fn oiio_sys::imagebuf::imagebuf_subimage(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_swap(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>)
+pub fn oiio_sys::imagebuf::imagebuf_threads(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_unlock(&oiio_sys::imagebuf::ImageBuf)
+pub fn oiio_sys::imagebuf::imagebuf_write(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, &str, oiio_sys::imagebuf::TypeDesc, &str) -> bool
+pub unsafe fn oiio_sys::imagebuf::imagebuf_write_to_imageoutput(core::pin::Pin<&mut oiio_sys::imagebuf::ImageBuf>, *mut oiio_sys::imagebuf::ImageOutput) -> bool
+pub fn oiio_sys::imagebuf::imagebuf_xbegin(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_xend(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_xmax(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_xmin(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_ybegin(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_yend(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_ymax(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_ymin(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_z_stride(&oiio_sys::imagebuf::ImageBuf) -> i64
+pub fn oiio_sys::imagebuf::imagebuf_zbegin(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_zend(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_zmax(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::imagebuf_zmin(&oiio_sys::imagebuf::ImageBuf) -> i32
+pub fn oiio_sys::imagebuf::wrapmode_from_string(&str) -> oiio_sys::imagebuf::WrapMode
+pub type oiio_sys::imagebuf::DeepData = oiio_sys::imageio::DeepData
+pub type oiio_sys::imagebuf::IOProxy = oiio_sys::filesystem::IOProxy
+pub type oiio_sys::imagebuf::ImageCache = oiio_sys::imagecache::ImageCache
+pub type oiio_sys::imagebuf::ImageOutput = oiio_sys::imageio::ImageOutput
+pub type oiio_sys::imagebuf::ImageSpec = oiio_sys::imageio::ImageSpec
+pub type oiio_sys::imagebuf::ROI = oiio_sys::imageio::ROI
+pub type oiio_sys::imagebuf::TypeDesc = oiio_sys::typedesc::TypeDesc
+pub mod oiio_sys::imagebufalgo
+#[repr(C)] pub struct oiio_sys::imagebufalgo::CompareSummary
+pub oiio_sys::imagebufalgo::CompareSummary::failed: bool
+pub oiio_sys::imagebufalgo::CompareSummary::failures: u64
+pub oiio_sys::imagebufalgo::CompareSummary::max_channel: i32
+pub oiio_sys::imagebufalgo::CompareSummary::max_error: f64
+pub oiio_sys::imagebufalgo::CompareSummary::max_x: i32
+pub oiio_sys::imagebufalgo::CompareSummary::max_y: i32
+pub oiio_sys::imagebufalgo::CompareSummary::max_z: i32
+pub oiio_sys::imagebufalgo::CompareSummary::mean_error: f64
+pub oiio_sys::imagebufalgo::CompareSummary::peak_signal_to_noise_ratio: f64
+pub oiio_sys::imagebufalgo::CompareSummary::root_mean_square_error: f64
+pub oiio_sys::imagebufalgo::CompareSummary::warnings: u64
+impl core::clone::Clone for oiio_sys::imagebufalgo::CompareSummary
+pub fn oiio_sys::imagebufalgo::CompareSummary::clone(&self) -> Self
+impl core::cmp::PartialEq for oiio_sys::imagebufalgo::CompareSummary
+pub fn oiio_sys::imagebufalgo::CompareSummary::eq(&self, &oiio_sys::imagebufalgo::CompareSummary) -> bool
+impl core::fmt::Debug for oiio_sys::imagebufalgo::CompareSummary
+pub fn oiio_sys::imagebufalgo::CompareSummary::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio_sys::imagebufalgo::CompareSummary
+impl cxx::extern_type::ExternType for oiio_sys::imagebufalgo::CompareSummary
+pub type oiio_sys::imagebufalgo::CompareSummary::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imagebufalgo::CompareSummary
+impl core::marker::Sync for oiio_sys::imagebufalgo::CompareSummary
+#[repr(C)] pub struct oiio_sys::imagebufalgo::PixelStatistics
+pub oiio_sys::imagebufalgo::PixelStatistics::average: alloc::vec::Vec<f32>
+pub oiio_sys::imagebufalgo::PixelStatistics::error: alloc::string::String
+pub oiio_sys::imagebufalgo::PixelStatistics::finite_count: alloc::vec::Vec<u64>
+pub oiio_sys::imagebufalgo::PixelStatistics::infinite_count: alloc::vec::Vec<u64>
+pub oiio_sys::imagebufalgo::PixelStatistics::max: alloc::vec::Vec<f32>
+pub oiio_sys::imagebufalgo::PixelStatistics::min: alloc::vec::Vec<f32>
+pub oiio_sys::imagebufalgo::PixelStatistics::nan_count: alloc::vec::Vec<u64>
+pub oiio_sys::imagebufalgo::PixelStatistics::ok: bool
+pub oiio_sys::imagebufalgo::PixelStatistics::standard_deviation: alloc::vec::Vec<f32>
+impl core::clone::Clone for oiio_sys::imagebufalgo::PixelStatistics
+pub fn oiio_sys::imagebufalgo::PixelStatistics::clone(&self) -> Self
+impl core::default::Default for oiio_sys::imagebufalgo::PixelStatistics
+pub fn oiio_sys::imagebufalgo::PixelStatistics::default() -> Self
+impl core::fmt::Debug for oiio_sys::imagebufalgo::PixelStatistics
+pub fn oiio_sys::imagebufalgo::PixelStatistics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl cxx::extern_type::ExternType for oiio_sys::imagebufalgo::PixelStatistics
+pub type oiio_sys::imagebufalgo::PixelStatistics::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imagebufalgo::PixelStatistics
+impl core::marker::Sync for oiio_sys::imagebufalgo::PixelStatistics
+#[repr(C)] pub struct oiio_sys::imagebufalgo::RangeCheckCounts
+pub oiio_sys::imagebufalgo::RangeCheckCounts::high: u64
+pub oiio_sys::imagebufalgo::RangeCheckCounts::in_range: u64
+pub oiio_sys::imagebufalgo::RangeCheckCounts::low: u64
+impl core::clone::Clone for oiio_sys::imagebufalgo::RangeCheckCounts
+pub fn oiio_sys::imagebufalgo::RangeCheckCounts::clone(&self) -> Self
+impl core::cmp::Eq for oiio_sys::imagebufalgo::RangeCheckCounts
+impl core::cmp::PartialEq for oiio_sys::imagebufalgo::RangeCheckCounts
+pub fn oiio_sys::imagebufalgo::RangeCheckCounts::eq(&self, &oiio_sys::imagebufalgo::RangeCheckCounts) -> bool
+impl core::fmt::Debug for oiio_sys::imagebufalgo::RangeCheckCounts
+pub fn oiio_sys::imagebufalgo::RangeCheckCounts::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio_sys::imagebufalgo::RangeCheckCounts
+impl cxx::extern_type::ExternType for oiio_sys::imagebufalgo::RangeCheckCounts
+pub type oiio_sys::imagebufalgo::RangeCheckCounts::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imagebufalgo::RangeCheckCounts
+impl core::marker::Sync for oiio_sys::imagebufalgo::RangeCheckCounts
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_abs(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_absdiff_images(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_add_constant(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_add_images(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_channel_append(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_channel_sum(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_channels(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, &[i32], &[f32], &alloc::vec::Vec<alloc::string::String>, bool, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_checker(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, i32, i32, i32, &[f32], &[f32], i32, i32, i32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_circular_shift(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, i32, i32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_clamp(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &[f32], bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_color_count(&oiio_sys::imagebufalgo::ImageBuf, &mut [u64], &[f32], &[f32], &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_color_map(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, i32, i32, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_color_map_named(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, &str, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_color_range_check(&oiio_sys::imagebufalgo::ImageBuf, &[f32], &[f32], &mut oiio_sys::imagebufalgo::RangeCheckCounts, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_colorconvert(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_colormatrixtransform(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_compare(&oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, f32, f32, f32, f32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> oiio_sys::imagebufalgo::CompareSummary
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_compare_yee(&oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, f32, f32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> oiio_sys::imagebufalgo::CompareSummary
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_complex_to_polar(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_contrast_remap(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &[f32], &[f32], &[f32], &[f32], &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_convolve(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_copy(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, oiio_sys::imagebufalgo::TypeDesc, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_crop(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_cut(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_deep_holdout(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_deep_merge(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_deepen(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, f32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_demosaic(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, &str, &[f32], i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_dilate(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, i32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_div_constant(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_div_images(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_erode(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, i32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_fft(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_fill(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_fill_corners(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &[f32], &[f32], &[f32], &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_fill_vertical(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &[f32], &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_fillholes_pushpull(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_fit(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, f32, &str, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_fix_non_finite(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, &mut i64, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_flatten(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_flip(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_flop(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_histogram(&oiio_sys::imagebufalgo::ImageBuf, i32, i32, f32, f32, bool, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> alloc::vec::Vec<u64>
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ifft(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_invert(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_is_constant_channel(&oiio_sys::imagebufalgo::ImageBuf, i32, f32, f32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_is_constant_color(&oiio_sys::imagebufalgo::ImageBuf, f32, &mut [f32], &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_is_monochrome(&oiio_sys::imagebufalgo::ImageBuf, f32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_laplacian(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_mad_icc(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_mad_ici(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_mad_iic(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_mad_iii(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_make_kernel(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &str, f32, f32, f32, bool) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_make_texture_from_buffer(i32, &oiio_sys::imagebufalgo::ImageBuf, &str, &oiio_sys::imagebufalgo::ImageSpec, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_make_texture_from_file(i32, &str, &str, &oiio_sys::imagebufalgo::ImageSpec, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_max_constant(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_max_images(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_maxchan(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_median_filter(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, i32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_min_constant(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_min_images(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_minchan(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_mul_constant(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_mul_images(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_noise(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &str, f32, f32, bool, i32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_nonzero_region(&oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> oiio_sys::imagebufalgo::ROI
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_normalize(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, f32, f32, f32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociodisplay(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, &str, &str, bool, bool, &str, &str, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociofiletransform(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, bool, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociolook(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, &str, bool, bool, &str, &str, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ocionamedtransform(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, bool, bool, &str, &str, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_over(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_paste(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, i32, i32, i32, i32, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_pixel_hash_sha1(&oiio_sys::imagebufalgo::ImageBuf, &str, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> alloc::string::String
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_pixel_stats(&oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> oiio_sys::imagebufalgo::PixelStatistics
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_polar_to_complex(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_pow(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_premult(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_rangecompress(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_rangeexpand(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_render_box(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, i32, i32, i32, i32, &[f32], bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_render_line(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, i32, i32, i32, i32, &[f32], bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_render_point(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, i32, i32, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_render_text(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, i32, i32, &str, i32, &str, &[f32], i32, i32, i32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_reorient(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_repremult(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_resample(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_resize(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, f32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_rotate(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, f32, bool, f32, f32, &str, f32, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_rotate180(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_rotate270(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_rotate90(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_saturate(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, f32, i32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_scale(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_st_warp(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &str, f32, i32, i32, bool, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_sub_constant(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_sub_images(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_text_size(&str, i32, &str) -> oiio_sys::imagebufalgo::ROI
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_transpose(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_unpremult(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_unsharp_mask(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, f32, f32, f32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_warp(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &str, f32, &str, bool, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_zero(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_zover(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub type oiio_sys::imagebufalgo::ImageBuf = oiio_sys::imagebuf::ImageBuf
+pub type oiio_sys::imagebufalgo::ImageSpec = oiio_sys::imageio::ImageSpec
+pub type oiio_sys::imagebufalgo::ROI = oiio_sys::imageio::ROI
+pub type oiio_sys::imagebufalgo::TypeDesc = oiio_sys::typedesc::TypeDesc
+pub mod oiio_sys::imagecache
+#[repr(C)] pub struct oiio_sys::imagecache::ImageCache
+impl cxx::extern_type::ExternType for oiio_sys::imagecache::ImageCache
+pub type oiio_sys::imagecache::ImageCache::Kind = cxx::extern_type::kind::Opaque
+impl cxx::shared_ptr::SharedPtrTarget for oiio_sys::imagecache::ImageCache
+impl !core::marker::Send for oiio_sys::imagecache::ImageCache
+impl !core::marker::Sync for oiio_sys::imagecache::ImageCache
+#[repr(C)] pub struct oiio_sys::imagecache::ImageHandle
+impl cxx::extern_type::ExternType for oiio_sys::imagecache::ImageHandle
+pub type oiio_sys::imagecache::ImageHandle::Kind = cxx::extern_type::kind::Opaque
+impl !core::marker::Send for oiio_sys::imagecache::ImageHandle
+impl !core::marker::Sync for oiio_sys::imagecache::ImageHandle
+#[repr(C)] pub struct oiio_sys::imagecache::Perthread
+impl cxx::extern_type::ExternType for oiio_sys::imagecache::Perthread
+pub type oiio_sys::imagecache::Perthread::Kind = cxx::extern_type::kind::Opaque
+impl !core::marker::Send for oiio_sys::imagecache::Perthread
+impl !core::marker::Sync for oiio_sys::imagecache::Perthread
+#[repr(C)] pub struct oiio_sys::imagecache::TextureOpt
+impl cxx::extern_type::ExternType for oiio_sys::imagecache::TextureOpt
+pub type oiio_sys::imagecache::TextureOpt::Kind = cxx::extern_type::kind::Opaque
+impl !core::marker::Send for oiio_sys::imagecache::TextureOpt
+impl !core::marker::Sync for oiio_sys::imagecache::TextureOpt
+#[repr(C)] pub struct oiio_sys::imagecache::Tile
+impl cxx::extern_type::ExternType for oiio_sys::imagecache::Tile
+pub type oiio_sys::imagecache::Tile::Kind = cxx::extern_type::kind::Opaque
+impl !core::marker::Send for oiio_sys::imagecache::Tile
+impl !core::marker::Sync for oiio_sys::imagecache::Tile
+pub unsafe fn oiio_sys::imagecache::imagecache_add_tile_from_coordinates(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, i32, i32, i32, i32, i32, oiio_sys::imagecache::TypeDesc, *const u8, i64, i64, i64, bool) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_attribute(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, oiio_sys::imagecache::TypeDesc, *const u8) -> bool
+pub fn oiio_sys::imagecache::imagecache_attribute_double(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, f64) -> bool
+pub fn oiio_sys::imagecache::imagecache_attribute_float(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, f32) -> bool
+pub fn oiio_sys::imagecache::imagecache_attribute_float_with_error(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, f32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imagecache::imagecache_attribute_int(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32) -> bool
+pub fn oiio_sys::imagecache::imagecache_attribute_int_with_error(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imagecache::imagecache_attribute_str(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, &str) -> bool
+pub fn oiio_sys::imagecache::imagecache_close(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str)
+pub fn oiio_sys::imagecache::imagecache_close_all(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>)
+pub fn oiio_sys::imagecache::imagecache_create(bool) -> cxx::shared_ptr::SharedPtr<oiio_sys::imagecache::ImageCache>
+pub unsafe fn oiio_sys::imagecache::imagecache_create_thread_info(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>) -> *mut oiio_sys::imagecache::Perthread
+pub fn oiio_sys::imagecache::imagecache_destroy(cxx::shared_ptr::SharedPtr<oiio_sys::imagecache::ImageCache>, bool)
+pub unsafe fn oiio_sys::imagecache::imagecache_destroy_thread_info(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::Perthread)
+pub unsafe fn oiio_sys::imagecache::imagecache_filename_from_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle) -> alloc::string::String
+pub fn oiio_sys::imagecache::imagecache_get_cache_dimensions_copy(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagecache::ImageSpec>
+pub unsafe fn oiio_sys::imagecache::imagecache_get_image_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, *mut oiio_sys::imagecache::Perthread, *const oiio_sys::imagecache::TextureOpt) -> *mut oiio_sys::imagecache::ImageHandle
+pub unsafe fn oiio_sys::imagecache::imagecache_get_image_info(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, &str, oiio_sys::imagecache::TypeDesc, *mut u8) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_image_info_with_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, i32, i32, &str, oiio_sys::imagecache::TypeDesc, *mut u8) -> bool
+pub fn oiio_sys::imagecache::imagecache_get_image_spec_at_copy_with_error(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, &mut alloc::string::String) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagecache::ImageSpec>
+pub fn oiio_sys::imagecache::imagecache_get_imagespec(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, core::pin::Pin<&mut oiio_sys::imagecache::ImageSpec>, i32, i32, bool) -> bool
+pub fn oiio_sys::imagecache::imagecache_get_imagespec_copy(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagecache::ImageSpec>
+pub fn oiio_sys::imagecache::imagecache_get_imagespec_copy_with_error(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, &mut alloc::string::String) -> cxx::unique_ptr::UniquePtr<oiio_sys::imagecache::ImageSpec>
+pub unsafe fn oiio_sys::imagecache::imagecache_get_imagespec_with_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, core::pin::Pin<&mut oiio_sys::imagecache::ImageSpec>, i32, i32, bool) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_perthread_info(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::Perthread) -> *mut oiio_sys::imagecache::Perthread
+pub unsafe fn oiio_sys::imagecache::imagecache_get_pixels(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, oiio_sys::imagecache::TypeDesc, *const u8, i64, i64, i64, i32, i32) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_pixels_all_channels(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, i32, i32, i32, i32, i32, i32, oiio_sys::imagecache::TypeDesc, *const u8) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_pixels_all_channels_with_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, i32, i32, i32, i32, i32, i32, i32, i32, oiio_sys::imagecache::TypeDesc, *const u8) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_pixels_handle_span_with_error(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, i32, i32, &oiio_sys::imagecache::ROI, oiio_sys::imagecache::TypeDesc, &mut [u8], &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_pixels_span(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, &oiio_sys::imagecache::ROI, oiio_sys::imagecache::TypeDesc, &mut [u8]) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_pixels_span_with_error(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, &oiio_sys::imagecache::ROI, oiio_sys::imagecache::TypeDesc, &mut [u8], &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_pixels_with_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, oiio_sys::imagecache::TypeDesc, *const u8, i64, i64, i64, i32, i32) -> bool
+pub fn oiio_sys::imagecache::imagecache_get_thumbnail(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, core::pin::Pin<&mut oiio_sys::imagecache::ImageBuf>, i32) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_thumbnail_with_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, core::pin::Pin<&mut oiio_sys::imagecache::ImageBuf>, i32) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_get_tile(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, i32, i32, i32, i32, i32) -> *mut oiio_sys::imagecache::Tile
+pub unsafe fn oiio_sys::imagecache::imagecache_get_tile_with_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, i32, i32, i32, i32, i32, i32, i32) -> *mut oiio_sys::imagecache::Tile
+pub unsafe fn oiio_sys::imagecache::imagecache_getattribute(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, oiio_sys::imagecache::TypeDesc, *const u8) -> bool
+pub fn oiio_sys::imagecache::imagecache_getattribute_double(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, &mut f64) -> bool
+pub fn oiio_sys::imagecache::imagecache_getattribute_float(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, &mut f32) -> bool
+pub fn oiio_sys::imagecache::imagecache_getattribute_int(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, &mut i32) -> bool
+pub fn oiio_sys::imagecache::imagecache_getattribute_string(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, core::pin::Pin<&mut cxx::string::CxxString>) -> bool
+pub fn oiio_sys::imagecache::imagecache_getattributetype(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str) -> oiio_sys::imagecache::TypeDesc
+pub fn oiio_sys::imagecache::imagecache_geterror(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, bool) -> alloc::string::String
+pub fn oiio_sys::imagecache::imagecache_getstats(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, i32) -> alloc::string::String
+pub unsafe fn oiio_sys::imagecache::imagecache_good(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_handle_is_deep(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, i32) -> i32
+pub fn oiio_sys::imagecache::imagecache_has_error(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>) -> bool
+pub unsafe fn oiio_sys::imagecache::imagecache_imagespec(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, i32, i32, bool) -> *const oiio_sys::imagecache::ImageSpec
+pub unsafe fn oiio_sys::imagecache::imagecache_imagespec_with_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, *mut oiio_sys::imagecache::Perthread, i32, i32, bool) -> *const oiio_sys::imagecache::ImageSpec
+pub fn oiio_sys::imagecache::imagecache_invalidate(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, &str, bool)
+pub fn oiio_sys::imagecache::imagecache_invalidate_all(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, bool)
+pub unsafe fn oiio_sys::imagecache::imagecache_invalidate_with_handle(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::ImageHandle, bool)
+pub unsafe fn oiio_sys::imagecache::imagecache_release_tile(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::Tile)
+pub fn oiio_sys::imagecache::imagecache_reset_stats(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>)
+pub unsafe fn oiio_sys::imagecache::imagecache_tile_format(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *const oiio_sys::imagecache::Tile) -> oiio_sys::imagecache::TypeDesc
+pub unsafe fn oiio_sys::imagecache::imagecache_tile_pixels(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *mut oiio_sys::imagecache::Tile, &mut oiio_sys::imagecache::TypeDesc) -> *const u8
+pub unsafe fn oiio_sys::imagecache::imagecache_tile_roi(core::pin::Pin<&mut oiio_sys::imagecache::ImageCache>, *const oiio_sys::imagecache::Tile) -> oiio_sys::imagecache::ROI
+pub type oiio_sys::imagecache::ImageBuf = oiio_sys::imageio::ImageBuf
+pub type oiio_sys::imagecache::ImageSpec = oiio_sys::imageio::ImageSpec
+pub type oiio_sys::imagecache::ROI = oiio_sys::imageio::ROI
+pub type oiio_sys::imagecache::TypeDesc = oiio_sys::typedesc::TypeDesc
+pub mod oiio_sys::imageio
+#[repr(i32)] pub enum oiio_sys::imageio::OpenMode
+pub oiio_sys::imageio::OpenMode::AppendMIPLevel
+pub oiio_sys::imageio::OpenMode::AppendSubimage
+pub oiio_sys::imageio::OpenMode::Create
+impl cxx::extern_type::ExternType for oiio_sys::imageio::OpenMode
+pub type oiio_sys::imageio::OpenMode::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::O, cxx::p, cxx::e, cxx::n, cxx::M, cxx::o, cxx::d, cxx::e)
+pub type oiio_sys::imageio::OpenMode::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imageio::OpenMode
+impl core::marker::Sync for oiio_sys::imageio::OpenMode
+#[repr(C)] pub struct oiio_sys::imageio::ExtensionMapItem
+pub oiio_sys::imageio::ExtensionMapItem::key: alloc::string::String
+pub oiio_sys::imageio::ExtensionMapItem::value: alloc::vec::Vec<alloc::string::String>
+impl cxx::extern_type::ExternType for oiio_sys::imageio::ExtensionMapItem
+pub type oiio_sys::imageio::ExtensionMapItem::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imageio::ExtensionMapItem
+impl core::marker::Sync for oiio_sys::imageio::ExtensionMapItem
+#[repr(C)] pub struct oiio_sys::imageio::ImageInput
+impl cxx::extern_type::ExternType for oiio_sys::imageio::ImageInput
+pub type oiio_sys::imageio::ImageInput::Kind = cxx::extern_type::kind::Opaque
+impl cxx::unique_ptr::UniquePtrTarget for oiio_sys::imageio::ImageInput
+impl !core::marker::Send for oiio_sys::imageio::ImageInput
+impl !core::marker::Sync for oiio_sys::imageio::ImageInput
+#[repr(C)] pub struct oiio_sys::imageio::ImageOutput
+impl cxx::extern_type::ExternType for oiio_sys::imageio::ImageOutput
+pub type oiio_sys::imageio::ImageOutput::Kind = cxx::extern_type::kind::Opaque
+impl cxx::unique_ptr::UniquePtrTarget for oiio_sys::imageio::ImageOutput
+impl !core::marker::Send for oiio_sys::imageio::ImageOutput
+impl !core::marker::Sync for oiio_sys::imageio::ImageOutput
+#[repr(C)] pub struct oiio_sys::imageio::ImageSpec
+impl cxx::cxx_vector::VectorElement for oiio_sys::imageio::ImageSpec
+impl cxx::extern_type::ExternType for oiio_sys::imageio::ImageSpec
+pub type oiio_sys::imageio::ImageSpec::Kind = cxx::extern_type::kind::Opaque
+impl cxx::unique_ptr::UniquePtrTarget for oiio_sys::imageio::ImageSpec
+impl !core::marker::Send for oiio_sys::imageio::ImageSpec
+impl !core::marker::Sync for oiio_sys::imageio::ImageSpec
+#[repr(C)] pub struct oiio_sys::imageio::ROI
+pub oiio_sys::imageio::ROI::chbegin: i32
+pub oiio_sys::imageio::ROI::chend: i32
+pub oiio_sys::imageio::ROI::xbegin: i32
+pub oiio_sys::imageio::ROI::xend: i32
+pub oiio_sys::imageio::ROI::ybegin: i32
+pub oiio_sys::imageio::ROI::yend: i32
+pub oiio_sys::imageio::ROI::zbegin: i32
+pub oiio_sys::imageio::ROI::zend: i32
+impl cxx::extern_type::ExternType for oiio_sys::imageio::ROI
+pub type oiio_sys::imageio::ROI::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::R, cxx::O, cxx::I)
+pub type oiio_sys::imageio::ROI::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::imageio::ROI
+impl core::marker::Sync for oiio_sys::imageio::ROI
+pub unsafe fn oiio_sys::imageio::add_dither(i32, i32, i32, i32, *mut f32, i64, i64, i64, f32, i32, i32, u32, i32, i32, i32, i32)
+pub unsafe fn oiio_sys::imageio::attribute(&str, oiio_sys::imageio::TypeDesc, &mut [u8]) -> bool
+pub fn oiio_sys::imageio::attribute_bytes_are_writable(&str, usize) -> bool
+pub fn oiio_sys::imageio::attribute_float(&str, f32) -> bool
+pub fn oiio_sys::imageio::attribute_int(&str, i32) -> bool
+pub fn oiio_sys::imageio::attribute_string(&str, &str) -> bool
+pub unsafe fn oiio_sys::imageio::convert_image(i32, i32, i32, i32, &[u8], oiio_sys::imageio::TypeDesc, i64, i64, i64, &mut [u8], oiio_sys::imageio::TypeDesc, i64, i64, i64) -> bool
+pub unsafe fn oiio_sys::imageio::convert_pixel_values(oiio_sys::imageio::TypeDesc, &[u8], oiio_sys::imageio::TypeDesc, &mut [u8]) -> bool
+pub unsafe fn oiio_sys::imageio::copy_image(i32, i32, i32, i32, &[u8], i64, i64, i64, i64, &mut [u8], i64, i64, i64) -> bool
+pub fn oiio_sys::imageio::debug(&str)
+pub fn oiio_sys::imageio::get_error(bool) -> alloc::string::String
+pub fn oiio_sys::imageio::get_extension_map() -> alloc::vec::Vec<oiio_sys::imageio::ExtensionMapItem>
+pub fn oiio_sys::imageio::get_float_attribute(&str, f32) -> f32
+pub fn oiio_sys::imageio::get_int_attribute(&str, i32) -> i32
+pub fn oiio_sys::imageio::get_string_attribute(&str, &str) -> alloc::string::String
+pub unsafe fn oiio_sys::imageio::getattribute(&str, oiio_sys::imageio::TypeDesc, &mut [u8]) -> bool
+pub fn oiio_sys::imageio::getattribute_float(&str, &mut f32) -> bool
+pub fn oiio_sys::imageio::getattribute_int(&str, &mut i32) -> bool
+pub fn oiio_sys::imageio::getattribute_string(&str, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imageio::has_error() -> bool
+pub fn oiio_sys::imageio::imageinput_close(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>) -> bool
+pub fn oiio_sys::imageio::imageinput_create_with_config(&str, bool, &oiio_sys::imageio::ImageSpec, &str) -> core::result::Result<cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageInput>, cxx::exception::Exception>
+pub fn oiio_sys::imageio::imageinput_create_without_config(&str, bool, &str) -> core::result::Result<cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageInput>, cxx::exception::Exception>
+pub fn oiio_sys::imageio::imageinput_current_miplevel(&oiio_sys::imageio::ImageInput) -> i32
+pub fn oiio_sys::imageio::imageinput_current_subimage(&oiio_sys::imageio::ImageInput) -> i32
+pub fn oiio_sys::imageio::imageinput_format_name(&oiio_sys::imageio::ImageInput) -> &str
+pub fn oiio_sys::imageio::imageinput_geterror(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>) -> alloc::string::String
+pub fn oiio_sys::imageio::imageinput_has_error(&oiio_sys::imageio::ImageInput) -> bool
+pub fn oiio_sys::imageio::imageinput_open_with_config(&str, &oiio_sys::imageio::ImageSpec) -> core::result::Result<cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageInput>, cxx::exception::Exception>
+pub unsafe fn oiio_sys::imageio::imageinput_open_with_ioproxy(&str, *mut oiio_sys::imageio::IOProxy) -> cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageInput>
+pub fn oiio_sys::imageio::imageinput_open_without_config(&str) -> core::result::Result<cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageInput>, cxx::exception::Exception>
+pub unsafe fn oiio_sys::imageio::imageinput_read_image(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64, i64, i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_image_span(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8]) -> bool
+pub fn oiio_sys::imageio::imageinput_read_native_deep_image(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, core::pin::Pin<&mut oiio_sys::imageio::DeepData>, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imageio::imageinput_read_native_deep_scanlines(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, i32, i32, i32, core::pin::Pin<&mut oiio_sys::imageio::DeepData>, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imageio::imageinput_read_native_deep_tiles(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, core::pin::Pin<&mut oiio_sys::imageio::DeepData>, &mut alloc::string::String) -> bool
+pub fn oiio_sys::imageio::imageinput_read_native_image_bytes(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, &mut [u8], &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_native_scanline(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, &mut [u8]) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_native_scanlines(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, i32, i32, i32, &mut [u8]) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_native_tile(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, i32, &mut [u8]) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_native_tiles(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, i32, i32, i32, i32, &mut [u8]) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_scanline(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_scanlines(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64, i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_scanlines_span(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8]) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_read_tiles_span(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8]) -> bool
+pub fn oiio_sys::imageio::imageinput_ripmap_refusal(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32) -> alloc::string::String
+pub fn oiio_sys::imageio::imageinput_seek_subimage(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32) -> bool
+pub unsafe fn oiio_sys::imageio::imageinput_set_ioproxy(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, *mut oiio_sys::imageio::IOProxy) -> bool
+pub fn oiio_sys::imageio::imageinput_set_threads(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32)
+pub fn oiio_sys::imageio::imageinput_seterror(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, &str)
+pub fn oiio_sys::imageio::imageinput_spec(&oiio_sys::imageio::ImageInput) -> &oiio_sys::imageio::ImageSpec
+pub fn oiio_sys::imageio::imageinput_spec_dimensions(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32) -> cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageSpec>
+pub fn oiio_sys::imageio::imageinput_spec_subimage_miplevel(core::pin::Pin<&mut oiio_sys::imageio::ImageInput>, i32, i32) -> cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageSpec>
+pub fn oiio_sys::imageio::imageinput_supports(&oiio_sys::imageio::ImageInput, &str) -> bool
+pub fn oiio_sys::imageio::imageinput_threads(&oiio_sys::imageio::ImageInput) -> i32
+pub fn oiio_sys::imageio::imageinput_valid_file(&oiio_sys::imageio::ImageInput, &str) -> bool
+pub fn oiio_sys::imageio::imageoutput_close(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_copy_image(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, *mut oiio_sys::imageio::ImageInput) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_create(&str, *mut oiio_sys::imageio::IOProxy, &str) -> cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageOutput>
+pub fn oiio_sys::imageio::imageoutput_format_name(&oiio_sys::imageio::ImageOutput) -> &str
+pub fn oiio_sys::imageio::imageoutput_geterror(&oiio_sys::imageio::ImageOutput, bool) -> alloc::string::String
+pub fn oiio_sys::imageio::imageoutput_has_error(&oiio_sys::imageio::ImageOutput) -> bool
+pub fn oiio_sys::imageio::imageoutput_open(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, &str, &oiio_sys::imageio::ImageSpec, oiio_sys::imageio::OpenMode) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_open_multi_subimage(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, &str, i32, *const oiio_sys::imageio::ImageSpec) -> bool
+pub fn oiio_sys::imageio::imageoutput_open_specs(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, &str, &cxx::cxx_vector::CxxVector<oiio_sys::imageio::ImageSpec>) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_set_ioproxy(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, *mut oiio_sys::imageio::IOProxy) -> bool
+pub fn oiio_sys::imageio::imageoutput_set_threads(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32)
+pub fn oiio_sys::imageio::imageoutput_set_thumbnail(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, &oiio_sys::imageio::ImageBuf) -> bool
+pub fn oiio_sys::imageio::imageoutput_seterror(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, &str)
+pub fn oiio_sys::imageio::imageoutput_spec(&oiio_sys::imageio::ImageOutput) -> &oiio_sys::imageio::ImageSpec
+pub fn oiio_sys::imageio::imageoutput_supports(&oiio_sys::imageio::ImageOutput, &str) -> i32
+pub fn oiio_sys::imageio::imageoutput_threads(&oiio_sys::imageio::ImageOutput) -> i32
+pub fn oiio_sys::imageio::imageoutput_write_deep_image(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, &oiio_sys::imageio::DeepData) -> bool
+pub fn oiio_sys::imageio::imageoutput_write_deep_scanlines(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, i32, &oiio_sys::imageio::DeepData) -> bool
+pub fn oiio_sys::imageio::imageoutput_write_deep_tiles(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, i32, i32, i32, i32, &oiio_sys::imageio::DeepData) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_image(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, oiio_sys::imageio::TypeDesc, &mut [u8], i64, i64, i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_image_span(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, oiio_sys::imageio::TypeDesc, &[u8]) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_rectangle(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64, i64, i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_rectangle_span(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &[u8]) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_scanline(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_scanlines(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64, i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_scanlines_span(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, oiio_sys::imageio::TypeDesc, &[u8]) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_tile(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64, i64, i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_tiles(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64, i64, i64) -> bool
+pub unsafe fn oiio_sys::imageio::imageoutput_write_tiles_span(core::pin::Pin<&mut oiio_sys::imageio::ImageOutput>, i32, i32, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &[u8]) -> bool
+pub fn oiio_sys::imageio::imagespec_alpha_channel(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_attribute_bytes(&oiio_sys::imageio::ImageSpec, &str) -> alloc::vec::Vec<u8>
+pub fn oiio_sys::imageio::imagespec_attribute_float(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, &str, f32)
+pub fn oiio_sys::imageio::imagespec_attribute_int(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, &str, i32)
+pub fn oiio_sys::imageio::imagespec_attribute_names(&oiio_sys::imageio::ImageSpec) -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio_sys::imageio::imagespec_attribute_set_bytes(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, &str, &str, &[u8]) -> bool
+pub fn oiio_sys::imageio::imagespec_attribute_set_strings(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, &str, &str, &alloc::vec::Vec<alloc::string::String>) -> bool
+pub fn oiio_sys::imageio::imagespec_attribute_string(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, &str, &str)
+pub fn oiio_sys::imageio::imagespec_attribute_strings(&oiio_sys::imageio::ImageSpec, &str) -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio_sys::imageio::imagespec_attribute_to_string(&oiio_sys::imageio::ImageSpec, &str) -> alloc::string::String
+pub fn oiio_sys::imageio::imagespec_attribute_type(&oiio_sys::imageio::ImageSpec, &str) -> oiio_sys::imageio::TypeDesc
+pub fn oiio_sys::imageio::imagespec_channel_names(&oiio_sys::imageio::ImageSpec) -> cxx::unique_ptr::UniquePtr<cxx::cxx_vector::CxxVector<cxx::string::CxxString>>
+pub fn oiio_sys::imageio::imagespec_channelformats(&oiio_sys::imageio::ImageSpec) -> &[oiio_sys::imageio::TypeDesc]
+pub fn oiio_sys::imageio::imagespec_copy(&oiio_sys::imageio::ImageSpec) -> cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageSpec>
+pub fn oiio_sys::imageio::imagespec_deep(&oiio_sys::imageio::ImageSpec) -> bool
+pub fn oiio_sys::imageio::imagespec_depth(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_erase_attribute(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, &str) -> bool
+pub fn oiio_sys::imageio::imagespec_format(&oiio_sys::imageio::ImageSpec) -> oiio_sys::imageio::TypeDesc
+pub fn oiio_sys::imageio::imagespec_from_resolution(i32, i32, i32) -> cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageSpec>
+pub fn oiio_sys::imageio::imagespec_full_depth(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_full_height(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_full_width(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_full_x(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_full_y(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_full_z(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_get_float_attribute(&oiio_sys::imageio::ImageSpec, &str, f32) -> f32
+pub fn oiio_sys::imageio::imagespec_get_int_attribute(&oiio_sys::imageio::ImageSpec, &str, i32) -> i32
+pub fn oiio_sys::imageio::imagespec_get_string_attribute(&oiio_sys::imageio::ImageSpec, &str, &str) -> alloc::string::String
+pub fn oiio_sys::imageio::imagespec_has_attribute(&oiio_sys::imageio::ImageSpec, &str) -> bool
+pub fn oiio_sys::imageio::imagespec_height(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_nchannels(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_new(i32, i32, i32, oiio_sys::imageio::TypeDesc) -> cxx::unique_ptr::UniquePtr<oiio_sys::imageio::ImageSpec>
+pub fn oiio_sys::imageio::imagespec_set_alpha_channel(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, i32)
+pub fn oiio_sys::imageio::imagespec_set_channel_names(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, &alloc::vec::Vec<alloc::string::String>)
+pub fn oiio_sys::imageio::imagespec_set_channelformats(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, &[oiio_sys::imageio::TypeDesc])
+pub fn oiio_sys::imageio::imagespec_set_deep(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, bool)
+pub fn oiio_sys::imageio::imagespec_set_dimensions(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, i32, i32, i32)
+pub fn oiio_sys::imageio::imagespec_set_format(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, oiio_sys::imageio::TypeDesc)
+pub fn oiio_sys::imageio::imagespec_set_full(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, i32, i32, i32, i32, i32, i32)
+pub fn oiio_sys::imageio::imagespec_set_origin(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, i32, i32, i32)
+pub fn oiio_sys::imageio::imagespec_set_tile_size(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, i32, i32, i32)
+pub fn oiio_sys::imageio::imagespec_set_z_channel(core::pin::Pin<&mut oiio_sys::imageio::ImageSpec>, i32)
+pub fn oiio_sys::imageio::imagespec_tile_depth(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_tile_height(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_tile_width(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_valid(&oiio_sys::imageio::ImageSpec) -> bool
+pub fn oiio_sys::imageio::imagespec_vector_new() -> cxx::unique_ptr::UniquePtr<cxx::cxx_vector::CxxVector<oiio_sys::imageio::ImageSpec>>
+pub fn oiio_sys::imageio::imagespec_vector_push(core::pin::Pin<&mut cxx::cxx_vector::CxxVector<oiio_sys::imageio::ImageSpec>>, &oiio_sys::imageio::ImageSpec)
+pub fn oiio_sys::imageio::imagespec_width(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_x(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_y(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_z(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::imagespec_z_channel(&oiio_sys::imageio::ImageSpec) -> i32
+pub fn oiio_sys::imageio::is_imageio_format_name(&str) -> bool
+pub fn oiio_sys::imageio::null_query_refusal(&str) -> alloc::string::String
+pub fn oiio_sys::imageio::null_query_refusal_with_config(&str, &oiio_sys::imageio::ImageSpec) -> alloc::string::String
+pub fn oiio_sys::imageio::openimageio_build_version() -> i32
+pub fn oiio_sys::imageio::openimageio_version() -> i32
+pub unsafe fn oiio_sys::imageio::parallel_convert_image(i32, i32, i32, i32, &[u8], oiio_sys::imageio::TypeDesc, i64, i64, i64, &mut [u8], oiio_sys::imageio::TypeDesc, i64, i64, i64, i32) -> bool
+pub unsafe fn oiio_sys::imageio::premult(i32, i32, i32, i32, i32, i32, oiio_sys::imageio::TypeDesc, &mut [u8], i64, i64, i64, i32, i32)
+pub fn oiio_sys::imageio::roi_contains(&oiio_sys::imageio::ROI, i32, i32, i32, i32) -> bool
+pub fn oiio_sys::imageio::roi_contains_roi(&oiio_sys::imageio::ROI, &oiio_sys::imageio::ROI) -> bool
+pub fn oiio_sys::imageio::roi_default() -> oiio_sys::imageio::ROI
+pub fn oiio_sys::imageio::roi_defined(&oiio_sys::imageio::ROI) -> bool
+pub fn oiio_sys::imageio::roi_depth(&oiio_sys::imageio::ROI) -> i32
+pub fn oiio_sys::imageio::roi_eq_roi(&oiio_sys::imageio::ROI, &oiio_sys::imageio::ROI) -> bool
+pub fn oiio_sys::imageio::roi_height(&oiio_sys::imageio::ROI) -> i32
+pub fn oiio_sys::imageio::roi_intersection(&oiio_sys::imageio::ROI, &oiio_sys::imageio::ROI) -> oiio_sys::imageio::ROI
+pub fn oiio_sys::imageio::roi_nchannels(&oiio_sys::imageio::ROI) -> i32
+pub fn oiio_sys::imageio::roi_ne_roi(&oiio_sys::imageio::ROI, &oiio_sys::imageio::ROI) -> bool
+pub fn oiio_sys::imageio::roi_new(i32, i32, i32, i32, i32, i32, i32, i32) -> oiio_sys::imageio::ROI
+pub fn oiio_sys::imageio::roi_new_all() -> oiio_sys::imageio::ROI
+pub fn oiio_sys::imageio::roi_npixels(&oiio_sys::imageio::ROI) -> u64
+pub fn oiio_sys::imageio::roi_union(&oiio_sys::imageio::ROI, &oiio_sys::imageio::ROI) -> oiio_sys::imageio::ROI
+pub fn oiio_sys::imageio::roi_width(&oiio_sys::imageio::ROI) -> i32
+pub fn oiio_sys::imageio::shutdown()
+pub fn oiio_sys::imageio::wrap_black(&mut i32, i32, i32) -> bool
+pub fn oiio_sys::imageio::wrap_clamp(&mut i32, i32, i32) -> bool
+pub fn oiio_sys::imageio::wrap_mirror(&mut i32, i32, i32) -> bool
+pub fn oiio_sys::imageio::wrap_periodic(&mut i32, i32, i32) -> bool
+pub fn oiio_sys::imageio::wrap_periodic_pow2(&mut i32, i32, i32) -> bool
+pub type oiio_sys::imageio::DeepData = oiio_sys::deepdata::DeepData
+pub type oiio_sys::imageio::IOProxy = oiio_sys::filesystem::IOProxy
+pub type oiio_sys::imageio::ImageBuf = oiio_sys::imagebuf::ImageBuf
+pub type oiio_sys::imageio::TypeDesc = oiio_sys::typedesc::TypeDesc
+pub mod oiio_sys::texture
+#[repr(C)] pub struct oiio_sys::texture::TextureHandle
+impl cxx::extern_type::ExternType for oiio_sys::texture::TextureHandle
+pub type oiio_sys::texture::TextureHandle::Kind = cxx::extern_type::kind::Opaque
+impl !core::marker::Send for oiio_sys::texture::TextureHandle
+impl !core::marker::Sync for oiio_sys::texture::TextureHandle
+#[repr(C)] pub struct oiio_sys::texture::TextureLookupOptions
+pub oiio_sys::texture::TextureLookupOptions::anisotropic: u16
+pub oiio_sys::texture::TextureLookupOptions::conservative_filter: bool
+pub oiio_sys::texture::TextureLookupOptions::fill: f32
+pub oiio_sys::texture::TextureLookupOptions::first_channel: i32
+pub oiio_sys::texture::TextureLookupOptions::interp_mode: i32
+pub oiio_sys::texture::TextureLookupOptions::mip_mode: i32
+pub oiio_sys::texture::TextureLookupOptions::s_blur: f32
+pub oiio_sys::texture::TextureLookupOptions::s_width: f32
+pub oiio_sys::texture::TextureLookupOptions::s_wrap: i32
+pub oiio_sys::texture::TextureLookupOptions::subimage: i32
+pub oiio_sys::texture::TextureLookupOptions::t_blur: f32
+pub oiio_sys::texture::TextureLookupOptions::t_width: f32
+pub oiio_sys::texture::TextureLookupOptions::t_wrap: i32
+impl core::clone::Clone for oiio_sys::texture::TextureLookupOptions
+pub fn oiio_sys::texture::TextureLookupOptions::clone(&self) -> Self
+impl core::cmp::PartialEq for oiio_sys::texture::TextureLookupOptions
+pub fn oiio_sys::texture::TextureLookupOptions::eq(&self, &oiio_sys::texture::TextureLookupOptions) -> bool
+impl core::fmt::Debug for oiio_sys::texture::TextureLookupOptions
+pub fn oiio_sys::texture::TextureLookupOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio_sys::texture::TextureLookupOptions
+impl cxx::extern_type::ExternType for oiio_sys::texture::TextureLookupOptions
+pub type oiio_sys::texture::TextureLookupOptions::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::texture::TextureLookupOptions
+impl core::marker::Sync for oiio_sys::texture::TextureLookupOptions
+#[repr(C)] pub struct oiio_sys::texture::TextureSystem
+impl cxx::extern_type::ExternType for oiio_sys::texture::TextureSystem
+pub type oiio_sys::texture::TextureSystem::Kind = cxx::extern_type::kind::Opaque
+impl cxx::shared_ptr::SharedPtrTarget for oiio_sys::texture::TextureSystem
+impl !core::marker::Send for oiio_sys::texture::TextureSystem
+impl !core::marker::Sync for oiio_sys::texture::TextureSystem
+pub fn oiio_sys::texture::texturesystem_attribute_float(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str, f32) -> bool
+pub fn oiio_sys::texture::texturesystem_attribute_int(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str, i32) -> bool
+pub fn oiio_sys::texture::texturesystem_create(bool) -> cxx::shared_ptr::SharedPtr<oiio_sys::texture::TextureSystem>
+pub fn oiio_sys::texture::texturesystem_environment(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str, &oiio_sys::texture::TextureLookupOptions, &[f32], f32, f32, f32, f32, f32, f32, f32, f32, f32, &mut [f32], &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::texture::texturesystem_environment_by_handle(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, *mut oiio_sys::texture::TextureHandle, &oiio_sys::texture::TextureLookupOptions, &[f32], f32, f32, f32, f32, f32, f32, f32, f32, f32, &mut [f32], &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::texture::texturesystem_get_texture_handle(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str) -> *mut oiio_sys::texture::TextureHandle
+pub fn oiio_sys::texture::texturesystem_geterror(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>) -> alloc::string::String
+pub fn oiio_sys::texture::texturesystem_getstats(&oiio_sys::texture::TextureSystem, i32) -> alloc::string::String
+pub unsafe fn oiio_sys::texture::texturesystem_handle_exists(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, *mut oiio_sys::texture::TextureHandle) -> bool
+pub unsafe fn oiio_sys::texture::texturesystem_handle_filename(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, *mut oiio_sys::texture::TextureHandle) -> alloc::string::String
+pub unsafe fn oiio_sys::texture::texturesystem_handle_good(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, *mut oiio_sys::texture::TextureHandle) -> bool
+pub fn oiio_sys::texture::texturesystem_invalidate(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str, bool)
+pub fn oiio_sys::texture::texturesystem_invalidate_all(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, bool)
+pub fn oiio_sys::texture::texturesystem_inventory_udim(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str, &mut alloc::vec::Vec<alloc::string::String>, &mut i32, &mut i32)
+pub fn oiio_sys::texture::texturesystem_is_udim(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str) -> bool
+pub fn oiio_sys::texture::texturesystem_resolution(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str, &mut [i32]) -> bool
+pub fn oiio_sys::texture::texturesystem_resolve_udim(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str, f32, f32) -> alloc::string::String
+pub fn oiio_sys::texture::texturesystem_texture(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, &str, &oiio_sys::texture::TextureLookupOptions, &[f32], f32, f32, f32, f32, f32, f32, &mut [f32], &mut alloc::string::String) -> bool
+pub unsafe fn oiio_sys::texture::texturesystem_texture_by_handle(core::pin::Pin<&mut oiio_sys::texture::TextureSystem>, *mut oiio_sys::texture::TextureHandle, &oiio_sys::texture::TextureLookupOptions, &[f32], f32, f32, f32, f32, f32, f32, &mut [f32], &mut alloc::string::String) -> bool
+pub mod oiio_sys::typedesc
+#[repr(u8)] pub enum oiio_sys::typedesc::Aggregate
+pub oiio_sys::typedesc::Aggregate::Matrix33 = 9
+pub oiio_sys::typedesc::Aggregate::Matrix44 = 16
+pub oiio_sys::typedesc::Aggregate::Scalar = 1
+pub oiio_sys::typedesc::Aggregate::Vec2 = 2
+pub oiio_sys::typedesc::Aggregate::Vec3 = 3
+pub oiio_sys::typedesc::Aggregate::Vec4 = 4
+impl core::clone::Clone for oiio_sys::typedesc::Aggregate
+pub fn oiio_sys::typedesc::Aggregate::clone(&self) -> oiio_sys::typedesc::Aggregate
+impl core::fmt::Debug for oiio_sys::typedesc::Aggregate
+pub fn oiio_sys::typedesc::Aggregate::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio_sys::typedesc::Aggregate
+impl cxx::extern_type::ExternType for oiio_sys::typedesc::Aggregate
+pub type oiio_sys::typedesc::Aggregate::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::A, cxx::g, cxx::g, cxx::r, cxx::e, cxx::g, cxx::a, cxx::t, cxx::e)
+pub type oiio_sys::typedesc::Aggregate::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::typedesc::Aggregate
+impl core::marker::Sync for oiio_sys::typedesc::Aggregate
+#[repr(u8)] pub enum oiio_sys::typedesc::BaseType
+pub oiio_sys::typedesc::BaseType::Float16
+pub oiio_sys::typedesc::BaseType::Float32
+pub oiio_sys::typedesc::BaseType::Float64
+pub oiio_sys::typedesc::BaseType::Int16
+pub oiio_sys::typedesc::BaseType::Int32
+pub oiio_sys::typedesc::BaseType::Int64
+pub oiio_sys::typedesc::BaseType::Int8
+pub oiio_sys::typedesc::BaseType::LastBase
+pub oiio_sys::typedesc::BaseType::None
+pub oiio_sys::typedesc::BaseType::Ptr
+pub oiio_sys::typedesc::BaseType::String
+pub oiio_sys::typedesc::BaseType::UInt32
+pub oiio_sys::typedesc::BaseType::UInt64
+pub oiio_sys::typedesc::BaseType::UInt8
+pub oiio_sys::typedesc::BaseType::UStringHash
+pub oiio_sys::typedesc::BaseType::Uint16
+pub oiio_sys::typedesc::BaseType::Unknown
+impl core::clone::Clone for oiio_sys::typedesc::BaseType
+pub fn oiio_sys::typedesc::BaseType::clone(&self) -> oiio_sys::typedesc::BaseType
+impl core::fmt::Debug for oiio_sys::typedesc::BaseType
+pub fn oiio_sys::typedesc::BaseType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio_sys::typedesc::BaseType
+impl cxx::extern_type::ExternType for oiio_sys::typedesc::BaseType
+pub type oiio_sys::typedesc::BaseType::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::B, cxx::a, cxx::s, cxx::e, cxx::T, cxx::y, cxx::p, cxx::e)
+pub type oiio_sys::typedesc::BaseType::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::typedesc::BaseType
+impl core::marker::Sync for oiio_sys::typedesc::BaseType
+#[repr(u8)] pub enum oiio_sys::typedesc::VecSemantics
+pub oiio_sys::typedesc::VecSemantics::Box
+pub oiio_sys::typedesc::VecSemantics::Color
+pub oiio_sys::typedesc::VecSemantics::Keycode
+pub oiio_sys::typedesc::VecSemantics::NoSemantics = 0
+pub oiio_sys::typedesc::VecSemantics::Normal
+pub oiio_sys::typedesc::VecSemantics::Point
+pub oiio_sys::typedesc::VecSemantics::Rational
+pub oiio_sys::typedesc::VecSemantics::Timecode
+pub oiio_sys::typedesc::VecSemantics::Vector
+impl core::clone::Clone for oiio_sys::typedesc::VecSemantics
+pub fn oiio_sys::typedesc::VecSemantics::clone(&self) -> oiio_sys::typedesc::VecSemantics
+impl core::fmt::Debug for oiio_sys::typedesc::VecSemantics
+pub fn oiio_sys::typedesc::VecSemantics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio_sys::typedesc::VecSemantics
+impl cxx::extern_type::ExternType for oiio_sys::typedesc::VecSemantics
+pub type oiio_sys::typedesc::VecSemantics::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::V, cxx::e, cxx::c, cxx::S, cxx::e, cxx::m, cxx::a, cxx::n, cxx::t, cxx::i, cxx::c, cxx::s)
+pub type oiio_sys::typedesc::VecSemantics::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::typedesc::VecSemantics
+impl core::marker::Sync for oiio_sys::typedesc::VecSemantics
+#[repr(C)] pub struct oiio_sys::typedesc::TypeDesc
+pub oiio_sys::typedesc::TypeDesc::aggregate: u8
+pub oiio_sys::typedesc::TypeDesc::arraylen: i32
+pub oiio_sys::typedesc::TypeDesc::basetype: u8
+pub oiio_sys::typedesc::TypeDesc::vecsemantics: u8
+impl core::clone::Clone for oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::TypeDesc::clone(&self) -> oiio_sys::typedesc::TypeDesc
+impl core::fmt::Debug for oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::TypeDesc::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio_sys::typedesc::TypeDesc
+impl cxx::extern_type::ExternType for oiio_sys::typedesc::TypeDesc
+pub type oiio_sys::typedesc::TypeDesc::Id = (cxx::o, cxx::i, cxx::i, cxx::o, (), cxx::T, cxx::y, cxx::p, cxx::e, cxx::D, cxx::e, cxx::s, cxx::c)
+pub type oiio_sys::typedesc::TypeDesc::Kind = cxx::extern_type::kind::Trivial
+impl core::marker::Send for oiio_sys::typedesc::TypeDesc
+impl core::marker::Sync for oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::typedesc_aggregate(&oiio_sys::typedesc::TypeDesc) -> oiio_sys::typedesc::Aggregate
+pub fn oiio_sys::typedesc::typedesc_arraylen(&oiio_sys::typedesc::TypeDesc) -> i32
+pub fn oiio_sys::typedesc::typedesc_basesize(&oiio_sys::typedesc::TypeDesc) -> usize
+pub fn oiio_sys::typedesc::typedesc_basetype(&oiio_sys::typedesc::TypeDesc) -> oiio_sys::typedesc::BaseType
+pub fn oiio_sys::typedesc::typedesc_basevalues(&oiio_sys::typedesc::TypeDesc) -> usize
+pub fn oiio_sys::typedesc::typedesc_clone(&oiio_sys::typedesc::TypeDesc) -> oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::typedesc_elementsize(&oiio_sys::typedesc::TypeDesc) -> usize
+pub fn oiio_sys::typedesc::typedesc_elementtype(&oiio_sys::typedesc::TypeDesc) -> oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::typedesc_eq_basetype(&oiio_sys::typedesc::TypeDesc, &oiio_sys::typedesc::BaseType) -> bool
+pub fn oiio_sys::typedesc::typedesc_eq_typedesc(&oiio_sys::typedesc::TypeDesc, &oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_equivalent(&oiio_sys::typedesc::TypeDesc, &oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_from_basetype_aggregate_arraylen(oiio_sys::typedesc::BaseType, oiio_sys::typedesc::Aggregate, i32) -> oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::typedesc_from_basetype_arraylen(oiio_sys::typedesc::BaseType, i32) -> oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::typedesc_from_str(core::pin::Pin<&mut oiio_sys::typedesc::TypeDesc>, &str) -> usize
+pub fn oiio_sys::typedesc::typedesc_from_typestring(&str) -> oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::typedesc_is_array(&oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_is_floating_point(&oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_is_signed(&oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_is_sized_array(&oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_is_unknown(&oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_is_unsized_array(&oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_is_vec3(&oiio_sys::typedesc::TypeDesc, &oiio_sys::typedesc::BaseType) -> bool
+pub fn oiio_sys::typedesc::typedesc_is_vec4(&oiio_sys::typedesc::TypeDesc, &oiio_sys::typedesc::BaseType) -> bool
+pub fn oiio_sys::typedesc::typedesc_lt(&oiio_sys::typedesc::TypeDesc, &oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_ne_basetype(&oiio_sys::typedesc::TypeDesc, &oiio_sys::typedesc::BaseType) -> bool
+pub fn oiio_sys::typedesc::typedesc_ne_typedesc(&oiio_sys::typedesc::TypeDesc, &oiio_sys::typedesc::TypeDesc) -> bool
+pub fn oiio_sys::typedesc::typedesc_new(oiio_sys::typedesc::BaseType, oiio_sys::typedesc::Aggregate, oiio_sys::typedesc::VecSemantics, i32) -> oiio_sys::typedesc::TypeDesc
+pub fn oiio_sys::typedesc::typedesc_numelements(&oiio_sys::typedesc::TypeDesc) -> usize
+pub fn oiio_sys::typedesc::typedesc_size(&oiio_sys::typedesc::TypeDesc) -> usize
+pub fn oiio_sys::typedesc::typedesc_to_str(&oiio_sys::typedesc::TypeDesc) -> &str
+pub fn oiio_sys::typedesc::typedesc_unarray(core::pin::Pin<&mut oiio_sys::typedesc::TypeDesc>)
+pub fn oiio_sys::typedesc::typedesc_vecsemantics(&oiio_sys::typedesc::TypeDesc) -> oiio_sys::typedesc::VecSemantics

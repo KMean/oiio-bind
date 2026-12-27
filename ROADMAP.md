@@ -4,22 +4,21 @@ The goal is a production-quality, community-maintained Rust interface to
 OpenImageIO. The public `oiio` crate should be safe and idiomatic; C++ types,
 version differences, and ownership details stay inside `oiio-sys`.
 
-The compatibility baseline is OpenImageIO 3.1.4 or newer, across both
+The compatibility baseline is OpenImageIO 3.1.14 or newer, across both
 released lines: **3.1.x and 3.2.x**. Support for a new OIIO minor line is
 established and tested deliberately rather than assumed, which is why the
 runtime check in `tests/imageio_test.rs` carries an explicit upper bound that
 3.3 will have to be opted into.
 
-The floor is compile-checked, not only declared: the `oiio-sys` shims — the
-crate's entire OIIO-facing surface — compile without error or warning against
-the v3.1.4.0-beta headers verbatim (checked 2026-08-14, MSVC, compile-only).
+The floor is the oldest version CI runs the tests against. `oiio-sys/build.rs`
+stops the build on an older one, with an error that names both versions.
 
 The ceiling is run-checked: the full suite passes against a locally built
-**3.2.3.0** release (2026-12-05, MSVC, via `OIIO_ROOT`) and the 3.1.12 used
-locally, and it passed against a locally built 3.2.2.0 on 2026-10-30. CI runs
-it against 3.1.14 and 3.2.1.2 on Linux and Windows, against 3.2.1.2 on macOS,
-and against 3.2.3.0 on Linux, because that release is the first to fix the
-defects several of the shims guard against.
+**3.2.3.0** release (2026-12-05, MSVC, via `OIIO_ROOT`), and it passed against
+a locally built 3.2.2.0 on 2026-10-30. CI runs it against 3.1.14 and 3.2.1.2 on
+Linux and Windows, against 3.2.1.2 on macOS, and against 3.2.3.0 on Linux,
+because that release is the first to fix the defects several of the shims guard
+against.
 
 Note that a 3.1-built and a 3.2-built `oiio-sys` are not link-compatible:
 OpenImageIO puts the minor version in an inline namespace (`v3_1`, `v3_2`).

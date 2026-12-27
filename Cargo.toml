@@ -19,6 +19,8 @@ categories = ["graphics", "multimedia::images", "rendering::data-formats"]
 readme = "README.md"
 homepage = "https://github.com/KMean/oiio-bind"
 repository = "https://github.com/KMean/oiio-bind.git"
+# Only the check in CI reads these.
+exclude = ["/contrib/public-api"]
 
 [workspace]
 members = ["oiio-sys"]

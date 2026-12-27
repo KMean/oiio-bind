@@ -19,10 +19,10 @@ API.
 
 ## Usage
 
-Building `oiio-sys` requires an OpenImageIO 3.1.4 or newer development
+Building `oiio-sys` requires an OpenImageIO 3.1.14 or newer development
 installation, including the C++ headers and libraries. Both released lines
-are supported: **3.1.4 and newer 3.1.x, and 3.2.x**. The full test suite is
-run against both.
+are supported: **3.1.14 and newer 3.1.x, and 3.2.x**. The full test suite is
+run against both, and the build stops with an error on an older version.
 
 OpenImageIO 3.2 was released on 2026-10-01 and is what `vcpkg install
 openimageio` currently provides. 3.1 is still maintained upstream in
@@ -414,7 +414,13 @@ pull requests and when the workflow is started by hand, not on a push to
 `main`. The vcpkg job deliberately uses the vcpkg discovery path, the conda job
 on Windows uses the `OIIO_INCLUDE_DIR` and `OIIO_LIBRARY_DIR` overrides, and
 the Linux and macOS jobs use `pkg-config`. The debug suite runs on Linux, since
-debug assertions and overflow checks only exist in that profile.
+debug assertions and overflow checks only exist in that profile. Two more jobs
+run the tests with OpenImageIO compiled under AddressSanitizer
+([contrib/fuzzing.md](contrib/fuzzing.md)).
+
+A change to what either crate exports has to be written in
+`contrib/public-api` as well. `python .github/ci/public_api.py --update` does
+it, with the tool that [contrib/publishing.md](contrib/publishing.md) names.
 
 ### Testing against real images
 

@@ -3,7 +3,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
+
+mod build_version;
 
 const NAMES: &[&str] = &[
     "color",
@@ -53,6 +55,7 @@ fn main() -> Result<()> {
     build.compile("oiio-sys");
 
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=build_version.rs");
     println!("cargo:rerun-if-changed=src/lib.rs");
     println!("cargo:rerun-if-changed=src/ffi_pixel.h");
     println!("cargo:rerun-if-changed=src/ffi_version.h");
@@ -101,20 +104,50 @@ fn emit_oiio_header_rerun_directives(include_paths: &[PathBuf]) {
 
 fn discover_openimageio() -> Result<Vec<PathBuf>> {
     if let Some(paths) = discover_from_overrides()? {
+        check_version(&paths, None)?;
         return Ok(paths);
     }
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
         && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
     {
-        return discover_with_vcpkg();
+        let paths = discover_with_vcpkg()?;
+        check_version(&paths, None)?;
+        return Ok(paths);
     }
 
     let library = pkg_config::Config::new().probe("OpenImageIO").context(
         "OpenImageIO was not found with pkg-config; set OIIO_ROOT or the \
              OIIO_INCLUDE_DIR and OIIO_LIBRARY_DIR overrides for a custom install",
     )?;
+    check_version(&library.include_paths, Some(&library.version))?;
     Ok(library.include_paths)
+}
+
+/// Stops the build on an OpenImageIO older than the minimum, before the C++
+/// compiler reports whatever the old headers are missing.
+///
+/// The header decides when there is one, since it is what gets compiled.
+/// pkg-config names no folder for a library in the system's own ones, and then
+/// the version it prints is used.
+fn check_version(include_paths: &[PathBuf], pkg_config: Option<&str>) -> Result<()> {
+    let header = include_paths
+        .iter()
+        .map(|path| path.join("OpenImageIO").join("oiioversion.h"))
+        .find(|path| path.is_file());
+    let (found, place) = if let Some(header) = header {
+        let place = header.display().to_string();
+        let text =
+            fs::read_to_string(&header).with_context(|| format!("failed to read {place}"))?;
+        (build_version::from_header(&text), place)
+    } else if let Some(version) = pkg_config {
+        let place = "the OpenImageIO.pc that pkg-config uses".to_string();
+        (build_version::from_pkg_config(version), place)
+    } else {
+        bail!("OpenImageIO/oiioversion.h is not in the include folders {include_paths:?}");
+    };
+    let found = found.with_context(|| format!("no OpenImageIO version found in {place}"))?;
+    build_version::check(found, &place).map_err(|message| anyhow!(message))
 }
 
 fn discover_from_overrides() -> Result<Option<Vec<PathBuf>>> {
