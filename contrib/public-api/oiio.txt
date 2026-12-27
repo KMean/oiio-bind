@@ -1,0 +1,1165 @@
+pub mod oiio
+pub use oiio::f16
+pub mod oiio::algo
+pub use oiio::algo::CompareSummary
+pub use oiio::algo::RangeCheckCounts
+pub enum oiio::algo::ChannelSource
+pub oiio::algo::ChannelSource::Channel(u32)
+pub oiio::algo::ChannelSource::Constant(f32)
+impl core::clone::Clone for oiio::algo::ChannelSource
+pub fn oiio::algo::ChannelSource::clone(&self) -> oiio::algo::ChannelSource
+impl core::cmp::PartialEq for oiio::algo::ChannelSource
+pub fn oiio::algo::ChannelSource::eq(&self, &oiio::algo::ChannelSource) -> bool
+impl core::fmt::Debug for oiio::algo::ChannelSource
+pub fn oiio::algo::ChannelSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::algo::ChannelSource
+impl core::marker::Send for oiio::algo::ChannelSource
+impl core::marker::Sync for oiio::algo::ChannelSource
+#[non_exhaustive] pub enum oiio::algo::FitMode
+pub oiio::algo::FitMode::Height
+pub oiio::algo::FitMode::Letterbox
+pub oiio::algo::FitMode::Width
+impl oiio::algo::FitMode
+pub const oiio::algo::FitMode::NAMES: &'static [&'static str]
+pub const fn oiio::algo::FitMode::name(self) -> &'static str
+impl core::clone::Clone for oiio::algo::FitMode
+pub fn oiio::algo::FitMode::clone(&self) -> oiio::algo::FitMode
+impl core::cmp::Eq for oiio::algo::FitMode
+impl core::cmp::PartialEq for oiio::algo::FitMode
+pub fn oiio::algo::FitMode::eq(&self, &oiio::algo::FitMode) -> bool
+impl core::default::Default for oiio::algo::FitMode
+pub fn oiio::algo::FitMode::default() -> oiio::algo::FitMode
+impl core::fmt::Debug for oiio::algo::FitMode
+pub fn oiio::algo::FitMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::algo::FitMode
+pub fn oiio::algo::FitMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::algo::FitMode
+impl core::str::traits::FromStr for oiio::algo::FitMode
+pub type oiio::algo::FitMode::Err = oiio::Error
+pub fn oiio::algo::FitMode::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::algo::FitMode
+impl core::marker::Sync for oiio::algo::FitMode
+#[non_exhaustive] pub enum oiio::algo::MosaicPattern
+pub oiio::algo::MosaicPattern::Bayer
+pub oiio::algo::MosaicPattern::XTrans
+impl oiio::algo::MosaicPattern
+pub const oiio::algo::MosaicPattern::NAMES: &'static [&'static str]
+pub const fn oiio::algo::MosaicPattern::name(self) -> &'static str
+impl core::clone::Clone for oiio::algo::MosaicPattern
+pub fn oiio::algo::MosaicPattern::clone(&self) -> oiio::algo::MosaicPattern
+impl core::cmp::Eq for oiio::algo::MosaicPattern
+impl core::cmp::PartialEq for oiio::algo::MosaicPattern
+pub fn oiio::algo::MosaicPattern::eq(&self, &oiio::algo::MosaicPattern) -> bool
+impl core::fmt::Debug for oiio::algo::MosaicPattern
+pub fn oiio::algo::MosaicPattern::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::algo::MosaicPattern
+pub fn oiio::algo::MosaicPattern::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::algo::MosaicPattern
+impl core::str::traits::FromStr for oiio::algo::MosaicPattern
+pub type oiio::algo::MosaicPattern::Err = oiio::Error
+pub fn oiio::algo::MosaicPattern::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::algo::MosaicPattern
+impl core::marker::Sync for oiio::algo::MosaicPattern
+pub enum oiio::algo::Noise
+pub oiio::algo::Noise::Blue
+pub oiio::algo::Noise::Blue::max: f32
+pub oiio::algo::Noise::Blue::min: f32
+pub oiio::algo::Noise::Gaussian
+pub oiio::algo::Noise::Gaussian::mean: f32
+pub oiio::algo::Noise::Gaussian::standard_deviation: f32
+pub oiio::algo::Noise::Salt
+pub oiio::algo::Noise::Salt::portion: f32
+pub oiio::algo::Noise::Salt::value: f32
+pub oiio::algo::Noise::Uniform
+pub oiio::algo::Noise::Uniform::max: f32
+pub oiio::algo::Noise::Uniform::min: f32
+impl core::clone::Clone for oiio::algo::Noise
+pub fn oiio::algo::Noise::clone(&self) -> oiio::algo::Noise
+impl core::cmp::PartialEq for oiio::algo::Noise
+pub fn oiio::algo::Noise::eq(&self, &oiio::algo::Noise) -> bool
+impl core::fmt::Debug for oiio::algo::Noise
+pub fn oiio::algo::Noise::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::algo::Noise
+impl core::marker::Send for oiio::algo::Noise
+impl core::marker::Sync for oiio::algo::Noise
+#[non_exhaustive] pub enum oiio::algo::NonFiniteFix
+pub oiio::algo::NonFiniteFix::Black
+pub oiio::algo::NonFiniteFix::Box3
+pub oiio::algo::NonFiniteFix::Error
+pub oiio::algo::NonFiniteFix::None
+impl oiio::algo::NonFiniteFix
+pub const oiio::algo::NonFiniteFix::NAMES: &'static [&'static str]
+pub const fn oiio::algo::NonFiniteFix::name(self) -> &'static str
+impl core::clone::Clone for oiio::algo::NonFiniteFix
+pub fn oiio::algo::NonFiniteFix::clone(&self) -> oiio::algo::NonFiniteFix
+impl core::cmp::Eq for oiio::algo::NonFiniteFix
+impl core::cmp::PartialEq for oiio::algo::NonFiniteFix
+pub fn oiio::algo::NonFiniteFix::eq(&self, &oiio::algo::NonFiniteFix) -> bool
+impl core::fmt::Debug for oiio::algo::NonFiniteFix
+pub fn oiio::algo::NonFiniteFix::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::algo::NonFiniteFix
+pub fn oiio::algo::NonFiniteFix::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::algo::NonFiniteFix
+impl core::str::traits::FromStr for oiio::algo::NonFiniteFix
+pub type oiio::algo::NonFiniteFix::Err = oiio::Error
+pub fn oiio::algo::NonFiniteFix::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::algo::NonFiniteFix
+impl core::marker::Sync for oiio::algo::NonFiniteFix
+pub enum oiio::algo::Operand<'a>
+pub oiio::algo::Operand::Constant(&'a [f32])
+pub oiio::algo::Operand::Image(&'a oiio::ImageBuf)
+impl<'a> core::clone::Clone for oiio::algo::Operand<'a>
+pub fn oiio::algo::Operand<'a>::clone(&self) -> oiio::algo::Operand<'a>
+impl<'a> core::fmt::Debug for oiio::algo::Operand<'a>
+pub fn oiio::algo::Operand<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for oiio::algo::Operand<'a>
+impl<'a> !core::marker::Send for oiio::algo::Operand<'a>
+impl<'a> !core::marker::Sync for oiio::algo::Operand<'a>
+#[non_exhaustive] pub enum oiio::algo::TextAlignX
+pub oiio::algo::TextAlignX::Center
+pub oiio::algo::TextAlignX::Left
+pub oiio::algo::TextAlignX::Right
+impl oiio::algo::TextAlignX
+pub const oiio::algo::TextAlignX::NAMES: &'static [&'static str]
+pub const fn oiio::algo::TextAlignX::name(self) -> &'static str
+impl core::clone::Clone for oiio::algo::TextAlignX
+pub fn oiio::algo::TextAlignX::clone(&self) -> oiio::algo::TextAlignX
+impl core::cmp::Eq for oiio::algo::TextAlignX
+impl core::cmp::PartialEq for oiio::algo::TextAlignX
+pub fn oiio::algo::TextAlignX::eq(&self, &oiio::algo::TextAlignX) -> bool
+impl core::default::Default for oiio::algo::TextAlignX
+pub fn oiio::algo::TextAlignX::default() -> oiio::algo::TextAlignX
+impl core::fmt::Debug for oiio::algo::TextAlignX
+pub fn oiio::algo::TextAlignX::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::algo::TextAlignX
+pub fn oiio::algo::TextAlignX::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::algo::TextAlignX
+impl core::str::traits::FromStr for oiio::algo::TextAlignX
+pub type oiio::algo::TextAlignX::Err = oiio::Error
+pub fn oiio::algo::TextAlignX::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::algo::TextAlignX
+impl core::marker::Sync for oiio::algo::TextAlignX
+#[non_exhaustive] pub enum oiio::algo::TextAlignY
+pub oiio::algo::TextAlignY::Baseline
+pub oiio::algo::TextAlignY::Bottom
+pub oiio::algo::TextAlignY::Center
+pub oiio::algo::TextAlignY::Top
+impl oiio::algo::TextAlignY
+pub const oiio::algo::TextAlignY::NAMES: &'static [&'static str]
+pub const fn oiio::algo::TextAlignY::name(self) -> &'static str
+impl core::clone::Clone for oiio::algo::TextAlignY
+pub fn oiio::algo::TextAlignY::clone(&self) -> oiio::algo::TextAlignY
+impl core::cmp::Eq for oiio::algo::TextAlignY
+impl core::cmp::PartialEq for oiio::algo::TextAlignY
+pub fn oiio::algo::TextAlignY::eq(&self, &oiio::algo::TextAlignY) -> bool
+impl core::default::Default for oiio::algo::TextAlignY
+pub fn oiio::algo::TextAlignY::default() -> oiio::algo::TextAlignY
+impl core::fmt::Debug for oiio::algo::TextAlignY
+pub fn oiio::algo::TextAlignY::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::algo::TextAlignY
+pub fn oiio::algo::TextAlignY::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::algo::TextAlignY
+impl core::str::traits::FromStr for oiio::algo::TextAlignY
+pub type oiio::algo::TextAlignY::Err = oiio::Error
+pub fn oiio::algo::TextAlignY::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::algo::TextAlignY
+impl core::marker::Sync for oiio::algo::TextAlignY
+#[non_exhaustive] pub struct oiio::algo::ContrastRemap<'a>
+pub oiio::algo::ContrastRemap::black: &'a [f32]
+pub oiio::algo::ContrastRemap::max: &'a [f32]
+pub oiio::algo::ContrastRemap::min: &'a [f32]
+pub oiio::algo::ContrastRemap::sigmoid_contrast: &'a [f32]
+pub oiio::algo::ContrastRemap::sigmoid_threshold: &'a [f32]
+pub oiio::algo::ContrastRemap::white: &'a [f32]
+impl<'a> oiio::algo::ContrastRemap<'a>
+pub fn oiio::algo::ContrastRemap<'a>::with_black(self, &'a [f32]) -> Self
+pub fn oiio::algo::ContrastRemap<'a>::with_max(self, &'a [f32]) -> Self
+pub fn oiio::algo::ContrastRemap<'a>::with_min(self, &'a [f32]) -> Self
+pub fn oiio::algo::ContrastRemap<'a>::with_sigmoid_contrast(self, &'a [f32]) -> Self
+pub fn oiio::algo::ContrastRemap<'a>::with_sigmoid_threshold(self, &'a [f32]) -> Self
+pub fn oiio::algo::ContrastRemap<'a>::with_white(self, &'a [f32]) -> Self
+impl<'a> core::clone::Clone for oiio::algo::ContrastRemap<'a>
+pub fn oiio::algo::ContrastRemap<'a>::clone(&self) -> oiio::algo::ContrastRemap<'a>
+impl<'a> core::default::Default for oiio::algo::ContrastRemap<'a>
+pub fn oiio::algo::ContrastRemap<'a>::default() -> oiio::algo::ContrastRemap<'a>
+impl<'a> core::fmt::Debug for oiio::algo::ContrastRemap<'a>
+pub fn oiio::algo::ContrastRemap<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for oiio::algo::ContrastRemap<'a>
+impl<'a> core::marker::Send for oiio::algo::ContrastRemap<'a>
+impl<'a> core::marker::Sync for oiio::algo::ContrastRemap<'a>
+#[non_exhaustive] pub struct oiio::algo::OcioOptions<'a>
+pub oiio::algo::OcioOptions::context_key: &'a str
+pub oiio::algo::OcioOptions::context_value: &'a str
+pub oiio::algo::OcioOptions::inverse: bool
+pub oiio::algo::OcioOptions::unpremult: bool
+impl<'a> oiio::algo::OcioOptions<'a>
+pub fn oiio::algo::OcioOptions<'a>::with_context_key(self, &'a str) -> Self
+pub fn oiio::algo::OcioOptions<'a>::with_context_value(self, &'a str) -> Self
+pub fn oiio::algo::OcioOptions<'a>::with_inverse(self, bool) -> Self
+pub fn oiio::algo::OcioOptions<'a>::with_unpremult(self, bool) -> Self
+impl core::default::Default for oiio::algo::OcioOptions<'_>
+pub fn oiio::algo::OcioOptions<'_>::default() -> Self
+impl<'a> core::clone::Clone for oiio::algo::OcioOptions<'a>
+pub fn oiio::algo::OcioOptions<'a>::clone(&self) -> oiio::algo::OcioOptions<'a>
+impl<'a> core::fmt::Debug for oiio::algo::OcioOptions<'a>
+pub fn oiio::algo::OcioOptions<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for oiio::algo::OcioOptions<'a>
+impl<'a> core::marker::Send for oiio::algo::OcioOptions<'a>
+impl<'a> core::marker::Sync for oiio::algo::OcioOptions<'a>
+#[non_exhaustive] pub struct oiio::algo::PixelStats
+pub oiio::algo::PixelStats::average: alloc::vec::Vec<f32>
+pub oiio::algo::PixelStats::finite_count: alloc::vec::Vec<u64>
+pub oiio::algo::PixelStats::infinite_count: alloc::vec::Vec<u64>
+pub oiio::algo::PixelStats::max: alloc::vec::Vec<f32>
+pub oiio::algo::PixelStats::min: alloc::vec::Vec<f32>
+pub oiio::algo::PixelStats::nan_count: alloc::vec::Vec<u64>
+pub oiio::algo::PixelStats::standard_deviation: alloc::vec::Vec<f32>
+impl core::clone::Clone for oiio::algo::PixelStats
+pub fn oiio::algo::PixelStats::clone(&self) -> oiio::algo::PixelStats
+impl core::cmp::PartialEq for oiio::algo::PixelStats
+pub fn oiio::algo::PixelStats::eq(&self, &oiio::algo::PixelStats) -> bool
+impl core::fmt::Debug for oiio::algo::PixelStats
+pub fn oiio::algo::PixelStats::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::algo::PixelStats
+impl core::marker::Sync for oiio::algo::PixelStats
+#[non_exhaustive] pub struct oiio::algo::TextOptions<'a>
+pub oiio::algo::TextOptions::align_x: oiio::algo::TextAlignX
+pub oiio::algo::TextOptions::align_y: oiio::algo::TextAlignY
+pub oiio::algo::TextOptions::color: &'a [f32]
+pub oiio::algo::TextOptions::font: &'a str
+pub oiio::algo::TextOptions::shadow: u32
+pub oiio::algo::TextOptions::size: u32
+impl<'a> oiio::algo::TextOptions<'a>
+pub fn oiio::algo::TextOptions<'a>::with_align_x(self, oiio::algo::TextAlignX) -> Self
+pub fn oiio::algo::TextOptions<'a>::with_align_y(self, oiio::algo::TextAlignY) -> Self
+pub fn oiio::algo::TextOptions<'a>::with_color(self, &'a [f32]) -> Self
+pub fn oiio::algo::TextOptions<'a>::with_font(self, &'a str) -> Self
+pub fn oiio::algo::TextOptions<'a>::with_shadow(self, u32) -> Self
+pub fn oiio::algo::TextOptions<'a>::with_size(self, u32) -> Self
+impl core::default::Default for oiio::algo::TextOptions<'_>
+pub fn oiio::algo::TextOptions<'_>::default() -> Self
+impl<'a> core::clone::Clone for oiio::algo::TextOptions<'a>
+pub fn oiio::algo::TextOptions<'a>::clone(&self) -> oiio::algo::TextOptions<'a>
+impl<'a> core::fmt::Debug for oiio::algo::TextOptions<'a>
+pub fn oiio::algo::TextOptions<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for oiio::algo::TextOptions<'a>
+impl<'a> core::marker::Send for oiio::algo::TextOptions<'a>
+impl<'a> core::marker::Sync for oiio::algo::TextOptions<'a>
+#[non_exhaustive] pub struct oiio::algo::WarpOptions<'a>
+pub oiio::algo::WarpOptions::edge_clamp: bool
+pub oiio::algo::WarpOptions::filter: core::option::Option<&'a str>
+pub oiio::algo::WarpOptions::filter_width: core::option::Option<f32>
+pub oiio::algo::WarpOptions::recompute_region: bool
+pub oiio::algo::WarpOptions::wrap: core::option::Option<&'a str>
+impl<'a> oiio::algo::WarpOptions<'a>
+pub fn oiio::algo::WarpOptions<'a>::with_edge_clamp(self, bool) -> Self
+pub fn oiio::algo::WarpOptions<'a>::with_filter(self, core::option::Option<&'a str>) -> Self
+pub fn oiio::algo::WarpOptions<'a>::with_filter_width(self, core::option::Option<f32>) -> Self
+pub fn oiio::algo::WarpOptions<'a>::with_recompute_region(self, bool) -> Self
+pub fn oiio::algo::WarpOptions<'a>::with_wrap(self, core::option::Option<&'a str>) -> Self
+impl<'a> core::clone::Clone for oiio::algo::WarpOptions<'a>
+pub fn oiio::algo::WarpOptions<'a>::clone(&self) -> oiio::algo::WarpOptions<'a>
+impl<'a> core::default::Default for oiio::algo::WarpOptions<'a>
+pub fn oiio::algo::WarpOptions<'a>::default() -> oiio::algo::WarpOptions<'a>
+impl<'a> core::fmt::Debug for oiio::algo::WarpOptions<'a>
+pub fn oiio::algo::WarpOptions<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for oiio::algo::WarpOptions<'a>
+impl<'a> core::marker::Send for oiio::algo::WarpOptions<'a>
+impl<'a> core::marker::Sync for oiio::algo::WarpOptions<'a>
+#[non_exhaustive] pub struct oiio::algo::YeeComparison
+pub oiio::algo::YeeComparison::failures: u64
+pub oiio::algo::YeeComparison::max_error: f64
+pub oiio::algo::YeeComparison::max_position: [i32; 2]
+impl oiio::algo::YeeComparison
+pub fn oiio::algo::YeeComparison::perceptually_equal(&self) -> bool
+impl core::clone::Clone for oiio::algo::YeeComparison
+pub fn oiio::algo::YeeComparison::clone(&self) -> oiio::algo::YeeComparison
+impl core::cmp::PartialEq for oiio::algo::YeeComparison
+pub fn oiio::algo::YeeComparison::eq(&self, &oiio::algo::YeeComparison) -> bool
+impl core::fmt::Debug for oiio::algo::YeeComparison
+pub fn oiio::algo::YeeComparison::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::algo::YeeComparison
+impl core::marker::Send for oiio::algo::YeeComparison
+impl core::marker::Sync for oiio::algo::YeeComparison
+pub fn oiio::algo::abs(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::absdiff(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::add(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::add_constant(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::channel_append(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf) -> oiio::Result<()>
+pub fn oiio::algo::channel_sum(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::channels(&mut oiio::ImageBuf, &oiio::ImageBuf, &[oiio::algo::ChannelSource], core::option::Option<&[&str]>) -> oiio::Result<()>
+pub fn oiio::algo::checker(&mut oiio::ImageBuf, [u32; 3], &[f32], &[f32], [i32; 3], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::circular_shift(&mut oiio::ImageBuf, &oiio::ImageBuf, [i32; 3], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::clamp(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32], &[f32], bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::color_convert(&mut oiio::ImageBuf, &oiio::ImageBuf, &str, &str, bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::color_count(&oiio::ImageBuf, &[f32], &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<alloc::vec::Vec<u64>>
+pub fn oiio::algo::color_map(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<u32>, u32, u32, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::color_map_named(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<u32>, &str, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::color_matrix_transform(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32; 16], bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::color_range_check(&oiio::ImageBuf, &[f32], &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<oiio_sys::imagebufalgo::ffi::RangeCheckCounts>
+pub fn oiio::algo::compare(&oiio::ImageBuf, &oiio::ImageBuf, f32, f32, core::option::Option<oiio::Roi>) -> oiio::Result<oiio_sys::imagebufalgo::ffi::CompareSummary>
+pub fn oiio::algo::compare_with_relative(&oiio::ImageBuf, &oiio::ImageBuf, f32, f32, f32, f32, core::option::Option<oiio::Roi>) -> oiio::Result<oiio_sys::imagebufalgo::ffi::CompareSummary>
+pub fn oiio::algo::compare_yee(&oiio::ImageBuf, &oiio::ImageBuf, f32, f32, core::option::Option<oiio::Roi>) -> oiio::Result<oiio::algo::YeeComparison>
+pub fn oiio::algo::complex_to_polar(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::constant_color(&oiio::ImageBuf, f32, core::option::Option<oiio::Roi>) -> oiio::Result<core::option::Option<alloc::vec::Vec<f32>>>
+pub fn oiio::algo::contrast_remap(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::algo::ContrastRemap<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::convolve(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::copy(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::PixelFormat>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::crop(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::cut(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::deep_holdout(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::deep_merge(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::deepen(&mut oiio::ImageBuf, &oiio::ImageBuf, f32, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::demosaic(&mut oiio::ImageBuf, &oiio::ImageBuf, oiio::algo::MosaicPattern, &str, &str, core::option::Option<&[f32]>) -> oiio::Result<()>
+pub fn oiio::algo::dilate(&mut oiio::ImageBuf, &oiio::ImageBuf, u32, core::option::Option<u32>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::div(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::div_constant(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::erode(&mut oiio::ImageBuf, &oiio::ImageBuf, u32, core::option::Option<u32>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::fft(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::fill(&mut oiio::ImageBuf, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::fill_corners(&mut oiio::ImageBuf, &[f32], &[f32], &[f32], &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::fill_gradient(&mut oiio::ImageBuf, &[f32], &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::fillholes_pushpull(&mut oiio::ImageBuf, &oiio::ImageBuf) -> oiio::Result<()>
+pub fn oiio::algo::fit(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<&str>, core::option::Option<f32>, oiio::algo::FitMode, bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::fix_non_finite(&mut oiio::ImageBuf, &oiio::ImageBuf, oiio::algo::NonFiniteFix, core::option::Option<oiio::Roi>) -> oiio::Result<u64>
+pub fn oiio::algo::flatten(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::flip(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::flop(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::histogram(&oiio::ImageBuf, u32, u32, core::ops::range::Range<f32>, bool, core::option::Option<oiio::Roi>) -> oiio::Result<alloc::vec::Vec<u64>>
+pub fn oiio::algo::ifft(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::invert(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::is_constant_channel(&oiio::ImageBuf, u32, f32, f32, core::option::Option<oiio::Roi>) -> oiio::Result<bool>
+pub fn oiio::algo::is_monochrome(&oiio::ImageBuf, f32, core::option::Option<oiio::Roi>) -> oiio::Result<bool>
+pub fn oiio::algo::laplacian(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::mad(&mut oiio::ImageBuf, &oiio::ImageBuf, oiio::algo::Operand<'_>, oiio::algo::Operand<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::make_kernel(&str, f32, f32, bool) -> oiio::Result<oiio::ImageBuf>
+pub fn oiio::algo::max(&mut oiio::ImageBuf, &oiio::ImageBuf, oiio::algo::Operand<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::maxchan(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::median_filter(&mut oiio::ImageBuf, &oiio::ImageBuf, u32, core::option::Option<u32>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::min(&mut oiio::ImageBuf, &oiio::ImageBuf, oiio::algo::Operand<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::minchan(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::mul(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::mul_constant(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::noise(&mut oiio::ImageBuf, oiio::algo::Noise, bool, i32, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::nonzero_region(&oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<core::option::Option<oiio::Roi>>
+pub fn oiio::algo::normalize(&mut oiio::ImageBuf, &oiio::ImageBuf, f32, f32, f32, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::ocio_display(&mut oiio::ImageBuf, &oiio::ImageBuf, &str, &str, core::option::Option<&str>, &str, &oiio::algo::OcioOptions<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::ocio_file_transform(&mut oiio::ImageBuf, &oiio::ImageBuf, &std::path::Path, &oiio::algo::OcioOptions<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::ocio_look(&mut oiio::ImageBuf, &oiio::ImageBuf, &str, core::option::Option<&str>, core::option::Option<&str>, &oiio::algo::OcioOptions<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::ocio_named_transform(&mut oiio::ImageBuf, &oiio::ImageBuf, &str, &oiio::algo::OcioOptions<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::over(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::paste(&mut oiio::ImageBuf, [i32; 3], i32, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::pixel_hash_sha1(&oiio::ImageBuf, &str, core::option::Option<oiio::Roi>) -> oiio::Result<alloc::string::String>
+pub fn oiio::algo::pixel_stats(&oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<oiio::algo::PixelStats>
+pub fn oiio::algo::polar_to_complex(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::pow(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::premult(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::rangecompress(&mut oiio::ImageBuf, &oiio::ImageBuf, bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::rangeexpand(&mut oiio::ImageBuf, &oiio::ImageBuf, bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::render_box(&mut oiio::ImageBuf, [i32; 2], [i32; 2], &[f32], bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::render_line(&mut oiio::ImageBuf, [i32; 2], [i32; 2], &[f32], bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::render_point(&mut oiio::ImageBuf, i32, i32, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::render_text(&mut oiio::ImageBuf, [i32; 2], &str, &oiio::algo::TextOptions<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::reorient(&mut oiio::ImageBuf, &oiio::ImageBuf) -> oiio::Result<()>
+pub fn oiio::algo::repremult(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::resample(&mut oiio::ImageBuf, &oiio::ImageBuf, bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::resize(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<&str>, core::option::Option<f32>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::rotate(&mut oiio::ImageBuf, &oiio::ImageBuf, f32, core::option::Option<[f32; 2]>, &oiio::algo::WarpOptions<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::rotate_180(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::rotate_270(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::rotate_90(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::saturate(&mut oiio::ImageBuf, &oiio::ImageBuf, f32, u32, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::scale(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::st_warp(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, [u32; 2], [bool; 2], &oiio::algo::WarpOptions<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::sub(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::sub_constant(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32], core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::text_size(&str, u32, &str) -> oiio::Result<oiio::Roi>
+pub fn oiio::algo::transpose(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::unpremult(&mut oiio::ImageBuf, &oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::unsharp_mask(&mut oiio::ImageBuf, &oiio::ImageBuf, &str, f32, f32, f32, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::warp(&mut oiio::ImageBuf, &oiio::ImageBuf, &[f32; 9], &oiio::algo::WarpOptions<'_>, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::zero(&mut oiio::ImageBuf, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub fn oiio::algo::zover(&mut oiio::ImageBuf, &oiio::ImageBuf, &oiio::ImageBuf, bool, core::option::Option<oiio::Roi>) -> oiio::Result<()>
+pub mod oiio::config
+#[non_exhaustive] pub struct oiio::config::Limits
+pub oiio::config::Limits::channels: u32
+pub oiio::config::Limits::image_size_mb: u32
+pub oiio::config::Limits::resolution: core::option::Option<u32>
+impl oiio::config::Limits
+pub fn oiio::config::Limits::current() -> Self
+pub fn oiio::config::Limits::with_channels(self, u32) -> Self
+pub fn oiio::config::Limits::with_image_size_mb(self, u32) -> Self
+pub fn oiio::config::Limits::with_resolution(self, u32) -> Self
+impl core::clone::Clone for oiio::config::Limits
+pub fn oiio::config::Limits::clone(&self) -> oiio::config::Limits
+impl core::cmp::Eq for oiio::config::Limits
+impl core::cmp::PartialEq for oiio::config::Limits
+pub fn oiio::config::Limits::eq(&self, &oiio::config::Limits) -> bool
+impl core::fmt::Debug for oiio::config::Limits
+pub fn oiio::config::Limits::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::config::Limits
+impl core::marker::Send for oiio::config::Limits
+impl core::marker::Sync for oiio::config::Limits
+pub fn oiio::config::attribute_float(&str) -> core::option::Option<f32>
+pub fn oiio::config::attribute_int(&str) -> core::option::Option<i32>
+pub fn oiio::config::attribute_string(&str) -> core::option::Option<alloc::string::String>
+pub fn oiio::config::exr_threads() -> i32
+pub fn oiio::config::extension_names() -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio::config::font_search_path() -> alloc::string::String
+pub fn oiio::config::format_names() -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio::config::library_versions() -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio::config::limits() -> oiio::config::Limits
+pub fn oiio::config::plugin_search_path() -> alloc::string::String
+pub fn oiio::config::set_attribute_float(&str, f32) -> oiio::Result<()>
+pub fn oiio::config::set_attribute_int(&str, i32) -> oiio::Result<()>
+pub fn oiio::config::set_attribute_string(&str, &str) -> oiio::Result<()>
+pub fn oiio::config::set_exr_threads(i32) -> oiio::Result<()>
+pub fn oiio::config::set_font_search_path(&str) -> oiio::Result<()>
+pub fn oiio::config::set_limits(&oiio::config::Limits) -> oiio::Result<()>
+pub fn oiio::config::set_plugin_search_path(&str) -> oiio::Result<()>
+pub fn oiio::config::set_strict_input(bool) -> oiio::Result<()>
+pub fn oiio::config::set_threads(u32) -> oiio::Result<()>
+pub fn oiio::config::set_try_all_readers(bool) -> oiio::Result<()>
+pub fn oiio::config::strict_input() -> bool
+pub fn oiio::config::threads() -> u32
+pub fn oiio::config::try_all_readers() -> bool
+pub fn oiio::config::version() -> (u32, u32, u32)
+#[non_exhaustive] pub enum oiio::AttributeValue
+pub oiio::AttributeValue::Float(f32)
+pub oiio::AttributeValue::Int(i32)
+pub oiio::AttributeValue::Other
+pub oiio::AttributeValue::Other::bytes: alloc::vec::Vec<u8>
+pub oiio::AttributeValue::Other::type_name: alloc::string::String
+pub oiio::AttributeValue::Other::value: alloc::string::String
+pub oiio::AttributeValue::String(alloc::string::String)
+pub oiio::AttributeValue::Strings(alloc::vec::Vec<alloc::string::String>)
+impl oiio::AttributeValue
+pub fn oiio::AttributeValue::as_float(&self) -> core::option::Option<f32>
+pub fn oiio::AttributeValue::as_int(&self) -> core::option::Option<i32>
+pub fn oiio::AttributeValue::as_str(&self) -> core::option::Option<&str>
+pub fn oiio::AttributeValue::is_writable(&self) -> bool
+impl core::clone::Clone for oiio::AttributeValue
+pub fn oiio::AttributeValue::clone(&self) -> oiio::AttributeValue
+impl core::cmp::PartialEq for oiio::AttributeValue
+pub fn oiio::AttributeValue::eq(&self, &oiio::AttributeValue) -> bool
+impl core::convert::From<&str> for oiio::AttributeValue
+pub fn oiio::AttributeValue::from(&str) -> Self
+impl core::convert::From<alloc::string::String> for oiio::AttributeValue
+pub fn oiio::AttributeValue::from(alloc::string::String) -> Self
+impl core::convert::From<f32> for oiio::AttributeValue
+pub fn oiio::AttributeValue::from(f32) -> Self
+impl core::convert::From<i32> for oiio::AttributeValue
+pub fn oiio::AttributeValue::from(i32) -> Self
+impl core::fmt::Debug for oiio::AttributeValue
+pub fn oiio::AttributeValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::AttributeValue
+pub fn oiio::AttributeValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::AttributeValue
+impl core::marker::Sync for oiio::AttributeValue
+#[non_exhaustive] pub enum oiio::Error
+pub oiio::Error::BufferLength
+pub oiio::Error::BufferLength::actual: usize
+pub oiio::Error::BufferLength::expected: usize
+pub oiio::Error::BufferSizeOverflow
+pub oiio::Error::CreateImage
+pub oiio::Error::CreateImage::message: alloc::string::String
+pub oiio::Error::CreateImage::path: std::path::PathBuf
+pub oiio::Error::InvalidCacheSetting
+pub oiio::Error::InvalidCacheSetting::name: &'static str
+pub oiio::Error::InvalidCacheSetting::value: alloc::string::String
+pub oiio::Error::InvalidImageLevel
+pub oiio::Error::InvalidImageLevel::mip_level: u32
+pub oiio::Error::InvalidImageLevel::subimage: u32
+pub oiio::Error::InvalidImageSpec(alloc::string::String)
+pub oiio::Error::InvalidRegion
+pub oiio::Error::InvalidRegion::axis: &'static str
+pub oiio::Error::InvalidRegion::message: alloc::string::String
+pub oiio::Error::InvalidRoi(alloc::string::String)
+pub oiio::Error::NonUtf8Path(std::path::PathBuf)
+pub oiio::Error::OpenImage
+pub oiio::Error::OpenImage::message: alloc::string::String
+pub oiio::Error::OpenImage::path: std::path::PathBuf
+pub oiio::Error::Operation
+pub oiio::Error::Operation::message: alloc::string::String
+pub oiio::Error::Operation::operation: &'static str
+pub oiio::Error::TilePixelFormat
+pub oiio::Error::TilePixelFormat::actual: oiio::PixelFormat
+pub oiio::Error::TilePixelFormat::requested: oiio::PixelFormat
+pub oiio::Error::UnknownName
+pub oiio::Error::UnknownName::expected: alloc::string::String
+pub oiio::Error::UnknownName::input: alloc::string::String
+pub oiio::Error::UnknownName::kind: &'static str
+pub oiio::Error::UnsupportedDeepImage
+impl core::error::Error for oiio::Error
+impl core::fmt::Debug for oiio::Error
+pub fn oiio::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::Error
+pub fn oiio::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::Error
+impl core::marker::Sync for oiio::Error
+#[non_exhaustive] pub enum oiio::InterpolationMode
+pub oiio::InterpolationMode::Bicubic
+pub oiio::InterpolationMode::Bilinear
+pub oiio::InterpolationMode::Closest
+pub oiio::InterpolationMode::SmartBicubic
+impl oiio::InterpolationMode
+pub const oiio::InterpolationMode::NAMES: &'static [&'static str]
+pub const fn oiio::InterpolationMode::name(self) -> &'static str
+impl core::clone::Clone for oiio::InterpolationMode
+pub fn oiio::InterpolationMode::clone(&self) -> oiio::InterpolationMode
+impl core::cmp::Eq for oiio::InterpolationMode
+impl core::cmp::PartialEq for oiio::InterpolationMode
+pub fn oiio::InterpolationMode::eq(&self, &oiio::InterpolationMode) -> bool
+impl core::default::Default for oiio::InterpolationMode
+pub fn oiio::InterpolationMode::default() -> oiio::InterpolationMode
+impl core::fmt::Debug for oiio::InterpolationMode
+pub fn oiio::InterpolationMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::InterpolationMode
+pub fn oiio::InterpolationMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::InterpolationMode
+impl core::str::traits::FromStr for oiio::InterpolationMode
+pub type oiio::InterpolationMode::Err = oiio::Error
+pub fn oiio::InterpolationMode::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::InterpolationMode
+impl core::marker::Sync for oiio::InterpolationMode
+#[non_exhaustive] pub enum oiio::MipMode
+pub oiio::MipMode::Anisotropic
+pub oiio::MipMode::Default
+pub oiio::MipMode::None
+pub oiio::MipMode::OneLevel
+pub oiio::MipMode::Trilinear
+impl oiio::MipMode
+pub const oiio::MipMode::NAMES: &'static [&'static str]
+pub const fn oiio::MipMode::name(self) -> &'static str
+impl core::clone::Clone for oiio::MipMode
+pub fn oiio::MipMode::clone(&self) -> oiio::MipMode
+impl core::cmp::Eq for oiio::MipMode
+impl core::cmp::PartialEq for oiio::MipMode
+pub fn oiio::MipMode::eq(&self, &oiio::MipMode) -> bool
+impl core::default::Default for oiio::MipMode
+pub fn oiio::MipMode::default() -> oiio::MipMode
+impl core::fmt::Debug for oiio::MipMode
+pub fn oiio::MipMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::MipMode
+pub fn oiio::MipMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::MipMode
+impl core::str::traits::FromStr for oiio::MipMode
+pub type oiio::MipMode::Err = oiio::Error
+pub fn oiio::MipMode::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::MipMode
+impl core::marker::Sync for oiio::MipMode
+#[non_exhaustive] pub enum oiio::PixelFormat
+pub oiio::PixelFormat::F16
+pub oiio::PixelFormat::F32
+pub oiio::PixelFormat::F64
+pub oiio::PixelFormat::I16
+pub oiio::PixelFormat::I32
+pub oiio::PixelFormat::I64
+pub oiio::PixelFormat::I8
+pub oiio::PixelFormat::Other
+pub oiio::PixelFormat::U16
+pub oiio::PixelFormat::U32
+pub oiio::PixelFormat::U64
+pub oiio::PixelFormat::U8
+impl oiio::PixelFormat
+pub const oiio::PixelFormat::NAMES: &'static [&'static str]
+pub const fn oiio::PixelFormat::name(self) -> &'static str
+impl oiio::PixelFormat
+pub fn oiio::PixelFormat::byte_size(self) -> core::option::Option<usize>
+pub fn oiio::PixelFormat::is_supported_buffer_format(self) -> bool
+impl core::clone::Clone for oiio::PixelFormat
+pub fn oiio::PixelFormat::clone(&self) -> oiio::PixelFormat
+impl core::cmp::Eq for oiio::PixelFormat
+impl core::cmp::PartialEq for oiio::PixelFormat
+pub fn oiio::PixelFormat::eq(&self, &oiio::PixelFormat) -> bool
+impl core::fmt::Debug for oiio::PixelFormat
+pub fn oiio::PixelFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::PixelFormat
+pub fn oiio::PixelFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for oiio::PixelFormat
+pub fn oiio::PixelFormat::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for oiio::PixelFormat
+impl core::str::traits::FromStr for oiio::PixelFormat
+pub type oiio::PixelFormat::Err = oiio::Error
+pub fn oiio::PixelFormat::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::PixelFormat
+impl core::marker::Sync for oiio::PixelFormat
+#[non_exhaustive] pub enum oiio::Storage
+pub oiio::Storage::App
+pub oiio::Storage::Cache
+pub oiio::Storage::Local
+pub oiio::Storage::Uninitialized
+impl oiio::Storage
+pub const oiio::Storage::NAMES: &'static [&'static str]
+pub const fn oiio::Storage::name(self) -> &'static str
+impl core::clone::Clone for oiio::Storage
+pub fn oiio::Storage::clone(&self) -> oiio::Storage
+impl core::cmp::Eq for oiio::Storage
+impl core::cmp::PartialEq for oiio::Storage
+pub fn oiio::Storage::eq(&self, &oiio::Storage) -> bool
+impl core::fmt::Debug for oiio::Storage
+pub fn oiio::Storage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::Storage
+pub fn oiio::Storage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::Storage
+impl core::str::traits::FromStr for oiio::Storage
+pub type oiio::Storage::Err = oiio::Error
+pub fn oiio::Storage::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::Storage
+impl core::marker::Sync for oiio::Storage
+#[non_exhaustive] pub enum oiio::TextureMode
+pub oiio::TextureMode::BumpWithSlopes
+pub oiio::TextureMode::LatLongEnvironment
+pub oiio::TextureMode::LightProbe
+pub oiio::TextureMode::Shadow
+pub oiio::TextureMode::Texture
+impl oiio::TextureMode
+pub const oiio::TextureMode::NAMES: &'static [&'static str]
+pub const fn oiio::TextureMode::name(self) -> &'static str
+impl core::clone::Clone for oiio::TextureMode
+pub fn oiio::TextureMode::clone(&self) -> oiio::TextureMode
+impl core::cmp::Eq for oiio::TextureMode
+impl core::cmp::PartialEq for oiio::TextureMode
+pub fn oiio::TextureMode::eq(&self, &oiio::TextureMode) -> bool
+impl core::default::Default for oiio::TextureMode
+pub fn oiio::TextureMode::default() -> oiio::TextureMode
+impl core::fmt::Debug for oiio::TextureMode
+pub fn oiio::TextureMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::TextureMode
+pub fn oiio::TextureMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::TextureMode
+impl core::str::traits::FromStr for oiio::TextureMode
+pub type oiio::TextureMode::Err = oiio::Error
+pub fn oiio::TextureMode::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::TextureMode
+impl core::marker::Sync for oiio::TextureMode
+pub enum oiio::Wrap
+pub oiio::Wrap::Black
+pub oiio::Wrap::Clamp
+pub oiio::Wrap::Default
+pub oiio::Wrap::Mirror
+pub oiio::Wrap::Periodic
+impl oiio::Wrap
+pub const oiio::Wrap::NAMES: &'static [&'static str]
+pub const fn oiio::Wrap::name(self) -> &'static str
+impl core::clone::Clone for oiio::Wrap
+pub fn oiio::Wrap::clone(&self) -> oiio::Wrap
+impl core::cmp::Eq for oiio::Wrap
+impl core::cmp::PartialEq for oiio::Wrap
+pub fn oiio::Wrap::eq(&self, &oiio::Wrap) -> bool
+impl core::fmt::Debug for oiio::Wrap
+pub fn oiio::Wrap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::Wrap
+pub fn oiio::Wrap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::Wrap
+impl core::str::traits::FromStr for oiio::Wrap
+pub type oiio::Wrap::Err = oiio::Error
+pub fn oiio::Wrap::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::Wrap
+impl core::marker::Sync for oiio::Wrap
+#[non_exhaustive] pub enum oiio::WrapMode
+pub oiio::WrapMode::Black
+pub oiio::WrapMode::Clamp
+pub oiio::WrapMode::Default
+pub oiio::WrapMode::Mirror
+pub oiio::WrapMode::Periodic
+impl oiio::WrapMode
+pub const oiio::WrapMode::NAMES: &'static [&'static str]
+pub const fn oiio::WrapMode::name(self) -> &'static str
+impl core::clone::Clone for oiio::WrapMode
+pub fn oiio::WrapMode::clone(&self) -> oiio::WrapMode
+impl core::cmp::Eq for oiio::WrapMode
+impl core::cmp::PartialEq for oiio::WrapMode
+pub fn oiio::WrapMode::eq(&self, &oiio::WrapMode) -> bool
+impl core::default::Default for oiio::WrapMode
+pub fn oiio::WrapMode::default() -> oiio::WrapMode
+impl core::fmt::Debug for oiio::WrapMode
+pub fn oiio::WrapMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::WrapMode
+pub fn oiio::WrapMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::WrapMode
+impl core::str::traits::FromStr for oiio::WrapMode
+pub type oiio::WrapMode::Err = oiio::Error
+pub fn oiio::WrapMode::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Send for oiio::WrapMode
+impl core::marker::Sync for oiio::WrapMode
+pub struct oiio::ColorConfig
+impl oiio::ColorConfig
+pub fn oiio::ColorConfig::color_space_for_role(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn oiio::ColorConfig::color_space_names(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio::ColorConfig::from_path(&std::path::Path) -> oiio::Result<Self>
+pub fn oiio::ColorConfig::has_color_space(&self, &str) -> bool
+pub fn oiio::ColorConfig::name(&self) -> alloc::string::String
+pub fn oiio::ColorConfig::new() -> oiio::Result<Self>
+pub fn oiio::ColorConfig::role_names(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn oiio::ColorConfig::supports_opencolorio() -> bool
+impl core::fmt::Debug for oiio::ColorConfig
+pub fn oiio::ColorConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::ColorConfig
+impl !core::marker::Sync for oiio::ColorConfig
+pub struct oiio::DeepChannel
+impl oiio::DeepChannel
+pub fn oiio::DeepChannel::format(&self) -> oiio::PixelFormat
+pub fn oiio::DeepChannel::name(&self) -> &str
+impl core::clone::Clone for oiio::DeepChannel
+pub fn oiio::DeepChannel::clone(&self) -> oiio::DeepChannel
+impl core::cmp::Eq for oiio::DeepChannel
+impl core::cmp::PartialEq for oiio::DeepChannel
+pub fn oiio::DeepChannel::eq(&self, &oiio::DeepChannel) -> bool
+impl core::fmt::Debug for oiio::DeepChannel
+pub fn oiio::DeepChannel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::DeepChannel
+impl core::marker::Sync for oiio::DeepChannel
+pub struct oiio::DeepImage
+impl oiio::DeepImage
+pub fn oiio::DeepImage::alpha_channel(&self) -> core::option::Option<u32>
+pub fn oiio::DeepImage::channel_count(&self) -> u32
+pub fn oiio::DeepImage::channels(&self) -> &[oiio::DeepChannel]
+pub fn oiio::DeepImage::dimensions(&self) -> [u32; 3]
+pub fn oiio::DeepImage::merge_overlap_samples(&mut self, i32, i32) -> oiio::Result<()>
+pub fn oiio::DeepImage::merge_pixel_from(&mut self, i32, i32, &oiio::DeepImage, i32, i32) -> oiio::Result<()>
+pub fn oiio::DeepImage::new(&oiio::ImageSpec) -> oiio::Result<Self>
+pub fn oiio::DeepImage::occlusion_cull_samples(&mut self, i32, i32) -> oiio::Result<()>
+pub fn oiio::DeepImage::opaque_depth(&self, i32, i32) -> oiio::Result<core::option::Option<f32>>
+pub fn oiio::DeepImage::origin(&self) -> [i32; 3]
+pub fn oiio::DeepImage::pixel_count(&self) -> u64
+pub fn oiio::DeepImage::sample_count(&self, i32, i32) -> oiio::Result<u32>
+pub fn oiio::DeepImage::samples(&self, i32, i32, u32) -> oiio::Result<alloc::vec::Vec<f32>>
+pub fn oiio::DeepImage::set_sample_count(&mut self, i32, i32, u32) -> oiio::Result<()>
+pub fn oiio::DeepImage::set_value(&mut self, i32, i32, u32, u32, f32) -> oiio::Result<()>
+pub fn oiio::DeepImage::set_value_uint(&mut self, i32, i32, u32, u32, u32) -> oiio::Result<()>
+pub fn oiio::DeepImage::sort_samples(&mut self, i32, i32) -> oiio::Result<()>
+pub fn oiio::DeepImage::split_samples(&mut self, i32, i32, f32) -> oiio::Result<bool>
+pub fn oiio::DeepImage::value(&self, i32, i32, u32, u32) -> oiio::Result<f32>
+pub fn oiio::DeepImage::value_uint(&self, i32, i32, u32, u32) -> oiio::Result<u32>
+pub fn oiio::DeepImage::z_back_channel(&self) -> core::option::Option<u32>
+pub fn oiio::DeepImage::z_channel(&self) -> core::option::Option<u32>
+impl core::fmt::Debug for oiio::DeepImage
+pub fn oiio::DeepImage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::DeepImage
+impl !core::marker::Sync for oiio::DeepImage
+#[non_exhaustive] pub struct oiio::Derivatives
+pub oiio::Derivatives::dsdx: f32
+pub oiio::Derivatives::dsdy: f32
+pub oiio::Derivatives::dtdx: f32
+pub oiio::Derivatives::dtdy: f32
+impl oiio::Derivatives
+pub fn oiio::Derivatives::point() -> Self
+pub fn oiio::Derivatives::uniform(f32) -> Self
+pub fn oiio::Derivatives::with_dsdx(self, f32) -> Self
+pub fn oiio::Derivatives::with_dsdy(self, f32) -> Self
+pub fn oiio::Derivatives::with_dtdx(self, f32) -> Self
+pub fn oiio::Derivatives::with_dtdy(self, f32) -> Self
+impl core::clone::Clone for oiio::Derivatives
+pub fn oiio::Derivatives::clone(&self) -> oiio::Derivatives
+impl core::cmp::PartialEq for oiio::Derivatives
+pub fn oiio::Derivatives::eq(&self, &oiio::Derivatives) -> bool
+impl core::default::Default for oiio::Derivatives
+pub fn oiio::Derivatives::default() -> oiio::Derivatives
+impl core::fmt::Debug for oiio::Derivatives
+pub fn oiio::Derivatives::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for oiio::Derivatives
+impl core::marker::Send for oiio::Derivatives
+impl core::marker::Sync for oiio::Derivatives
+pub struct oiio::ImageBuf
+impl oiio::ImageBuf
+pub fn oiio::ImageBuf::channel_at(&self, i32, i32, u32, oiio::Wrap) -> oiio::Result<f32>
+pub fn oiio::ImageBuf::channel_count(&self) -> u32
+pub fn oiio::ImageBuf::clear_thumbnail(&mut self)
+pub fn oiio::ImageBuf::copy_metadata(&mut self, &oiio::ImageBuf)
+pub fn oiio::ImageBuf::deep_sample_count(&self, i32, i32) -> u32
+pub fn oiio::ImageBuf::deep_value(&self, i32, i32, u32, u32) -> oiio::Result<f32>
+pub fn oiio::ImageBuf::deep_value_uint(&self, i32, i32, u32, u32) -> oiio::Result<u32>
+pub fn oiio::ImageBuf::empty() -> oiio::Result<Self>
+pub fn oiio::ImageBuf::file_format_name(&self) -> &str
+pub fn oiio::ImageBuf::from_path(&std::path::Path) -> oiio::Result<Self>
+pub fn oiio::ImageBuf::from_path_at(&std::path::Path, u32, u32) -> oiio::Result<Self>
+pub fn oiio::ImageBuf::get_pixels_into<T: oiio::Pixel>(&self, oiio::Roi, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::has_thumbnail(&self) -> bool
+pub fn oiio::ImageBuf::interpolated_pixel_bicubic_into(&self, f32, f32, oiio::Wrap, &mut [f32]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::interpolated_pixel_bicubic_ndc_into(&self, f32, f32, oiio::Wrap, &mut [f32]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::interpolated_pixel_into(&self, f32, f32, oiio::Wrap, &mut [f32]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::interpolated_pixel_ndc_into(&self, f32, f32, oiio::Wrap, &mut [f32]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::is_deep(&self) -> bool
+pub fn oiio::ImageBuf::is_initialized(&self) -> bool
+pub fn oiio::ImageBuf::make_writable(&mut self) -> oiio::Result<()>
+pub fn oiio::ImageBuf::merge_metadata(&mut self, &oiio::ImageBuf, bool, &str) -> oiio::Result<()>
+pub fn oiio::ImageBuf::mip_level(&self) -> u32
+pub fn oiio::ImageBuf::mip_level_count(&self) -> i32
+pub fn oiio::ImageBuf::name(&self) -> &str
+pub fn oiio::ImageBuf::native_spec(&self) -> oiio::Result<oiio::ImageSpec>
+pub fn oiio::ImageBuf::new(&oiio::ImageSpec) -> oiio::Result<Self>
+pub fn oiio::ImageBuf::pixel_at_into(&self, i32, i32, oiio::Wrap, &mut [f32]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::pixels<T: oiio::Pixel>(&self) -> oiio::Result<&[T]>
+pub fn oiio::ImageBuf::pixels_mut<T: oiio::Pixel>(&mut self) -> oiio::Result<&mut [T]>
+pub fn oiio::ImageBuf::pixels_valid(&self) -> bool
+pub fn oiio::ImageBuf::read(&mut self) -> oiio::Result<()>
+pub fn oiio::ImageBuf::read_at(&mut self, u32, u32, core::option::Option<oiio::PixelFormat>) -> oiio::Result<()>
+pub fn oiio::ImageBuf::read_channels(&mut self, core::ops::range::Range<u32>) -> oiio::Result<()>
+pub fn oiio::ImageBuf::read_channels_at(&mut self, u32, u32, core::ops::range::Range<u32>, core::option::Option<oiio::PixelFormat>) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_deep_sample_count(&mut self, i32, i32, u32) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_deep_value(&mut self, i32, i32, u32, u32, f32) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_deep_value_uint(&mut self, i32, i32, u32, u32, u32) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_display_window(&mut self, oiio::Roi)
+pub fn oiio::ImageBuf::set_full_window(&mut self, [i32; 3], [u32; 3]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_orientation(&mut self, u32) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_origin(&mut self, [i32; 3])
+pub fn oiio::ImageBuf::set_pixel_at(&mut self, i32, i32, &[f32]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_pixels<T: oiio::Pixel>(&mut self, oiio::Roi, &[T]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_threads(&mut self, u32) -> oiio::Result<()>
+pub fn oiio::ImageBuf::set_thumbnail(&mut self, &oiio::ImageBuf) -> oiio::Result<()>
+pub fn oiio::ImageBuf::sort_deep_samples(&mut self, i32, i32) -> oiio::Result<()>
+pub fn oiio::ImageBuf::spec(&self) -> oiio::Result<oiio::ImageSpec>
+pub fn oiio::ImageBuf::storage(&self) -> oiio::Storage
+pub fn oiio::ImageBuf::subimage(&self) -> u32
+pub fn oiio::ImageBuf::subimage_count(&self) -> i32
+pub fn oiio::ImageBuf::threads(&self) -> u32
+pub fn oiio::ImageBuf::thumbnail(&self) -> oiio::Result<core::option::Option<oiio::ImageBuf>>
+pub fn oiio::ImageBuf::try_clone(&self) -> oiio::Result<Self>
+pub fn oiio::ImageBuf::try_set_origin(&mut self, [i32; 3]) -> oiio::Result<()>
+pub fn oiio::ImageBuf::write(&mut self, &std::path::Path) -> oiio::Result<()>
+pub fn oiio::ImageBuf::write_as(&mut self, &std::path::Path, core::option::Option<oiio::PixelFormat>) -> oiio::Result<()>
+pub fn oiio::ImageBuf::write_to(&mut self, &mut oiio::ImageOutput) -> oiio::Result<()>
+impl core::clone::Clone for oiio::ImageBuf
+pub fn oiio::ImageBuf::clone(&self) -> Self
+impl core::fmt::Debug for oiio::ImageBuf
+pub fn oiio::ImageBuf::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::ImageBuf
+impl !core::marker::Sync for oiio::ImageBuf
+pub struct oiio::ImageCache
+impl oiio::ImageCache
+pub fn oiio::ImageCache::average_alpha(&self, &std::path::Path, u32) -> oiio::Result<core::option::Option<f32>>
+pub fn oiio::ImageCache::average_color(&self, &std::path::Path, u32) -> oiio::Result<core::option::Option<alloc::vec::Vec<f32>>>
+pub fn oiio::ImageCache::builder() -> oiio::ImageCacheBuilder
+pub fn oiio::ImageCache::constant_alpha(&self, &std::path::Path, u32) -> oiio::Result<core::option::Option<f32>>
+pub fn oiio::ImageCache::constant_color(&self, &std::path::Path, u32) -> oiio::Result<core::option::Option<alloc::vec::Vec<f32>>>
+pub fn oiio::ImageCache::exists(&self, &std::path::Path) -> oiio::Result<bool>
+pub fn oiio::ImageCache::file_format(&self, &std::path::Path) -> oiio::Result<alloc::string::String>
+pub fn oiio::ImageCache::get_pixels_into<T: oiio::Pixel>(&self, &std::path::Path, oiio::Roi, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageCache::get_pixels_into_at<T: oiio::Pixel>(&self, &std::path::Path, u32, u32, oiio::Roi, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageCache::handle(&self, &std::path::Path) -> oiio::Result<oiio::ImageHandle<'_>>
+pub fn oiio::ImageCache::image_spec(&self, &std::path::Path) -> oiio::Result<oiio::ImageSpec>
+pub fn oiio::ImageCache::image_spec_at(&self, &std::path::Path, u32, u32) -> oiio::Result<oiio::ImageSpec>
+pub fn oiio::ImageCache::invalidate(&mut self, &std::path::Path, bool) -> oiio::Result<()>
+pub fn oiio::ImageCache::invalidate_all(&mut self, bool)
+pub fn oiio::ImageCache::is_udim(&self, &std::path::Path) -> oiio::Result<bool>
+pub fn oiio::ImageCache::mip_level_count(&self, &std::path::Path, u32) -> oiio::Result<u32>
+pub fn oiio::ImageCache::new() -> oiio::Result<Self>
+pub fn oiio::ImageCache::reset_stats(&mut self)
+pub fn oiio::ImageCache::setting_float(&self, &str) -> oiio::Result<core::option::Option<f32>>
+pub fn oiio::ImageCache::setting_int(&self, &str) -> oiio::Result<core::option::Option<i32>>
+pub fn oiio::ImageCache::setting_string(&self, &str) -> oiio::Result<core::option::Option<alloc::string::String>>
+pub fn oiio::ImageCache::stats(&mut self) -> alloc::string::String
+pub fn oiio::ImageCache::subimage_count(&self, &std::path::Path) -> oiio::Result<u32>
+pub fn oiio::ImageCache::texture_format(&self, &std::path::Path) -> oiio::Result<alloc::string::String>
+pub fn oiio::ImageCache::texture_type(&self, &std::path::Path) -> oiio::Result<alloc::string::String>
+pub fn oiio::ImageCache::thread_state(&self) -> oiio::Result<oiio::Perthread<'_>>
+pub fn oiio::ImageCache::thumbnail(&self, &std::path::Path, u32) -> oiio::Result<core::option::Option<oiio::ImageBuf>>
+pub fn oiio::ImageCache::tile(&self, &std::path::Path, u32, u32, [i32; 3], core::ops::range::Range<u32>) -> oiio::Result<oiio::TileGuard<'_>>
+impl core::marker::Send for oiio::ImageCache
+impl core::marker::Sync for oiio::ImageCache
+pub struct oiio::ImageCacheBuilder
+impl oiio::ImageCacheBuilder
+pub fn oiio::ImageCacheBuilder::autotile(self, u32) -> Self
+pub fn oiio::ImageCacheBuilder::build(self) -> oiio::Result<oiio::ImageCache>
+pub fn oiio::ImageCacheBuilder::max_memory_mb(self, f32) -> Self
+pub fn oiio::ImageCacheBuilder::max_open_files(self, u32) -> Self
+pub fn oiio::ImageCacheBuilder::unassociated_alpha(self, bool) -> Self
+impl core::clone::Clone for oiio::ImageCacheBuilder
+pub fn oiio::ImageCacheBuilder::clone(&self) -> oiio::ImageCacheBuilder
+impl core::default::Default for oiio::ImageCacheBuilder
+pub fn oiio::ImageCacheBuilder::default() -> oiio::ImageCacheBuilder
+impl core::fmt::Debug for oiio::ImageCacheBuilder
+pub fn oiio::ImageCacheBuilder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::ImageCacheBuilder
+impl core::marker::Sync for oiio::ImageCacheBuilder
+pub struct oiio::ImageHandle<'cache>
+impl<'cache> oiio::ImageHandle<'cache>
+pub fn oiio::ImageHandle<'cache>::filename(&self) -> alloc::string::String
+pub fn oiio::ImageHandle<'cache>::get_pixels_into<T: oiio::Pixel>(&self, oiio::Roi, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageHandle<'cache>::get_pixels_into_at<T: oiio::Pixel>(&self, u32, u32, oiio::Roi, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageHandle<'cache>::get_pixels_into_with<T: oiio::Pixel>(&self, &oiio::Perthread<'cache>, u32, u32, oiio::Roi, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageHandle<'cache>::is_good(&self) -> bool
+impl core::fmt::Debug for oiio::ImageHandle<'_>
+pub fn oiio::ImageHandle<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::ImageHandle<'_>
+impl core::marker::Sync for oiio::ImageHandle<'_>
+pub struct oiio::ImageInput
+impl oiio::ImageInput
+pub fn oiio::ImageInput::close(self) -> oiio::Result<()>
+pub fn oiio::ImageInput::format_name(&self) -> &str
+pub fn oiio::ImageInput::from_memory(&str, alloc::vec::Vec<u8>) -> oiio::Result<Self>
+pub fn oiio::ImageInput::from_path(&std::path::Path) -> oiio::Result<Self>
+pub fn oiio::ImageInput::from_path_with_config(&std::path::Path, &oiio::ImageSpec) -> oiio::Result<Self>
+pub fn oiio::ImageInput::image_spec(&self) -> oiio::Result<oiio::ImageSpec>
+pub fn oiio::ImageInput::image_spec_at(&mut self, u32, u32) -> oiio::Result<oiio::ImageSpec>
+pub fn oiio::ImageInput::is_valid_file(&self, &std::path::Path) -> oiio::Result<bool>
+pub fn oiio::ImageInput::read_deep_image(&mut self) -> oiio::Result<oiio::DeepImage>
+pub fn oiio::ImageInput::read_deep_image_at(&mut self, u32, u32) -> oiio::Result<oiio::DeepImage>
+pub fn oiio::ImageInput::read_deep_scanlines_at(&mut self, u32, u32, core::ops::range::Range<i32>) -> oiio::Result<oiio::DeepImage>
+pub fn oiio::ImageInput::read_deep_tiles_at(&mut self, u32, u32, core::ops::range::Range<i32>, core::ops::range::Range<i32>, core::ops::range::Range<i32>) -> oiio::Result<oiio::DeepImage>
+pub fn oiio::ImageInput::read_image_into<T: oiio::Pixel>(&mut self, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageInput::read_image_into_at<T: oiio::Pixel>(&mut self, u32, u32, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageInput::read_native_image(&mut self) -> oiio::Result<alloc::vec::Vec<u8>>
+pub fn oiio::ImageInput::read_native_image_at(&mut self, u32, u32) -> oiio::Result<alloc::vec::Vec<u8>>
+pub fn oiio::ImageInput::read_region_into<T: oiio::Pixel>(&mut self, oiio::Roi, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageInput::read_region_into_at<T: oiio::Pixel>(&mut self, u32, u32, oiio::Roi, &mut [T]) -> oiio::Result<()>
+pub fn oiio::ImageInput::set_threads(&mut self, i32)
+pub fn oiio::ImageInput::supports(&self, &str) -> bool
+pub fn oiio::ImageInput::threads(&self) -> i32
+impl core::fmt::Debug for oiio::ImageInput
+pub fn oiio::ImageInput::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::ImageInput
+impl !core::marker::Sync for oiio::ImageInput
+pub struct oiio::ImageOutput
+impl oiio::ImageOutput
+pub fn oiio::ImageOutput::append_mip_level(&mut self, &oiio::ImageSpec) -> oiio::Result<()>
+pub fn oiio::ImageOutput::append_subimage(&mut self, &oiio::ImageSpec) -> oiio::Result<()>
+pub fn oiio::ImageOutput::close(self) -> oiio::Result<()>
+pub fn oiio::ImageOutput::close_into_bytes(self) -> oiio::Result<alloc::vec::Vec<u8>>
+pub fn oiio::ImageOutput::create(&std::path::Path, &oiio::ImageSpec) -> oiio::Result<Self>
+pub fn oiio::ImageOutput::create_multi_subimage(&std::path::Path, &[oiio::ImageSpec]) -> oiio::Result<Self>
+pub fn oiio::ImageOutput::format_name(&self) -> &str
+pub fn oiio::ImageOutput::plugin_supports(&std::path::Path, &str) -> oiio::Result<bool>
+pub fn oiio::ImageOutput::set_threads(&mut self, i32)
+pub fn oiio::ImageOutput::set_thumbnail(&mut self, &oiio::ImageBuf) -> oiio::Result<()>
+pub fn oiio::ImageOutput::spec(&self) -> &oiio::ImageSpec
+pub fn oiio::ImageOutput::supports(&self, &str) -> bool
+pub fn oiio::ImageOutput::threads(&self) -> i32
+pub fn oiio::ImageOutput::to_memory(&str, &oiio::ImageSpec) -> oiio::Result<Self>
+pub fn oiio::ImageOutput::write_deep_image(&mut self, &oiio::DeepImage) -> oiio::Result<()>
+pub fn oiio::ImageOutput::write_deep_scanlines(&mut self, core::ops::range::Range<i32>, &oiio::DeepImage) -> oiio::Result<()>
+pub fn oiio::ImageOutput::write_deep_tiles(&mut self, core::ops::range::Range<i32>, core::ops::range::Range<i32>, core::ops::range::Range<i32>, &oiio::DeepImage) -> oiio::Result<()>
+pub fn oiio::ImageOutput::write_image<T: oiio::Pixel>(&mut self, &[T]) -> oiio::Result<()>
+pub fn oiio::ImageOutput::write_scanlines<T: oiio::Pixel>(&mut self, core::ops::range::Range<i32>, &[T]) -> oiio::Result<()>
+pub fn oiio::ImageOutput::write_tiles<T: oiio::Pixel>(&mut self, core::ops::range::Range<i32>, core::ops::range::Range<i32>, core::ops::range::Range<i32>, &[T]) -> oiio::Result<()>
+impl oiio::ImageOutput
+pub fn oiio::ImageOutput::copy_image_from(&mut self, &mut oiio::ImageInput) -> oiio::Result<()>
+pub fn oiio::ImageOutput::write_rectangle<T: oiio::Pixel>(&mut self, core::ops::range::Range<i32>, core::ops::range::Range<i32>, &[T]) -> oiio::Result<()>
+impl core::fmt::Debug for oiio::ImageOutput
+pub fn oiio::ImageOutput::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::ImageOutput
+impl !core::marker::Sync for oiio::ImageOutput
+pub struct oiio::ImageSpec
+impl oiio::ImageSpec
+pub fn oiio::ImageSpec::alpha_channel(&self) -> core::option::Option<u32>
+pub fn oiio::ImageSpec::as_deep(self) -> Self
+pub fn oiio::ImageSpec::attribute(&self, &str) -> core::option::Option<&oiio::AttributeValue>
+pub fn oiio::ImageSpec::attributes(&self) -> &[(alloc::string::String, oiio::AttributeValue)]
+pub fn oiio::ImageSpec::channel_count(&self) -> u32
+pub fn oiio::ImageSpec::channel_format(&self, u32) -> core::option::Option<oiio::PixelFormat>
+pub fn oiio::ImageSpec::channel_formats(&self) -> core::option::Option<&[oiio::PixelFormat]>
+pub fn oiio::ImageSpec::channel_names(&self) -> &[alloc::string::String]
+pub fn oiio::ImageSpec::data_window(&self) -> oiio::Result<oiio::Roi>
+pub fn oiio::ImageSpec::dimensions(&self) -> [u32; 3]
+pub fn oiio::ImageSpec::element_count(&self) -> oiio::Result<usize>
+pub fn oiio::ImageSpec::format(&self) -> oiio::PixelFormat
+pub fn oiio::ImageSpec::full_dimensions(&self) -> [u32; 3]
+pub fn oiio::ImageSpec::full_origin(&self) -> [i32; 3]
+pub fn oiio::ImageSpec::is_deep(&self) -> bool
+pub fn oiio::ImageSpec::is_tiled(&self) -> bool
+pub fn oiio::ImageSpec::native_pixel_bytes(&self) -> oiio::Result<usize>
+pub fn oiio::ImageSpec::new(u32, u32, u32, oiio::PixelFormat) -> oiio::Result<Self>
+pub fn oiio::ImageSpec::origin(&self) -> [i32; 3]
+pub fn oiio::ImageSpec::pixel_count(&self) -> oiio::Result<usize>
+pub fn oiio::ImageSpec::remove_attribute(&mut self, &str) -> core::option::Option<oiio::AttributeValue>
+pub fn oiio::ImageSpec::set_attribute(&mut self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<oiio::AttributeValue>)
+pub fn oiio::ImageSpec::tile_dimensions(&self) -> [u32; 3]
+pub fn oiio::ImageSpec::with_alpha_channel(self, core::option::Option<u32>) -> oiio::Result<Self>
+pub fn oiio::ImageSpec::with_attribute(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<oiio::AttributeValue>) -> Self
+pub fn oiio::ImageSpec::with_channel_formats(self, core::option::Option<alloc::vec::Vec<oiio::PixelFormat>>) -> oiio::Result<Self>
+pub fn oiio::ImageSpec::with_channel_names<I>(self, I) -> oiio::Result<Self> where I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: core::convert::Into<alloc::string::String>
+pub fn oiio::ImageSpec::with_depth(self, u32) -> oiio::Result<Self>
+pub fn oiio::ImageSpec::with_format(self, oiio::PixelFormat) -> Self
+pub fn oiio::ImageSpec::with_full_window(self, [i32; 3], [u32; 3]) -> oiio::Result<Self>
+pub fn oiio::ImageSpec::with_origin(self, [i32; 3]) -> Self
+pub fn oiio::ImageSpec::with_tile_size(self, [u32; 3]) -> oiio::Result<Self>
+pub fn oiio::ImageSpec::with_z_channel(self, core::option::Option<u32>) -> oiio::Result<Self>
+pub fn oiio::ImageSpec::z_channel(&self) -> core::option::Option<u32>
+impl core::clone::Clone for oiio::ImageSpec
+pub fn oiio::ImageSpec::clone(&self) -> oiio::ImageSpec
+impl core::cmp::PartialEq for oiio::ImageSpec
+pub fn oiio::ImageSpec::eq(&self, &oiio::ImageSpec) -> bool
+impl core::fmt::Debug for oiio::ImageSpec
+pub fn oiio::ImageSpec::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::ImageSpec
+impl core::marker::Sync for oiio::ImageSpec
+pub struct oiio::Perthread<'cache>
+impl core::fmt::Debug for oiio::Perthread<'_>
+pub fn oiio::Perthread<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for oiio::Perthread<'_>
+pub fn oiio::Perthread<'_>::drop(&mut self)
+impl<'cache> !core::marker::Send for oiio::Perthread<'cache>
+impl<'cache> !core::marker::Sync for oiio::Perthread<'cache>
+pub struct oiio::Roi
+impl oiio::Roi
+pub fn oiio::Roi::channel_count(&self) -> u32
+pub fn oiio::Roi::channels(&self) -> core::ops::range::Range<u32>
+pub fn oiio::Roi::contains(&self, i32, i32) -> bool
+pub fn oiio::Roi::contains_roi(&self, &oiio::Roi) -> bool
+pub fn oiio::Roi::depth(&self) -> usize
+pub fn oiio::Roi::element_count(&self) -> oiio::Result<usize>
+pub fn oiio::Roi::height(&self) -> usize
+pub fn oiio::Roi::intersection(&self, &oiio::Roi) -> core::option::Option<oiio::Roi>
+pub fn oiio::Roi::new(core::ops::range::Range<i32>, core::ops::range::Range<i32>, core::ops::range::Range<i32>, core::ops::range::Range<u32>) -> oiio::Result<Self>
+pub fn oiio::Roi::union(&self, &oiio::Roi) -> oiio::Result<oiio::Roi>
+pub fn oiio::Roi::width(&self) -> usize
+pub fn oiio::Roi::with_channels(self, core::ops::range::Range<u32>) -> oiio::Result<Self>
+pub fn oiio::Roi::with_x(self, core::ops::range::Range<i32>) -> oiio::Result<Self>
+pub fn oiio::Roi::with_y(self, core::ops::range::Range<i32>) -> oiio::Result<Self>
+pub fn oiio::Roi::with_z(self, core::ops::range::Range<i32>) -> oiio::Result<Self>
+pub fn oiio::Roi::x(&self) -> core::ops::range::Range<i32>
+pub fn oiio::Roi::y(&self) -> core::ops::range::Range<i32>
+pub fn oiio::Roi::z(&self) -> core::ops::range::Range<i32>
+impl core::clone::Clone for oiio::Roi
+pub fn oiio::Roi::clone(&self) -> oiio::Roi
+impl core::cmp::Eq for oiio::Roi
+impl core::cmp::PartialEq for oiio::Roi
+pub fn oiio::Roi::eq(&self, &oiio::Roi) -> bool
+impl core::fmt::Debug for oiio::Roi
+pub fn oiio::Roi::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for oiio::Roi
+pub fn oiio::Roi::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for oiio::Roi
+impl core::marker::Send for oiio::Roi
+impl core::marker::Sync for oiio::Roi
+pub struct oiio::TextureConfig
+impl oiio::TextureConfig
+pub const oiio::TextureConfig::MAX_CHANNELS: u32
+pub fn oiio::TextureConfig::new() -> Self
+pub fn oiio::TextureConfig::with_attribute(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<oiio::AttributeValue>) -> Self
+pub fn oiio::TextureConfig::with_channel_count(self, u32) -> Self
+pub fn oiio::TextureConfig::with_color_conversion(self, &str, &str) -> Self
+pub fn oiio::TextureConfig::with_compression(self, &str) -> Self
+pub fn oiio::TextureConfig::with_constant_color_detect(self, bool) -> Self
+pub fn oiio::TextureConfig::with_filter(self, &str) -> Self
+pub fn oiio::TextureConfig::with_format(self, oiio::PixelFormat) -> Self
+pub fn oiio::TextureConfig::with_highlight_compensation(self, bool) -> Self
+pub fn oiio::TextureConfig::with_mipmap(self, bool) -> Self
+pub fn oiio::TextureConfig::with_monochrome_detect(self, bool) -> Self
+pub fn oiio::TextureConfig::with_nan_check(self, bool) -> Self
+pub fn oiio::TextureConfig::with_opaque_detect(self, bool) -> Self
+pub fn oiio::TextureConfig::with_resize_to_power_of_two(self, bool) -> Self
+pub fn oiio::TextureConfig::with_sharpen(self, f32) -> Self
+pub fn oiio::TextureConfig::with_tile_size(self, [u32; 3]) -> Self
+pub fn oiio::TextureConfig::with_unpremult(self, bool) -> Self
+pub fn oiio::TextureConfig::with_wrap_modes(self, oiio::WrapMode, oiio::WrapMode) -> Self
+impl core::clone::Clone for oiio::TextureConfig
+pub fn oiio::TextureConfig::clone(&self) -> oiio::TextureConfig
+impl core::cmp::PartialEq for oiio::TextureConfig
+pub fn oiio::TextureConfig::eq(&self, &oiio::TextureConfig) -> bool
+impl core::default::Default for oiio::TextureConfig
+pub fn oiio::TextureConfig::default() -> oiio::TextureConfig
+impl core::fmt::Debug for oiio::TextureConfig
+pub fn oiio::TextureConfig::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::TextureConfig
+impl core::marker::Sync for oiio::TextureConfig
+pub struct oiio::TextureHandle<'system>
+impl oiio::TextureHandle<'_>
+pub fn oiio::TextureHandle<'_>::environment(&self, &oiio::TextureOptions, [f32; 3], [f32; 3], [f32; 3], &mut [f32]) -> oiio::Result<()>
+pub fn oiio::TextureHandle<'_>::filename(&self) -> alloc::string::String
+pub fn oiio::TextureHandle<'_>::is_good(&self) -> bool
+pub fn oiio::TextureHandle<'_>::texture(&self, &oiio::TextureOptions, f32, f32, oiio::Derivatives, &mut [f32]) -> oiio::Result<()>
+impl core::fmt::Debug for oiio::TextureHandle<'_>
+pub fn oiio::TextureHandle<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::TextureHandle<'_>
+impl core::marker::Sync for oiio::TextureHandle<'_>
+#[non_exhaustive] pub struct oiio::TextureOptions
+pub oiio::TextureOptions::anisotropic: u16
+pub oiio::TextureOptions::conservative_filter: bool
+pub oiio::TextureOptions::fill: f32
+pub oiio::TextureOptions::first_channel: u32
+pub oiio::TextureOptions::interpolation: oiio::InterpolationMode
+pub oiio::TextureOptions::mip_mode: oiio::MipMode
+pub oiio::TextureOptions::missing_color: core::option::Option<alloc::vec::Vec<f32>>
+pub oiio::TextureOptions::s_blur: f32
+pub oiio::TextureOptions::s_width: f32
+pub oiio::TextureOptions::s_wrap: oiio::WrapMode
+pub oiio::TextureOptions::subimage: u32
+pub oiio::TextureOptions::t_blur: f32
+pub oiio::TextureOptions::t_width: f32
+pub oiio::TextureOptions::t_wrap: oiio::WrapMode
+impl oiio::TextureOptions
+pub fn oiio::TextureOptions::with_anisotropic(self, u16) -> Self
+pub fn oiio::TextureOptions::with_conservative_filter(self, bool) -> Self
+pub fn oiio::TextureOptions::with_fill(self, f32) -> Self
+pub fn oiio::TextureOptions::with_first_channel(self, u32) -> Self
+pub fn oiio::TextureOptions::with_interpolation(self, oiio::InterpolationMode) -> Self
+pub fn oiio::TextureOptions::with_mip_mode(self, oiio::MipMode) -> Self
+pub fn oiio::TextureOptions::with_missing_color(self, core::option::Option<alloc::vec::Vec<f32>>) -> Self
+pub fn oiio::TextureOptions::with_s_blur(self, f32) -> Self
+pub fn oiio::TextureOptions::with_s_width(self, f32) -> Self
+pub fn oiio::TextureOptions::with_s_wrap(self, oiio::WrapMode) -> Self
+pub fn oiio::TextureOptions::with_subimage(self, u32) -> Self
+pub fn oiio::TextureOptions::with_t_blur(self, f32) -> Self
+pub fn oiio::TextureOptions::with_t_width(self, f32) -> Self
+pub fn oiio::TextureOptions::with_t_wrap(self, oiio::WrapMode) -> Self
+impl core::clone::Clone for oiio::TextureOptions
+pub fn oiio::TextureOptions::clone(&self) -> oiio::TextureOptions
+impl core::cmp::PartialEq for oiio::TextureOptions
+pub fn oiio::TextureOptions::eq(&self, &oiio::TextureOptions) -> bool
+impl core::default::Default for oiio::TextureOptions
+pub fn oiio::TextureOptions::default() -> Self
+impl core::fmt::Debug for oiio::TextureOptions
+pub fn oiio::TextureOptions::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::TextureOptions
+impl core::marker::Sync for oiio::TextureOptions
+pub struct oiio::TextureSystem
+impl oiio::TextureSystem
+pub fn oiio::TextureSystem::environment(&self, &std::path::Path, &oiio::TextureOptions, [f32; 3], [f32; 3], [f32; 3], &mut [f32]) -> oiio::Result<()>
+pub fn oiio::TextureSystem::handle(&self, &std::path::Path) -> oiio::Result<oiio::TextureHandle<'_>>
+pub fn oiio::TextureSystem::invalidate(&mut self, &std::path::Path, bool) -> oiio::Result<()>
+pub fn oiio::TextureSystem::invalidate_all(&mut self, bool)
+pub fn oiio::TextureSystem::inventory_udim(&self, &std::path::Path) -> oiio::Result<oiio::UdimInventory>
+pub fn oiio::TextureSystem::is_udim(&self, &std::path::Path) -> oiio::Result<bool>
+pub fn oiio::TextureSystem::new() -> oiio::Result<Self>
+pub fn oiio::TextureSystem::resolution(&self, &std::path::Path) -> oiio::Result<[u32; 2]>
+pub fn oiio::TextureSystem::resolve_udim(&self, &std::path::Path, f32, f32) -> oiio::Result<core::option::Option<std::path::PathBuf>>
+pub fn oiio::TextureSystem::set_max_memory_mb(&mut self, f32) -> oiio::Result<()>
+pub fn oiio::TextureSystem::set_max_open_files(&mut self, u32) -> oiio::Result<()>
+pub fn oiio::TextureSystem::stats(&mut self) -> alloc::string::String
+pub fn oiio::TextureSystem::texture(&self, &std::path::Path, &oiio::TextureOptions, f32, f32, oiio::Derivatives, &mut [f32]) -> oiio::Result<()>
+impl core::fmt::Debug for oiio::TextureSystem
+pub fn oiio::TextureSystem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::TextureSystem
+impl core::marker::Sync for oiio::TextureSystem
+pub struct oiio::TileGuard<'cache>
+impl oiio::TileGuard<'_>
+pub fn oiio::TileGuard<'_>::format(&self) -> oiio::PixelFormat
+pub fn oiio::TileGuard<'_>::pixels<T: oiio::Pixel>(&self) -> oiio::Result<&[T]>
+pub fn oiio::TileGuard<'_>::roi(&self) -> oiio::Roi
+impl core::fmt::Debug for oiio::TileGuard<'_>
+pub fn oiio::TileGuard<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for oiio::TileGuard<'_>
+pub fn oiio::TileGuard<'_>::drop(&mut self)
+impl<'cache> !core::marker::Send for oiio::TileGuard<'cache>
+impl<'cache> !core::marker::Sync for oiio::TileGuard<'cache>
+#[non_exhaustive] pub struct oiio::UdimInventory
+pub oiio::UdimInventory::tiles: alloc::vec::Vec<core::option::Option<std::path::PathBuf>>
+pub oiio::UdimInventory::u_tiles: u32
+pub oiio::UdimInventory::v_tiles: u32
+impl oiio::UdimInventory
+pub fn oiio::UdimInventory::tile(&self, u32, u32) -> core::option::Option<&std::path::Path>
+impl core::clone::Clone for oiio::UdimInventory
+pub fn oiio::UdimInventory::clone(&self) -> oiio::UdimInventory
+impl core::cmp::Eq for oiio::UdimInventory
+impl core::cmp::PartialEq for oiio::UdimInventory
+pub fn oiio::UdimInventory::eq(&self, &oiio::UdimInventory) -> bool
+impl core::fmt::Debug for oiio::UdimInventory
+pub fn oiio::UdimInventory::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Send for oiio::UdimInventory
+impl core::marker::Sync for oiio::UdimInventory
+pub trait oiio::Pixel: oiio::pixel::sealed::Sealed + core::marker::Copy + core::default::Default + core::marker::Send + core::marker::Sync + 'static
+pub const oiio::Pixel::FORMAT: oiio::PixelFormat
+impl oiio::Pixel for f32
+pub const f32::FORMAT: oiio::PixelFormat
+impl oiio::Pixel for half::binary16::f16
+pub const half::binary16::f16::FORMAT: oiio::PixelFormat
+impl oiio::Pixel for u16
+pub const u16::FORMAT: oiio::PixelFormat
+impl oiio::Pixel for u8
+pub const u8::FORMAT: oiio::PixelFormat
+pub fn oiio::make_texture(oiio::TextureMode, &std::path::Path, &std::path::Path, &oiio::TextureConfig) -> oiio::Result<()>
+pub fn oiio::make_texture_from_buffer(oiio::TextureMode, &oiio::ImageBuf, &std::path::Path, &oiio::TextureConfig) -> oiio::Result<()>
+pub type oiio::ImageInputIoError = oiio::Error
+pub type oiio::Result<T> = core::result::Result<T, oiio::Error>

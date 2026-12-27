@@ -414,7 +414,13 @@ pull requests and when the workflow is started by hand, not on a push to
 `main`. The vcpkg job deliberately uses the vcpkg discovery path, the conda job
 on Windows uses the `OIIO_INCLUDE_DIR` and `OIIO_LIBRARY_DIR` overrides, and
 the Linux and macOS jobs use `pkg-config`. The debug suite runs on Linux, since
-debug assertions and overflow checks only exist in that profile.
+debug assertions and overflow checks only exist in that profile. Two more jobs
+run the tests with OpenImageIO compiled under AddressSanitizer
+([contrib/fuzzing.md](contrib/fuzzing.md)).
+
+A change to what either crate exports has to be written in
+`contrib/public-api` as well. `python .github/ci/public_api.py --update` does
+it, with the tool that [contrib/publishing.md](contrib/publishing.md) names.
 
 ### Testing against real images
 

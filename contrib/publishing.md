@@ -273,8 +273,18 @@ reverse, and nothing else. **A return type changing from one concrete type
 to another passes silently.** So does a parameter type changing, as opposed
 to the parameter count, which `function_parameter_count_changed` does catch.
 
-Read the diff for signature changes. The gate is good at structural breaks:
-items removed, arity changed, a struct closed, a trait impl dropped.
+The `Public API` job covers those. It compares everything both crates export
+with the lists in `contrib/public-api`, and fails until a change is written
+there too:
+
+```bash
+cargo install cargo-public-api --version 0.52.0 --locked
+python .github/ci/public_api.py --update
+```
+
+It does not say whether a change is a breaking one, so read the diff of the
+lists before choosing the version of a release.
+
 ## Order
 
 `oiio-sys` first, then `oiio`. The safe crate depends on the sys crate by

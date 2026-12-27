@@ -145,6 +145,37 @@ jobs:
           rust-toolchain: 1.95.0
           shared-key: semver
 
+  # The job above passes a changed return type or parameter type. This one
+  # compares everything the crates export with contrib/public-api, so that any
+  # change to it is written in the commit that makes it.
+  public-api:
+    name: Public API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The tool reads what this version of the compiler writes: 0.52.0 goes
+      # with 1.95. The two are updated together, and the lists with them.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          toolchain: 1.95.0
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: public-api-0.52.0
+
+      - name: Install cargo-public-api
+        run: cargo install cargo-public-api --version 0.52.0 --locked
+
+      - name: Compare the public API with the lists
+        run: python3 .github/ci/public_api.py
+
   linux:
     name: Linux x86_64 / OIIO ${{ matrix.oiio }}
     runs-on: ubuntu-24.04
@@ -708,6 +739,7 @@ jobs:
       - quality
       - dependencies
       - semver
+      - public-api
       - linux
       - memory
       - macos
