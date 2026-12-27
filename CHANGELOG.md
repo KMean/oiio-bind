@@ -2,6 +2,14 @@
 
 This fork's changes, newest first.
 
+## Unreleased
+
+For `oiio` 0.5.0 and `oiio-sys` 0.6.0.
+
+- **The oldest supported OpenImageIO is now 3.1.14**, the oldest one the tests
+  run against. It was 3.1.4. On an older version the build stops with an error
+  that names the version it found, where it found it, and the one it needs.
+
 ## 0.4.2 — 2026-12-25
 
 `oiio` moves to 0.4.2 and `oiio-sys` to 0.5.2. Both are patches, and no signature

@@ -19,10 +19,10 @@ API.
 
 ## Usage
 
-Building `oiio-sys` requires an OpenImageIO 3.1.4 or newer development
+Building `oiio-sys` requires an OpenImageIO 3.1.14 or newer development
 installation, including the C++ headers and libraries. Both released lines
-are supported: **3.1.4 and newer 3.1.x, and 3.2.x**. The full test suite is
-run against both.
+are supported: **3.1.14 and newer 3.1.x, and 3.2.x**. The full test suite is
+run against both, and the build stops with an error on an older version.
 
 OpenImageIO 3.2 was released on 2026-10-01 and is what `vcpkg install
 openimageio` currently provides. 3.1 is still maintained upstream in

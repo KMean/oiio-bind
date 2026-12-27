@@ -13,8 +13,9 @@ buffer, lifetime, and threading contracts. Applications should prefer `oiio`.
 
 ## Building
 
-The crate targets OpenImageIO 3.1.4 or newer 3.1.x, and 3.2.x, and requires
-an installed OpenImageIO development package. Build against the same
+The crate targets OpenImageIO 3.1.14 or newer 3.1.x, and 3.2.x, and requires
+an installed OpenImageIO development package. The build stops with an error on
+an older version. Build against the same
 OpenImageIO minor line you intend to run against: the library puts the minor
 version in an inline namespace, so 3.1 and 3.2 builds do not interchange.
 

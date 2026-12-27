@@ -327,7 +327,7 @@ cargo publish -p oiio
 
 ## What a dependent needs
 
-Publishing does not make this crate build anywhere: it needs OpenImageIO 3.1.4
+Publishing does not make this crate build anywhere: it needs OpenImageIO 3.1.14
 or newer installed, found through vcpkg on Windows or `pkg-config` on Unix.
 The README's Usage and Troubleshooting sections cover that, and are the first
 thing someone arriving from crates.io will read.

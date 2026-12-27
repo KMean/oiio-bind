@@ -160,8 +160,8 @@ fn strict_input_round_trips() {
 fn the_version_matches_what_the_crate_reports() {
     let (major, minor, patch) = config::version();
     assert!(
-        major >= 3,
-        "this crate requires 3.1.4 or newer, got {major}"
+        (major, minor, patch) >= (3, 1, 14),
+        "this crate requires 3.1.14 or newer, got {major}.{minor}.{patch}"
     );
     assert!(
         minor < 100 && patch < 100,

@@ -13,12 +13,15 @@
 #include <regex>
 #include <string>
 
-// Deliberately not written as !OIIO_VERSION_GREATER_EQUAL(3, 1, 4). That macro
+// build.rs has already checked the version of the headers it found. This is for
+// a compiler that finds other ones first.
+//
+// Deliberately not written as !OIIO_VERSION_GREATER_EQUAL(3, 1, 14). That macro
 // expands to an unparenthesised `OIIO_VERSION >= ...`, so a leading `!` binds
 // to OIIO_VERSION alone and the test silently evaluates to `0 >= version`,
 // which is always false. Comparing OIIO_VERSION directly cannot misparse.
-#if OIIO_VERSION < OIIO_MAKE_VERSION(3, 1, 4)
-#    error "oiio-bind's bounded pixel API requires OpenImageIO 3.1.4 or newer"
+#if OIIO_VERSION < OIIO_MAKE_VERSION(3, 1, 14)
+#    error "oiio-sys needs OpenImageIO 3.1.14 or newer"
 #endif
 
 namespace oiio::detail {
