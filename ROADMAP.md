@@ -143,10 +143,16 @@ writing such checks — `openimageio_version()` is
   follow-ups noticed while building them: OpenImageIO prints its own
   duplicate error line to stderr when a file fails to open, even though
   the crate drains the error channel — worth tracing;
-  `ImageBuf::subimage_count` answers 0 for a derived in-memory buffer
-  where 1 would read more naturally; and a convenience for "the same spec
+  `ImageBuf::subimage_count` can answer `None` for a derived in-memory
+  buffer where 1 would read more naturally; and a convenience for "the same spec
   at a different size, channel names kept" would simplify pre-allocating
   `resize` destinations.
+- [ ] Move the viewer off `zbus` 5, which has a known flaw on Linux
+  (RUSTSEC-2026-0724): another program on the same D-Bus can cut the
+  viewer's connection, which its file dialogs and screen-reader support
+  use. The fix is in `zbus` 6, which the viewer's toolkit does not accept
+  yet. Update `eframe` and `rfd` once it does, and remove the exception
+  from `deny.toml`. The `oiio` and `oiio-sys` crates do not use `zbus`.
 
 ## Notes on the OpenImageIO span API
 
