@@ -17,7 +17,6 @@ using ImageOutput          = OIIO::ImageOutput;
 using ImageSpec            = OIIO::ImageSpec;
 using InitializePixels     = OIIO::InitializePixels;
 using IOProxy              = OIIO::Filesystem::IOProxy;
-using ImageBufIteratorBase = OIIO::ImageBuf::IteratorBase;
 using ROI                  = OIIO::ROI;
 using TypeDesc             = OIIO::TypeDesc;
 using WrapMode             = OIIO::ImageBuf::WrapMode;
@@ -171,8 +170,7 @@ imagebuf_set_pixels_span(ImageBuf& imagebuf, const ROI& roi, TypeDesc format,
 bool
 imagebuf_initialized(const ImageBuf& imagebuf) noexcept;
 
-IBStorage
-imagebuf_storage(const ImageBuf& imagebuf) noexcept;
+int imagebuf_storage(const ImageBuf& imagebuf) noexcept;
 
 const ImageSpec&
 imagebuf_spec(const ImageBuf& imagebuf);
@@ -416,73 +414,7 @@ imagebuf_lock(const ImageBuf& imagebuf);
 void
 imagebuf_unlock(const ImageBuf& imagebuf);
 
-WrapMode
-wrapmode_from_string(rust::Str name);
+int wrapmode_from_string(rust::Str name);
 
 #pragma endregion ImageBuf
-
-#pragma region ImageBuf::IteratorBase
-
-int
-imagebuf_iterator_x(const ImageBufIteratorBase& iterator) noexcept;
-
-int
-imagebuf_iterator_y(const ImageBufIteratorBase& iterator) noexcept;
-
-int
-imagebuf_iterator_z(const ImageBufIteratorBase& iterator) noexcept;
-
-bool
-imagebuf_iterator_valid(const ImageBufIteratorBase& iterator) noexcept;
-
-bool
-imagebuf_iterator_valid_coordianates(const ImageBufIteratorBase& iterator,
-                                     int x, int y, int z) noexcept;
-
-bool
-imagebuf_iterator_exists(const ImageBufIteratorBase& iterator) noexcept;
-
-bool
-imagebuf_iterator_done(const ImageBufIteratorBase& iterator) noexcept;
-
-int
-imagebuf_iterator_deep_samples(const ImageBufIteratorBase& iterator);
-
-WrapMode
-imagebuf_iterator_wrap(const ImageBufIteratorBase& iterator) noexcept;
-
-void
-imagebuf_iterator_pos(ImageBufIteratorBase& iterator, int x, int y, int z);
-
-void
-imagebuf_iterator_next(ImageBufIteratorBase& iterator);
-
-ROI
-imagebuf_iterator_range(const ImageBufIteratorBase& iterator) noexcept;
-
-void
-imagebuf_iterator_rerange(ImageBufIteratorBase& iterator, int xbegin, int xend,
-                          int ybegin, int yend, int zbegin, int zend,
-                          WrapMode wrap);
-
-const uint8_t*
-imagebuf_iterator_rawptr(const ImageBufIteratorBase& iterator) noexcept;
-
-float
-imagebuf_iterator_deep_value(const ImageBufIteratorBase& iterator, int c,
-                             int s);
-
-uint32_t
-imagebuf_iterator_deep_value_uint(const ImageBufIteratorBase& iterator, int c,
-                                  int s);
-
-bool
-imagebuf_iterator_localpixels(const ImageBufIteratorBase& iterator) noexcept;
-
-bool
-imagebuf_iterator_has_error(const ImageBufIteratorBase& iterator) noexcept;
-
-void
-imagebuf_iterator_clear_error(ImageBufIteratorBase& iterator) noexcept;
-#pragma endregion ImageBuf::IteratorBase
 }  // namespace oiio

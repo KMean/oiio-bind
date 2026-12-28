@@ -10,6 +10,71 @@ For `oiio` 0.5.0 and `oiio-sys` 0.6.0.
   run against. It was 3.1.4. On an older version the build stops with an error
   that names the version it found, where it found it, and the one it needs.
 
+### Errors
+
+- `Error::kind` sorts every failure into a new `ErrorKind`: `NotFound`, `Io`,
+  `Unsupported`, `InvalidData`, `InvalidArgument`, `Refused`, `OutOfMemory` and
+  `Other`. `Refused` is for a call this crate stopped because the OpenImageIO in
+  use gets it wrong. OpenImageIO reports its own failures only as text, so for
+  those the kind comes from the file and from the few messages whose wording is
+  known, and is `Other` when they do not settle it.
+- `Error::InvalidArgument` is new. It names the argument at fault, and takes the
+  place of `InvalidCacheSetting`, which is gone, and of many uses of
+  `Operation`, `InvalidImageSpec` and `InvalidRoi`.
+- `Error::Operation` names the function that failed as it is written in this
+  crate, for example `get_pixels_into`. The names were a mix of functions,
+  OpenImageIO calls and descriptions.
+- Every variant of `Error` that carries data has named fields and is
+  `#[non_exhaustive]`, so a pattern needs `..`:
+  `Error::NonUtf8Path { path, .. }`, `Error::InvalidImageSpec { message, .. }`,
+  `Error::InvalidRoi { message, .. }`.
+
+### Types
+
+- `ImageBuf::set_origin` returns a `Result`, and refuses an origin that would
+  put the end of the image past `i32::MAX`. `try_set_origin`, which did that, is
+  deprecated.
+- `ImageBuf::subimage_count` and `mip_level_count` return `Option<u32>`. They
+  returned zero when OpenImageIO does not know.
+- `ImageInput` and `ImageOutput` take and return thread counts as `u32`, and
+  `set_threads` returns a `Result`, as they do on `ImageBuf`.
+- `config::exr_threads` and `set_exr_threads` use a new `ExrThreads`, in place of
+  a number with two special values.
+- `algo::CompareSummary` and `algo::RangeCheckCounts` are types of this crate.
+  They were re-exported from `oiio-sys`.
+
+### Fixes
+
+- `ImageBuf::channel_at`, `pixel_at_into` and the interpolated reads return an
+  error for an image of `U64` or `I64`. OpenImageIO does not read single pixels
+  of those formats, and the calls returned zeros under an `Ok`.
+- `DeepImage::new`, `ImageBuf::new` and `algo::copy` return an error for a deep
+  image of `F64` samples. OpenImageIO drops the values stored in one, so writing
+  a sample succeeded and reading it gave zero.
+
+### oiio-sys
+
+- The functions that report an enum of OpenImageIO return its number:
+  `typedesc_basetype`, `typedesc_aggregate`, `typedesc_vecsemantics`,
+  `imagebuf_storage` and `wrapmode_from_string`. The enums convert from it with
+  `TryFrom`. Returned as an enum, a number that names none of its values was
+  undefined behaviour, and safe code could produce one.
+- The `DeepData` functions check their arguments: an object that was never
+  initialised, a layout whose names and types do not match its channels, a
+  negative count, a position outside the pixel, and a source whose samples have
+  no storage yet. Each could crash, or read or write outside the samples.
+- Functions that rely on the caller are now `unsafe`, and say on what: the ones
+  that allocate or open from an `ImageSpec`, the deep reads and writes of a
+  region, `imagebuf_read_subset`, `imagebuf_getchannel`, `imagebuf_setpixel` and
+  `imagebuf_setpixel_i`, `imagebuf_specmod`, `imagebuf_lock` and
+  `imagebuf_unlock`, `deepdata_sort` and `deepdata_merge_deep_pixels`.
+- The `wrap_*` functions return `false` for a width that is not positive, or an
+  origin too far from the coordinate. They divided by zero or overflowed.
+- The `imagebuf_iterator_*` functions are gone. Nothing could create the iterator
+  they take.
+- The messages the bindings write start with a mark from the new `failure`
+  module, from which `oiio` works out the kind of an error.
+
 ## 0.4.2 — 2026-12-25
 
 `oiio` moves to 0.4.2 and `oiio-sys` to 0.5.2. Both are patches, and no signature

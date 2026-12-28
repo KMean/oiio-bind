@@ -1,4 +1,5 @@
 #include "ffi_imagebuf.h"
+#include "ffi_deep_guard.h"
 #include "ffi_guard.h"
 #include "ffi_jpeg2000_guard.h"
 #include "ffi_pixel.h"
@@ -336,7 +337,7 @@ write_file(ImageBuf& imagebuf, rust::Str filename, TypeDesc dtype,
                 = oiio::jpeg2000_guard::refusal(target, imagebuf.spec(),
                                                 true);
             if (!reason.empty()) {
-                imagebuf.errorfmt("{}", reason);
+                imagebuf.errorfmt(OIIO_BIND_REFUSED "{}", reason);
                 return false;
             }
         }
@@ -371,6 +372,14 @@ imagebuf_set_write_format_from_channel_names(ImageBuf& imagebuf,
                                              rust::Slice<const TypeDesc> format)
 {
     detail::guarded<void>(imagebuf, "store write format", [&] {
+        // Write takes the list as one format for each channel.
+        if (format.size() > 1
+            && format.size() != size_t(std::max(imagebuf.nchannels(), 0))) {
+            imagebuf.errorfmt(OIIO_BIND_INVALID
+                              "{} write formats for {} channels",
+                              format.size(), imagebuf.nchannels());
+            return;
+        }
         OIIO::cspan<TypeDesc> c_format(format.data(), format.size());
         imagebuf.set_write_format(c_format);
     });
@@ -645,10 +654,10 @@ imagebuf_initialized(const ImageBuf& imagebuf) noexcept
     return imagebuf.initialized();
 }
 
-IBStorage
+int
 imagebuf_storage(const ImageBuf& imagebuf) noexcept
 {
-    return imagebuf.storage();
+    return static_cast<int>(imagebuf.storage());
 }
 
 const ImageSpec&
@@ -933,7 +942,8 @@ imagebuf_set_origin(ImageBuf& imagebuf, int x, int y, int z)
         const char* axis[3]     = { "x", "y", "z" };
         for (int i = 0; i < 3; ++i) {
             if (origin[i] + size[i] > std::numeric_limits<int>::max()) {
-                imagebuf.errorfmt("set origin: the data window would end past "
+                imagebuf.errorfmt(OIIO_BIND_INVALID
+                                  "set origin: the data window would end past "
                                   "i32::MAX on {}: origin {} plus size {}",
                                   axis[i], origin[i], size[i]);
                 return;
@@ -1205,6 +1215,11 @@ imagebuf_set_deep_samples(ImageBuf& imagebuf, int x, int y, int z, int nsamples,
                           rust::String& error)
 {
     return detail::guarded<bool>(error, "set deep samples", [&] {
+        // A negative count is stored as a huge unsigned one.
+        if (nsamples < 0) {
+            error = OIIO_BIND_INVALID "a sample count cannot be negative";
+            return false;
+        }
         detail::reading_pixels(imagebuf, [&] {
             imagebuf.set_deep_samples(x, y, z, nsamples);
         });
@@ -1217,10 +1232,22 @@ imagebuf_deep_insert_samples(ImageBuf& imagebuf, int x, int y, int z,
                              int samplepos, int nsamples, rust::String& error)
 {
     return detail::guarded<bool>(error, "insert deep samples", [&] {
-        detail::reading_pixels(imagebuf, [&] {
-            imagebuf.deep_insert_samples(x, y, z, samplepos, nsamples);
+        return detail::reading_pixels(imagebuf, [&] {
+            DeepData* deep  = imagebuf.deepdata();
+            const int pixel = imagebuf.pixelindex(x, y, z, true);
+            if (!deep || !deep->initialized() || pixel < 0
+                || pixel >= deep->pixels())
+                return true;
+            const std::string refused
+                = deep_guard::unusable_insert(deep->samples(pixel), samplepos,
+                                              nsamples);
+            if (!refused.empty()) {
+                error = rust::String::lossy(OIIO_BIND_INVALID + refused);
+                return false;
+            }
+            deep->insert_samples(pixel, samplepos, nsamples);
+            return true;
         });
-        return true;
     });
 }
 
@@ -1230,7 +1257,15 @@ imagebuf_deep_erase_samples(ImageBuf& imagebuf, int x, int y, int z,
 {
     detail::guarded<void>(imagebuf, "erase deep samples", [&] {
         detail::reading_pixels(imagebuf, [&] {
-            imagebuf.deep_erase_samples(x, y, z, samplepos, nsamples);
+            DeepData* deep  = imagebuf.deepdata();
+            const int pixel = imagebuf.pixelindex(x, y, z, true);
+            if (!deep || !deep->initialized() || pixel < 0
+                || pixel >= deep->pixels())
+                return;
+            const int n = deep_guard::erasable(deep->samples(pixel), samplepos,
+                                               nsamples);
+            if (n > 0)
+                deep->erase_samples(pixel, samplepos, n);
         });
     });
 }
@@ -1306,143 +1341,14 @@ imagebuf_unlock(const ImageBuf& imagebuf)
     detail::guarded<void>(imagebuf, "unlock image", [&] { imagebuf.unlock(); });
 }
 
-WrapMode
+int
 wrapmode_from_string(rust::Str name)
 {
-    return detail::guarded<WrapMode>(detail::no_channel, "find wrap mode", [&] {
+    return detail::guarded<int>(detail::no_channel, "find wrap mode", [&] {
         std::string_view c_name(name.data(), name.size());
-        return OIIO::ImageBuf::WrapMode_from_string(c_name);
+        return static_cast<int>(OIIO::ImageBuf::WrapMode_from_string(c_name));
     });
 }
 
 #pragma endregion ImageBuf
-
-#pragma region ImageBuf::IteratorBase
-
-int
-imagebuf_iterator_x(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.x();
-}
-
-int
-imagebuf_iterator_y(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.y();
-}
-
-int
-imagebuf_iterator_z(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.z();
-}
-
-bool
-imagebuf_iterator_valid(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.valid();
-}
-
-bool
-imagebuf_iterator_valid_coordianates(const ImageBufIteratorBase& iterator,
-                                     int x, int y, int z) noexcept
-{
-    return iterator.valid(x, y, z);
-}
-
-bool
-imagebuf_iterator_exists(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.exists();
-}
-
-bool
-imagebuf_iterator_done(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.done();
-}
-
-int
-imagebuf_iterator_deep_samples(const ImageBufIteratorBase& iterator)
-{
-    return detail::guarded<int>(detail::no_channel, "read deep samples",
-                                [&] { return iterator.deep_samples(); });
-}
-
-WrapMode
-imagebuf_iterator_wrap(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.wrap();
-}
-
-void
-imagebuf_iterator_pos(ImageBufIteratorBase& iterator, int x, int y, int z)
-{
-    detail::guarded<void>(detail::no_channel, "move iterator",
-                          [&] { iterator.pos(x, y, z); });
-}
-
-void
-imagebuf_iterator_next(ImageBufIteratorBase& iterator)
-{
-    detail::guarded<void>(detail::no_channel, "move iterator",
-                          [&] { iterator++; });
-}
-
-ROI
-imagebuf_iterator_range(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.range();
-}
-
-void
-imagebuf_iterator_rerange(ImageBufIteratorBase& iterator, int xbegin, int xend,
-                          int ybegin, int yend, int zbegin, int zend,
-                          WrapMode wrap)
-{
-    detail::guarded<void>(detail::no_channel, "move iterator", [&] {
-        iterator.rerange(xbegin, xend, ybegin, yend, zbegin, zend, wrap);
-    });
-}
-
-const uint8_t*
-imagebuf_iterator_rawptr(const ImageBufIteratorBase& iterator) noexcept
-{
-    return (const uint8_t*)(iterator.rawptr());
-}
-
-float
-imagebuf_iterator_deep_value(const ImageBufIteratorBase& iterator, int c, int s)
-{
-    return detail::guarded<float>(detail::no_channel, "read deep samples",
-                                  [&] { return iterator.deep_value(c, s); });
-}
-
-uint32_t
-imagebuf_iterator_deep_value_uint(const ImageBufIteratorBase& iterator, int c,
-                                  int s)
-{
-    return detail::guarded<uint32_t>(
-        detail::no_channel, "read deep samples",
-        [&] { return iterator.deep_value_uint(c, s); });
-}
-
-bool
-imagebuf_iterator_localpixels(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.localpixels();
-}
-
-bool
-imagebuf_iterator_has_error(const ImageBufIteratorBase& iterator) noexcept
-{
-    return iterator.has_error();
-}
-
-void
-imagebuf_iterator_clear_error(ImageBufIteratorBase& iterator) noexcept
-{
-    iterator.clear_error();
-}
-#pragma endregion ImageBuf::IteratorBase
 }  // namespace oiio

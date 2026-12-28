@@ -127,9 +127,10 @@ impl AttributeValue {
     ) -> Result<()> {
         // OpenImageIO ends a name at its first NUL.
         if name.contains('\0') {
-            return Err(Error::InvalidImageSpec(format!(
-                "the attribute name {name:?} contains a NUL character"
-            )));
+            return Err(Error::argument(
+                "name",
+                format!("the attribute name {name:?} contains a NUL character"),
+            ));
         }
         match self {
             Self::Int(value) => sys::imageio::imagespec_attribute_int(spec, name, *value),
@@ -148,10 +149,13 @@ impl AttributeValue {
                     &type_name,
                     values,
                 ) {
-                    return Err(Error::InvalidImageSpec(format!(
-                        "attribute {name:?} could not be written as {type_name:?}; \
+                    return Err(Error::argument(
+                        "value",
+                        format!(
+                            "attribute {name:?} could not be written as {type_name:?}; \
                          a string attribute needs at least one value"
-                    )));
+                        ),
+                    ));
                 }
             }
             Self::Other {
@@ -169,11 +173,14 @@ impl AttributeValue {
                     type_name,
                     bytes,
                 ) {
-                    return Err(Error::InvalidImageSpec(format!(
-                        "attribute {name:?} declares type {type_name:?} and carries {} bytes, \
+                    return Err(Error::argument(
+                        "value",
+                        format!(
+                            "attribute {name:?} declares type {type_name:?} and carries {} bytes, \
                          which that type cannot hold",
-                        bytes.len()
-                    )));
+                            bytes.len()
+                        ),
+                    ));
                 }
             }
         }

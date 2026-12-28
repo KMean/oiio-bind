@@ -9,7 +9,13 @@ high-level [oiio](https://crates.io/crates/oiio) crate.
 
 This is a partially modernized compatibility surface, not a safe Rust API.
 Several legacy functions expose raw pointers or require callers to uphold
-buffer, lifetime, and threading contracts. Applications should prefer `oiio`.
+buffer, lifetime, and threading contracts. Those are `unsafe`, and their
+documentation says what the caller has to ensure. Applications should prefer
+`oiio`.
+
+A message that comes from the bindings rather than from OpenImageIO can start
+with one of the marks in `oiio_sys::failure`, which say what kind of failure it
+is.
 
 ## Building
 

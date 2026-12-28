@@ -792,11 +792,11 @@ fn an_empty_string_array_attribute_is_an_error_not_a_silent_drop() {
 #[test]
 fn a_deep_sample_count_too_large_is_an_error_not_an_abort() {
     // Enough channels that the byte count sails past any address space:
-    // 65,536 channels of f64 make each sample half a megabyte, so i32::MAX
-    // samples ask for about a petabyte — refused by the allocator before a
+    // 65,536 channels of f32 make each sample a quarter of a megabyte, so
+    // i32::MAX samples ask for about half a petabyte, refused by the allocator before a
     // page is touched, on every platform.
     let names: Vec<String> = (0..65_536).map(|index| format!("c{index}")).collect();
-    let spec = ImageSpec::new(1, 1, 65_536, PixelFormat::F64)
+    let spec = ImageSpec::new(1, 1, 65_536, PixelFormat::F32)
         .unwrap()
         .with_channel_names(names)
         .unwrap()
@@ -806,7 +806,7 @@ fn a_deep_sample_count_too_large_is_an_error_not_an_abort() {
     deep.set_sample_count(0, 0, i32::MAX as u32).unwrap();
     assert!(
         deep.set_value(0, 0, 0, 0, 1.0).is_err(),
-        "a petabyte of deep samples should be an error, not an abort"
+        "half a petabyte of deep samples should be an error, not an abort"
     );
 
     // The ImageBuf route reaches the same allocation.

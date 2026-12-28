@@ -65,6 +65,19 @@ fn the_thread_count_round_trips() {
 }
 
 #[test]
+fn the_openexr_thread_setting_round_trips() {
+    use config::ExrThreads;
+
+    let original = config::exr_threads();
+    let four = ExrThreads::Count(4.try_into().unwrap());
+    for setting in [ExrThreads::PerCore, ExrThreads::CallingThread, four] {
+        config::set_exr_threads(setting).unwrap();
+        assert_eq!(config::exr_threads(), setting);
+    }
+    config::set_exr_threads(original).unwrap();
+}
+
+#[test]
 fn the_limits_round_trip() {
     let original = config::limits();
 

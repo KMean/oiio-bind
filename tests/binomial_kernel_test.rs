@@ -14,7 +14,7 @@
 
 mod common;
 
-use oiio::{algo, ImageBuf, ImageSpec, PixelFormat, Roi};
+use oiio::{algo, ErrorKind, ImageBuf, ImageSpec, PixelFormat, Roi};
 
 fn kernel_values(kernel: &ImageBuf) -> oiio::Result<Vec<f32>> {
     let spec = kernel.spec()?;
@@ -221,7 +221,13 @@ fn an_overflowing_binomial_kernel_is_refused_or_finite_and_normalised() {
         match algo::make_kernel("binomial", width, height, true) {
             Err(error) => {
                 println!("{width}x{height}: {error}");
-                assert!(error.to_string().contains("binomial"), "{error}");
+                assert!(
+                    matches!(
+                        error.kind(),
+                        ErrorKind::Refused | ErrorKind::InvalidArgument
+                    ),
+                    "{error:?}"
+                );
             }
             Ok(kernel) => {
                 let values = kernel_values(&kernel).unwrap();
@@ -349,7 +355,13 @@ fn unsharp_mask_refuses_a_binomial_width_whose_kernel_overflows() {
         match algo::unsharp_mask(&mut dst, &src, "binomial", width, 1.0, 0.0, None) {
             Err(error) => {
                 println!("{width}: {error}");
-                assert!(error.to_string().contains("binomial"), "{error}");
+                assert!(
+                    matches!(
+                        error.kind(),
+                        ErrorKind::Refused | ErrorKind::InvalidArgument
+                    ),
+                    "{error:?}"
+                );
             }
             Ok(()) => {
                 let got = kernel_values(&dst).unwrap();

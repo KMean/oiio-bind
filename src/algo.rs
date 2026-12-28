@@ -38,9 +38,6 @@
 
 use crate::{sys, Error, ImageBuf, Result, Roi};
 
-pub use sys::imagebufalgo::CompareSummary;
-pub use sys::imagebufalgo::RangeCheckCounts;
-
 /// Use every thread OpenImageIO is configured for.
 const ALL_THREADS: i32 = 0;
 
@@ -81,13 +78,13 @@ fn region_in(roi: Option<Roi>, dst: &ImageBuf) -> Result<sys::imageio::ROI> {
         let available = dst.channel_count();
         if dst.is_initialized() {
             if channels.start >= available {
-                return Err(Error::InvalidRoi(format!(
+                return Err(Error::roi(format!(
                     "the region starts at channel {} and the destination has {available}",
                     channels.start
                 )));
             }
         } else if channels.start != 0 {
-            return Err(Error::InvalidRoi(format!(
+            return Err(Error::roi(format!(
                 "the region starts at channel {}; a destination that is not \
                  allocated yet is built from the region itself, so the region \
                  must begin at channel zero",
@@ -122,8 +119,9 @@ pub fn zero(dst: &mut ImageBuf, roi: Option<Roi>) -> Result<()> {
 /// channels.
 pub fn fill(dst: &mut ImageBuf, values: &[f32], roi: Option<Roi>) -> Result<()> {
     if values.is_empty() {
-        return Err(Error::InvalidImageSpec(
-            "fill needs at least one channel value".to_owned(),
+        return Err(Error::argument(
+            "values",
+            "fill needs at least one channel value",
         ));
     }
     let roi = region_in(roi, dst)?;
@@ -144,7 +142,7 @@ macro_rules! binary_operation {
             let roi = region_in(roi, dst)?;
             let succeeded =
                 unsafe { $images(dst.inner_mut(), a.inner(), b.inner(), &roi, ALL_THREADS) };
-            finish(dst, $label, succeeded)
+            finish(dst, stringify!($name), succeeded)
         }
 
         #[doc = concat!("Compute `a ", $label, " values` into `dst`, one value per channel.")]
@@ -155,14 +153,15 @@ macro_rules! binary_operation {
             roi: Option<Roi>,
         ) -> Result<()> {
             if values.is_empty() {
-                return Err(Error::InvalidImageSpec(
-                    "this operation needs at least one channel value".to_owned(),
+                return Err(Error::argument(
+                    "values",
+                    "this operation needs at least one channel value",
                 ));
             }
             let roi = region_in(roi, dst)?;
             let succeeded =
                 unsafe { $constants(dst.inner_mut(), a.inner(), values, &roi, ALL_THREADS) };
-            finish(dst, $label, succeeded)
+            finish(dst, stringify!($constant_name), succeeded)
         }
     };
 }
@@ -217,7 +216,7 @@ pub fn fill_gradient(
             ALL_THREADS,
         )
     };
-    finish(dst, "fill gradient", succeeded)
+    finish(dst, "fill_gradient", succeeded)
 }
 
 /// Fill the region by interpolating between four corner colours.
@@ -241,7 +240,7 @@ pub fn fill_corners(
             ALL_THREADS,
         )
     };
-    finish(dst, "fill corners", succeeded)
+    finish(dst, "fill_corners", succeeded)
 }
 
 /// Fill the region with a checkerboard.
@@ -258,8 +257,7 @@ pub fn checker(
     roi: Option<Roi>,
 ) -> Result<()> {
     let dimension = |name: &'static str, value: u32| {
-        i32::try_from(value)
-            .map_err(|_| Error::InvalidImageSpec(format!("checker {name} exceeds i32::MAX")))
+        i32::try_from(value).map_err(|_| Error::argument(name, format!("{value} exceeds i32::MAX")))
     };
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
@@ -386,7 +384,7 @@ pub fn render_point(
             ALL_THREADS,
         )
     };
-    finish(dst, "render point", succeeded)
+    finish(dst, "render_point", succeeded)
 }
 
 /// Draw a line between two points, both included.
@@ -420,7 +418,7 @@ pub fn render_line(
             ALL_THREADS,
         )
     };
-    finish(dst, "render line", succeeded)
+    finish(dst, "render_line", succeeded)
 }
 
 /// Draw a box, outlined or filled. Both corners are included.
@@ -450,7 +448,7 @@ pub fn render_box(
             ALL_THREADS,
         )
     };
-    finish(dst, "render box", succeeded)
+    finish(dst, "render_box", succeeded)
 }
 
 /// Where text sits relative to the position given for it.
@@ -548,7 +546,7 @@ pub fn render_text(
             ALL_THREADS,
         )
     };
-    finish(dst, "render text", succeeded)
+    finish(dst, "render_text", succeeded)
 }
 
 /// Measure what [`render_text`] would draw, without drawing it.
@@ -568,24 +566,21 @@ pub fn text_size(text: &str, size: u32, font: &str) -> Result<Roi> {
     let measured = unsafe { sys::imagebufalgo::imagebufalgo_text_size(text, size, font) };
     Roi::from_sys_optional(measured)?.ok_or_else(|| {
         Error::operation(
-            "text size",
+            "text_size",
             "nothing could be measured; the text may be empty, or the font \
-             missing, and OpenImageIO does not say which"
-                .to_owned(),
+             missing, and OpenImageIO does not say which",
         )
     })
 }
 
 fn text_metrics(size: u32, shadow: u32) -> Result<(i32, i32)> {
     let size = i32::try_from(size)
-        .map_err(|_| Error::InvalidImageSpec("font size exceeds i32::MAX".to_owned()))?;
+        .map_err(|_| Error::argument("font_size", format!("{size} exceeds i32::MAX")))?;
     if size < 1 {
-        return Err(Error::InvalidImageSpec(
-            "the font size must be at least 1".to_owned(),
-        ));
+        return Err(Error::argument("font_size", "must be at least 1"));
     }
     let shadow = i32::try_from(shadow)
-        .map_err(|_| Error::InvalidImageSpec("shadow width exceeds i32::MAX".to_owned()))?;
+        .map_err(|_| Error::argument("shadow", format!("{shadow} exceeds i32::MAX")))?;
     Ok((size, shadow))
 }
 
@@ -684,7 +679,7 @@ pub fn deep_merge(
             ALL_THREADS,
         )
     };
-    finish(dst, "deep merge", succeeded)
+    finish(dst, "deep_merge", succeeded)
 }
 
 /// Keep only the samples of `src` in front of `holdout`'s opaque frontier.
@@ -720,7 +715,7 @@ pub fn deep_holdout(
             ALL_THREADS,
         )
     };
-    finish(dst, "deep holdout", succeeded)
+    finish(dst, "deep_holdout", succeeded)
 }
 
 /// Build a convolution kernel by name.
@@ -742,16 +737,8 @@ pub fn deep_holdout(
 /// filter's own width. Each is refused past 65534, the limit a `filter_width`
 /// has, and so is a kernel of more than `i32::MAX` taps in all.
 pub fn make_kernel(name: &str, width: f32, height: f32, normalize: bool) -> Result<ImageBuf> {
-    let width = filter_extent(
-        "make kernel",
-        &format!("the {name:?} kernel's width"),
-        width,
-    )?;
-    let height = filter_extent(
-        "make kernel",
-        &format!("the {name:?} kernel's height"),
-        height,
-    )?;
+    let width = filter_extent("width", width)?;
+    let height = filter_extent("height", height)?;
     // The kernel is ceil(width) by ceil(height), each rounded up to odd, and
     // OpenImageIO's fallback box for an unknown name divides by their product
     // taken in int (imagebufalgo.cpp:946-951 and :993 at v3.2.3.0). This keeps
@@ -759,10 +746,13 @@ pub fn make_kernel(name: &str, width: f32, height: f32, normalize: bool) -> Resu
     // failing, which up to i32::MAX floats is about 8.6 GB.
     let side = |extent: f32| (extent.ceil().max(1.0) as u64) | 1;
     if side(width) * side(height) > i32::MAX as u64 {
-        return Err(Error::InvalidImageSpec(format!(
-            "make kernel: a {name:?} kernel of {width} by {height} has more than \
+        return Err(Error::argument(
+            "width",
+            format!(
+                "a {name:?} kernel of {width} by {height} has more than \
              i32::MAX taps"
-        )));
+            ),
+        ));
     }
     let mut kernel = ImageBuf::empty()?;
     let succeeded = unsafe {
@@ -778,7 +768,7 @@ pub fn make_kernel(name: &str, width: f32, height: f32, normalize: bool) -> Resu
     if succeeded {
         Ok(kernel)
     } else {
-        Err(Error::operation("make kernel", kernel.take_error()))
+        Err(Error::operation("make_kernel", kernel.take_error()))
     }
 }
 
@@ -847,11 +837,7 @@ pub fn unsharp_mask(
     threshold: f32,
     roi: Option<Roi>,
 ) -> Result<()> {
-    let width = filter_extent(
-        "unsharp mask",
-        &format!("the {kernel:?} blur's width"),
-        width,
-    )?;
+    let width = filter_extent("width", width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_unsharp_mask(
@@ -865,7 +851,7 @@ pub fn unsharp_mask(
             ALL_THREADS,
         )
     };
-    finish(dst, "unsharp mask", succeeded)
+    finish(dst, "unsharp_mask", succeeded)
 }
 
 /// Replace each pixel with the median of its neighbourhood.
@@ -884,7 +870,7 @@ pub fn median_filter(
     height: Option<u32>,
     roi: Option<Roi>,
 ) -> Result<()> {
-    let (width, height) = window("median filter", width, height)?;
+    let (width, height) = window(width, height)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_median_filter(
@@ -896,7 +882,7 @@ pub fn median_filter(
             ALL_THREADS,
         )
     };
-    finish(dst, "median filter", succeeded)
+    finish(dst, "median_filter", succeeded)
 }
 
 /// Grow the bright areas: each pixel becomes the maximum of its neighbourhood.
@@ -910,7 +896,7 @@ pub fn dilate(
     height: Option<u32>,
     roi: Option<Roi>,
 ) -> Result<()> {
-    let (width, height) = window("dilate", width, height)?;
+    let (width, height) = window(width, height)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_dilate(
@@ -937,7 +923,7 @@ pub fn erode(
     height: Option<u32>,
     roi: Option<Roi>,
 ) -> Result<()> {
-    let (width, height) = window("erode", width, height)?;
+    let (width, height) = window(width, height)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_erode(
@@ -952,14 +938,16 @@ pub fn erode(
     finish(dst, "erode", succeeded)
 }
 
-fn window(operation: &str, width: u32, height: Option<u32>) -> Result<(i32, i32)> {
-    let to_i32 = |value: u32| {
-        i32::try_from(value)
-            .map_err(|_| Error::InvalidImageSpec(format!("{operation} window exceeds i32::MAX")))
+fn window(width: u32, height: Option<u32>) -> Result<(i32, i32)> {
+    let to_i32 = |name: &'static str, value: u32| {
+        i32::try_from(value).map_err(|_| Error::argument(name, format!("{value} exceeds i32::MAX")))
     };
     Ok((
-        to_i32(width)?,
-        height.map(to_i32).transpose()?.unwrap_or(-1),
+        to_i32("width", width)?,
+        height
+            .map(|height| to_i32("height", height))
+            .transpose()?
+            .unwrap_or(-1),
     ))
 }
 
@@ -980,18 +968,22 @@ const MAX_FILTER_TAPS: f64 = 65536.0;
 /// Check a filter or kernel extent: finite, not negative, and within
 /// [`MAX_FILTER_TAPS`]. Zero is passed on; where OpenImageIO accepts it, it
 /// means the filter's own width.
-fn filter_extent(operation: &str, parameter: &str, extent: f32) -> Result<f32> {
+fn filter_extent(name: &'static str, extent: f32) -> Result<f32> {
     if !extent.is_finite() || extent < 0.0 {
-        return Err(Error::InvalidImageSpec(format!(
-            "{operation}: {parameter} must be finite and not negative, got {extent}"
-        )));
+        return Err(Error::argument(
+            name,
+            format!("must be finite and not negative, got {extent}"),
+        ));
     }
     let taps = 2.0 * (f64::from(extent) / 2.0).ceil() + 1.0;
     if taps > MAX_FILTER_TAPS {
-        return Err(Error::InvalidImageSpec(format!(
-            "{operation}: {parameter} {extent} spans {taps} taps, and the most \
+        return Err(Error::argument(
+            name,
+            format!(
+                "{extent} spans {taps} taps, and the most \
              OpenImageIO is given here is {MAX_FILTER_TAPS}"
-        )));
+            ),
+        ));
     }
     Ok(extent)
 }
@@ -999,10 +991,10 @@ fn filter_extent(operation: &str, parameter: &str, extent: f32) -> Result<f32> {
 /// A `filter_width` as the shims take it: `None` is 0, which selects the
 /// filter's own width, and so does `Some(0.0)`. A given width must be finite,
 /// not negative and within [`MAX_FILTER_TAPS`].
-fn checked_filter_width(operation: &str, width: Option<f32>) -> Result<f32> {
+fn checked_filter_width(width: Option<f32>) -> Result<f32> {
     match width {
         None => Ok(0.0),
-        Some(width) => filter_extent(operation, "filter_width", width),
+        Some(width) => filter_extent("filter_width", width),
     }
 }
 
@@ -1054,7 +1046,7 @@ pub fn polar_to_complex(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) ->
             ALL_THREADS,
         )
     };
-    finish(dst, "polar to complex", succeeded)
+    finish(dst, "polar_to_complex", succeeded)
 }
 
 /// Convert a two-channel real-and-imaginary image into magnitude and phase.
@@ -1071,7 +1063,7 @@ pub fn complex_to_polar(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) ->
             ALL_THREADS,
         )
     };
-    finish(dst, "complex to polar", succeeded)
+    finish(dst, "complex_to_polar", succeeded)
 }
 
 /// Settings the OpenColorIO operations share.
@@ -1141,7 +1133,7 @@ pub fn color_matrix_transform(
             ALL_THREADS,
         )
     };
-    finish(dst, "colour matrix transform", succeeded)
+    finish(dst, "color_matrix_transform", succeeded)
 }
 
 /// Apply one or more OpenColorIO looks.
@@ -1177,7 +1169,7 @@ pub fn ocio_look(
             ALL_THREADS,
         )
     };
-    finish(dst, "OpenColorIO look", succeeded)
+    finish(dst, "ocio_look", succeeded)
 }
 
 /// Apply an OpenColorIO display and view transform.
@@ -1216,7 +1208,7 @@ pub fn ocio_display(
             ALL_THREADS,
         )
     };
-    finish(dst, "OpenColorIO display", succeeded)
+    finish(dst, "ocio_display", succeeded)
 }
 
 /// Apply a transform read from a file: a LUT, a `.cube`, a `.clf`, or anything
@@ -1247,7 +1239,7 @@ pub fn ocio_file_transform(
             ALL_THREADS,
         )
     };
-    finish(dst, "OpenColorIO file transform", succeeded)
+    finish(dst, "ocio_file_transform", succeeded)
 }
 
 /// Apply a transform the OpenColorIO configuration defines by name.
@@ -1272,7 +1264,7 @@ pub fn ocio_named_transform(
             ALL_THREADS,
         )
     };
-    finish(dst, "OpenColorIO named transform", succeeded)
+    finish(dst, "ocio_named_transform", succeeded)
 }
 
 /// What [`pixel_stats`] measured, one entry per channel of the source.
@@ -1315,7 +1307,7 @@ pub fn pixel_stats(src: &ImageBuf, roi: Option<Roi>) -> Result<PixelStats> {
     let stats =
         unsafe { sys::imagebufalgo::imagebufalgo_pixel_stats(src.inner(), &roi, ALL_THREADS) };
     if !stats.ok {
-        return Err(Error::operation("pixel statistics", stats.error));
+        return Err(Error::operation("pixel_stats", stats.error));
     }
     Ok(PixelStats {
         min: stats.min,
@@ -1360,30 +1352,37 @@ pub fn histogram(
     roi: Option<Roi>,
 ) -> Result<Vec<u64>> {
     let channel = i32::try_from(channel)
-        .map_err(|_| Error::InvalidImageSpec("channel exceeds i32::MAX".to_owned()))?;
+        .map_err(|_| Error::argument("channel", format!("{channel} exceeds i32::MAX")))?;
     if !range.start.is_finite() || !range.end.is_finite() {
-        return Err(Error::InvalidImageSpec(format!(
-            "histogram: the range must be finite, got {range:?}"
-        )));
+        return Err(Error::argument(
+            "range",
+            format!("must be finite, got {range:?}"),
+        ));
     }
     if bins > MAX_HISTOGRAM_BINS {
-        return Err(Error::InvalidImageSpec(format!(
-            "histogram: {bins} bins is more than the {MAX_HISTOGRAM_BINS} an f32 \
+        return Err(Error::argument(
+            "bins",
+            format!(
+                "{bins} bins is more than the {MAX_HISTOGRAM_BINS} an f32 \
              index can tell apart"
-        )));
+            ),
+        ));
     }
     // The span and ratio OpenImageIO computes, in f32 as it does. bins is at
     // most 2^24 here, so it converts exactly.
     let span = range.end - range.start;
     let ratio = bins as f32 / span;
     if !span.is_finite() || !ratio.is_finite() {
-        return Err(Error::InvalidImageSpec(format!(
-            "histogram: the range {range:?} spans {span}, and {bins} bins over it \
+        return Err(Error::argument(
+            "range",
+            format!(
+                "{range:?} spans {span}, and {bins} bins over it \
              are {ratio} per unit; both must be finite"
-        )));
+            ),
+        ));
     }
     let bins = i32::try_from(bins)
-        .map_err(|_| Error::InvalidImageSpec("bin count exceeds i32::MAX".to_owned()))?;
+        .map_err(|_| Error::argument("bins", format!("{bins} exceeds i32::MAX")))?;
     let roi = region_in(roi, src)?;
     let mut message = String::new();
     let counts = unsafe {
@@ -1446,7 +1445,7 @@ pub fn constant_color(
         // Not constant, which is an answer rather than a failure.
         Ok(None)
     } else {
-        Err(Error::operation("constant colour", message))
+        Err(Error::operation("constant_color", message))
     }
 }
 
@@ -1462,7 +1461,7 @@ pub fn is_constant_channel(
     roi: Option<Roi>,
 ) -> Result<bool> {
     let channel = i32::try_from(channel)
-        .map_err(|_| Error::InvalidImageSpec("channel exceeds i32::MAX".to_owned()))?;
+        .map_err(|_| Error::argument("channel", format!("{channel} exceeds i32::MAX")))?;
     let roi = region_in(roi, src)?;
     let mut message = String::new();
     let constant = unsafe {
@@ -1477,7 +1476,7 @@ pub fn is_constant_channel(
         )
     };
     if !constant && !message.is_empty() {
-        return Err(Error::operation("constant channel", message));
+        return Err(Error::operation("is_constant_channel", message));
     }
     Ok(constant)
 }
@@ -1501,7 +1500,7 @@ pub fn is_monochrome(src: &ImageBuf, threshold: f32, roi: Option<Roi>) -> Result
         )
     };
     if !monochrome && !message.is_empty() {
-        return Err(Error::operation("monochrome test", message));
+        return Err(Error::operation("is_monochrome", message));
     }
     Ok(monochrome)
 }
@@ -1525,7 +1524,7 @@ pub fn nonzero_region(src: &ImageBuf, roi: Option<Roi>) -> Result<Option<Roi>> {
         sys::imagebufalgo::imagebufalgo_nonzero_region(src.inner(), &roi, ALL_THREADS, &mut message)
     };
     if !message.is_empty() {
-        return Err(Error::operation("nonzero region", message));
+        return Err(Error::operation("nonzero_region", message));
     }
     Roi::from_sys_optional(found)
 }
@@ -1558,7 +1557,7 @@ pub fn pixel_hash_sha1(src: &ImageBuf, extra_info: &str, roi: Option<Roi>) -> Re
         )
     };
     if digest.is_empty() {
-        return Err(Error::operation("pixel hash", message));
+        return Err(Error::operation("pixel_hash_sha1", message));
     }
     Ok(digest)
 }
@@ -1579,7 +1578,7 @@ pub fn rotate_90(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> Re
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_rotate90(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
     };
-    finish(dst, "rotate 90", succeeded)
+    finish(dst, "rotate_90", succeeded)
 }
 
 /// Rotate a half turn. See [`rotate_90`] for how the region is read.
@@ -1588,7 +1587,7 @@ pub fn rotate_180(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> R
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_rotate180(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
     };
-    finish(dst, "rotate 180", succeeded)
+    finish(dst, "rotate_180", succeeded)
 }
 
 /// Rotate three quarters clockwise. See [`rotate_90`] for how the region is
@@ -1598,7 +1597,7 @@ pub fn rotate_270(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> R
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_rotate270(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
     };
-    finish(dst, "rotate 270", succeeded)
+    finish(dst, "rotate_270", succeeded)
 }
 
 /// Undo the source's `Orientation` attribute, so the image is stored the way
@@ -1665,12 +1664,13 @@ pub fn rotate(
     roi: Option<Roi>,
 ) -> Result<()> {
     if options.wrap.is_some() || options.edge_clamp {
-        return Err(Error::InvalidImageSpec(
-            "rotate always leaves black outside the source; use warp with a rotation matrix to choose a wrap mode or edge clamping"
-                .to_owned(),
+        return Err(Error::argument(
+            "options",
+            "rotate always leaves black outside the source; use warp with a \
+             rotation matrix to choose a wrap mode or edge clamping",
         ));
     }
-    let filter_width = checked_filter_width("rotate", options.filter_width)?;
+    let filter_width = checked_filter_width(options.filter_width)?;
     let roi = region_in(roi, dst)?;
     let [center_x, center_y] = center.unwrap_or([0.0, 0.0]);
     let succeeded = unsafe {
@@ -1703,7 +1703,7 @@ pub fn warp(
     options: &WarpOptions<'_>,
     roi: Option<Roi>,
 ) -> Result<()> {
-    let filter_width = checked_filter_width("warp", options.filter_width)?;
+    let filter_width = checked_filter_width(options.filter_width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_warp(
@@ -1745,10 +1745,9 @@ pub fn st_warp(
     roi: Option<Roi>,
 ) -> Result<()> {
     let index = |name: &'static str, value: u32| {
-        i32::try_from(value)
-            .map_err(|_| Error::InvalidImageSpec(format!("{name} exceeds i32::MAX")))
+        i32::try_from(value).map_err(|_| Error::argument(name, format!("{value} exceeds i32::MAX")))
     };
-    let filter_width = checked_filter_width("st_warp", options.filter_width)?;
+    let filter_width = checked_filter_width(options.filter_width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_st_warp(
@@ -1857,7 +1856,7 @@ pub fn mad(
             )
         },
     };
-    finish(dst, "multiply and add", succeeded)
+    finish(dst, "mad", succeeded)
 }
 
 /// Compute `1 - a`.
@@ -1891,7 +1890,7 @@ pub fn pow(dst: &mut ImageBuf, a: &ImageBuf, exponents: &[f32], roi: Option<Roi>
             ALL_THREADS,
         )
     };
-    finish(dst, "power", succeeded)
+    finish(dst, "pow", succeeded)
 }
 
 /// Clamp each channel into a per-channel range.
@@ -1951,7 +1950,7 @@ pub fn min(dst: &mut ImageBuf, a: &ImageBuf, b: Operand<'_>, roi: Option<Roi>) -
             )
         },
     };
-    finish(dst, "minimum", succeeded)
+    finish(dst, "min", succeeded)
 }
 
 /// Take the larger of two operands, per pixel and per channel.
@@ -1988,7 +1987,7 @@ pub fn max(dst: &mut ImageBuf, a: &ImageBuf, b: Operand<'_>, roi: Option<Roi>) -
             )
         },
     };
-    finish(dst, "maximum", succeeded)
+    finish(dst, "max", succeeded)
 }
 
 /// How [`contrast_remap`] should reshape the tone curve.
@@ -2044,7 +2043,7 @@ pub fn contrast_remap(
             ALL_THREADS,
         )
     };
-    finish(dst, "contrast remap", succeeded)
+    finish(dst, "contrast_remap", succeeded)
 }
 
 /// Move three consecutive channels toward or away from their luminance.
@@ -2063,8 +2062,9 @@ pub fn saturate(
     first_channel: u32,
     roi: Option<Roi>,
 ) -> Result<()> {
-    let first_channel = i32::try_from(first_channel)
-        .map_err(|_| Error::InvalidImageSpec("first channel exceeds i32::MAX".to_owned()))?;
+    let first_channel = i32::try_from(first_channel).map_err(|_| {
+        Error::argument("first_channel", format!("{first_channel} exceeds i32::MAX"))
+    })?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_saturate(
@@ -2099,7 +2099,7 @@ pub fn saturate(
 /// axis, so its end may be at most `i32::MAX` and its begin at least
 /// `i32::MIN`. OpenImageIO computes that region in `int`, where it would
 /// wrap; a position outside those bounds returns
-/// [`Error::InvalidImageSpec`] and leaves `dst` unchanged. A region that
+/// [`Error::InvalidArgument`] and leaves `dst` unchanged. A region that
 /// begins at x = `i32::MIN` cannot size an empty destination, because
 /// OpenImageIO uses that value to mark a region as undefined; paste it into
 /// an allocated one.
@@ -2155,10 +2155,13 @@ fn paste_region_fits(position: [i32; 3], src: &ImageBuf, src_roi: Option<&Roi>) 
         let landed_begin = start + i64::from(offset);
         let landed_end = end + i64::from(offset);
         if landed_begin < i64::from(i32::MIN) || landed_end > i64::from(i32::MAX) {
-            return Err(Error::InvalidImageSpec(format!(
-                "paste position {position:?} puts the source's {axis} range \
+            return Err(Error::argument(
+                "position",
+                format!(
+                    "{position:?} puts the source's {axis} range \
                  {start}..{end} at {landed_begin}..{landed_end}, outside the range of i32"
-            )));
+                ),
+            ));
         }
     }
     Ok(())
@@ -2190,7 +2193,7 @@ pub fn abs(dst: &mut ImageBuf, a: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_abs(dst.inner_mut(), a.inner(), &roi, ALL_THREADS)
     };
-    finish(dst, "absolute value", succeeded)
+    finish(dst, "abs", succeeded)
 }
 
 /// Compute the absolute difference between two images.
@@ -2205,10 +2208,13 @@ pub fn absdiff(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf, roi: Option<Roi>)
             ALL_THREADS,
         )
     };
-    finish(dst, "absolute difference", succeeded)
+    finish(dst, "absdiff", succeeded)
 }
 
 /// Copy pixels, optionally converting them to another format.
+///
+/// A deep image cannot be converted to [`PixelFormat::F64`](crate::PixelFormat),
+/// which its samples cannot be stored in.
 pub fn copy(
     dst: &mut ImageBuf,
     src: &ImageBuf,
@@ -2362,7 +2368,7 @@ pub fn resize(
     filter_width: Option<f32>,
     roi: Option<Roi>,
 ) -> Result<()> {
-    let filter_width = checked_filter_width("resize", filter_width)?;
+    let filter_width = checked_filter_width(filter_width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_resize(
@@ -2394,7 +2400,7 @@ pub fn fit(
     exact: bool,
     roi: Option<Roi>,
 ) -> Result<()> {
-    let filter_width = checked_filter_width("fit", filter_width)?;
+    let filter_width = checked_filter_width(filter_width)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_fit(
@@ -2461,7 +2467,7 @@ pub fn premult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<(
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_premult(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
     };
-    finish(dst, "premultiply", succeeded)
+    finish(dst, "premult", succeeded)
 }
 
 /// Divide the colour channels by alpha, undoing [`premult`].
@@ -2472,7 +2478,7 @@ pub fn unpremult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_unpremult(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
     };
-    finish(dst, "unpremultiply", succeeded)
+    finish(dst, "unpremult", succeeded)
 }
 
 /// Multiply the colour channels back by alpha, undoing [`unpremult`] while
@@ -2486,7 +2492,7 @@ pub fn repremult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_repremult(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
     };
-    finish(dst, "re-premultiply", succeeded)
+    finish(dst, "repremult", succeeded)
 }
 
 /// Composite `a` over `b` using depth: the closer surface wins per pixel.
@@ -2588,7 +2594,7 @@ pub fn fix_non_finite(
             ALL_THREADS,
         )
     };
-    finish(dst, "fix non-finite", succeeded)?;
+    finish(dst, "fix_non_finite", succeeded)?;
     Ok(pixels_fixed.max(0) as u64)
 }
 
@@ -2665,7 +2671,7 @@ pub fn channel_sum(
             ALL_THREADS,
         )
     };
-    finish(dst, "channel sum", succeeded)
+    finish(dst, "channel_sum", succeeded)
 }
 
 /// Concatenate the channels of two images into one buffer.
@@ -2684,7 +2690,7 @@ pub fn channel_append(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf) -> Result<
             ALL_THREADS,
         )
     };
-    finish(dst, "channel append", succeeded)
+    finish(dst, "channel_append", succeeded)
 }
 
 /// The per-pixel maximum across channels, as a single-channel image.
@@ -2739,17 +2745,21 @@ pub fn channels(
     names: Option<&[&str]>,
 ) -> Result<()> {
     if sources.is_empty() {
-        return Err(Error::InvalidImageSpec(
-            "a channel layout needs at least one channel".to_owned(),
+        return Err(Error::argument(
+            "sources",
+            "a channel layout needs at least one channel",
         ));
     }
     if let Some(names) = names {
         if names.len() != sources.len() {
-            return Err(Error::InvalidImageSpec(format!(
-                "expected {} channel names, got {}",
-                sources.len(),
-                names.len()
-            )));
+            return Err(Error::argument(
+                "names",
+                format!(
+                    "expected {} channel names, got {}",
+                    sources.len(),
+                    names.len()
+                ),
+            ));
         }
     }
 
@@ -2760,9 +2770,11 @@ pub fn channels(
     for source in sources {
         match *source {
             ChannelSource::Channel(index) => {
-                order.push(i32::try_from(index).map_err(|_| {
-                    Error::InvalidImageSpec("channel index exceeds i32::MAX".to_owned())
-                })?);
+                order.push(
+                    i32::try_from(index).map_err(|_| {
+                        Error::argument("sources", "a channel index exceeds i32::MAX")
+                    })?,
+                );
                 values.push(0.0);
             }
             ChannelSource::Constant(value) => {
@@ -2789,7 +2801,7 @@ pub fn channels(
             ALL_THREADS,
         )
     };
-    finish(dst, "channel layout", succeeded)
+    finish(dst, "channels", succeeded)
 }
 
 /// Convert between colour spaces.
@@ -2812,8 +2824,9 @@ pub fn color_convert(
     roi: Option<Roi>,
 ) -> Result<()> {
     if from_space.is_empty() || to_space.is_empty() {
-        return Err(Error::InvalidImageSpec(
-            "a colour conversion needs both a source and a destination space".to_owned(),
+        return Err(Error::argument(
+            "from",
+            "a colour conversion needs both a source and a destination space",
         ));
     }
     let roi = region_in(roi, dst)?;
@@ -2828,14 +2841,60 @@ pub fn color_convert(
             ALL_THREADS,
         )
     };
-    finish(dst, "colour convert", succeeded)
+    finish(dst, "color_convert", succeeded)
+}
+
+/// What [`compare`] measured.
+///
+/// An error is the absolute difference between two values. The means are over
+/// values, one for each channel of each pixel. A NaN or infinity that the other
+/// image does not have in the same place is left out of them, makes
+/// [`max_error`](Self::max_error) infinite, and counts as a failure.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct CompareSummary {
+    /// The mean error.
+    pub mean_error: f64,
+    /// The square root of the mean squared error.
+    pub root_mean_square_error: f64,
+    /// The peak signal to noise ratio in decibels, infinite when the root mean
+    /// square error is zero. The peak is 1.0, or the largest value in either
+    /// image if that is more.
+    pub peak_signal_to_noise_ratio: f64,
+    /// The largest error.
+    pub max_error: f64,
+    /// Image coordinates of the pixel with the largest error.
+    pub max_position: [i32; 3],
+    /// The channel with the largest error, in that pixel.
+    pub max_channel: u32,
+    /// How many pixels passed the warning threshold on some channel.
+    pub warnings: u64,
+    /// How many pixels passed the failure threshold on some channel.
+    pub failures: u64,
+    /// Whether any pixel failed.
+    pub failed: bool,
+}
+
+/// What [`color_range_check`] counted.
+///
+/// A pixel can be both below the range on one channel and above it on another,
+/// and then counts in both [`low`](Self::low) and [`high`](Self::high).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RangeCheckCounts {
+    /// Pixels below the range on some channel.
+    pub low: u64,
+    /// Pixels above the range on some channel.
+    pub high: u64,
+    /// Pixels in the range on every channel.
+    pub in_range: u64,
 }
 
 /// Compare two images numerically.
 ///
 /// `fail_threshold` and `warn_threshold` are per-channel absolute differences.
 /// The result reports the mean and maximum error, where the worst pixel is,
-/// and how many values exceeded each threshold.
+/// and how many pixels exceeded each threshold.
 ///
 /// This fails rather than reporting nonsense when the comparison cannot be
 /// made — one image deep and the other flat, or either holding no pixels. In
@@ -2883,10 +2942,13 @@ pub fn demosaic(
 ) -> Result<()> {
     if let Some(balance) = white_balance {
         if balance.len() != 3 && balance.len() != 4 {
-            return Err(Error::InvalidRoi(format!(
-                "white balance is [r, g, b] or [r, g1, b, g2], got {} values",
-                balance.len()
-            )));
+            return Err(Error::argument(
+                "white_balance",
+                format!(
+                    "is [r, g, b] or [r, g1, b, g2], got {} values",
+                    balance.len()
+                ),
+            ));
         }
     }
     let mut error = String::new();
@@ -2964,10 +3026,10 @@ pub fn fillholes_pushpull(dst: &mut ImageBuf, src: &ImageBuf) -> Result<()> {
             ALL_THREADS,
         )
     };
-    finish(dst, "fillholes", succeeded)
+    finish(dst, "fillholes_pushpull", succeeded)
 }
 
-/// Count how many values sit below, above, and inside a per-channel range.
+/// Count how many pixels sit below, above, and inside a per-channel range.
 ///
 /// `low` and `high` give per-channel bounds; short slices are padded by
 /// OpenImageIO with "no bound" sentinels, so an empty slice on either side
@@ -2981,7 +3043,7 @@ pub fn color_range_check(
     roi: Option<Roi>,
 ) -> Result<RangeCheckCounts> {
     let roi = region_in(roi, src)?;
-    let mut counts = RangeCheckCounts {
+    let mut counts = sys::imagebufalgo::RangeCheckCounts {
         low: 0,
         high: 0,
         in_range: 0,
@@ -2999,9 +3061,13 @@ pub fn color_range_check(
         )
     };
     if succeeded {
-        Ok(counts)
+        Ok(RangeCheckCounts {
+            low: counts.low,
+            high: counts.high,
+            in_range: counts.in_range,
+        })
     } else {
-        Err(Error::operation("color range check", message))
+        Err(Error::operation("color_range_check", message))
     }
 }
 
@@ -3026,12 +3092,12 @@ pub fn color_map(
     let source_channel = match source_channel {
         None => -1,
         Some(index) => i32::try_from(index)
-            .map_err(|_| Error::InvalidRoi("source channel exceeds i32::MAX".to_owned()))?,
+            .map_err(|_| Error::argument("source_channel", "exceeds i32::MAX"))?,
     };
     let knot_count = i32::try_from(knot_count)
-        .map_err(|_| Error::InvalidRoi("knot count exceeds i32::MAX".to_owned()))?;
-    let channels = i32::try_from(channels)
-        .map_err(|_| Error::InvalidRoi("channel count exceeds i32::MAX".to_owned()))?;
+        .map_err(|_| Error::argument("knots", "more of them than i32::MAX"))?;
+    let channels =
+        i32::try_from(channels).map_err(|_| Error::argument("channels", "exceeds i32::MAX"))?;
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_color_map(
             dst.inner_mut(),
@@ -3044,7 +3110,7 @@ pub fn color_map(
             ALL_THREADS,
         )
     };
-    finish(dst, "color map", succeeded)
+    finish(dst, "color_map", succeeded)
 }
 
 /// Remap a single channel through one of OpenImageIO's named colour maps,
@@ -3060,7 +3126,7 @@ pub fn color_map_named(
     let source_channel = match source_channel {
         None => -1,
         Some(index) => i32::try_from(index)
-            .map_err(|_| Error::InvalidRoi("source channel exceeds i32::MAX".to_owned()))?,
+            .map_err(|_| Error::argument("source_channel", "exceeds i32::MAX"))?,
     };
     let succeeded = unsafe {
         sys::imagebufalgo::imagebufalgo_color_map_named(
@@ -3072,7 +3138,7 @@ pub fn color_map_named(
             ALL_THREADS,
         )
     };
-    finish(dst, "color map", succeeded)
+    finish(dst, "color_map_named", succeeded)
 }
 
 /// [`compare`] with relative thresholds alongside the absolute ones.
@@ -3107,7 +3173,17 @@ pub fn compare_with_relative(
         )
     };
     if message.is_empty() {
-        Ok(summary)
+        Ok(CompareSummary {
+            mean_error: summary.mean_error,
+            root_mean_square_error: summary.root_mean_square_error,
+            peak_signal_to_noise_ratio: summary.peak_signal_to_noise_ratio,
+            max_error: summary.max_error,
+            max_position: [summary.max_x, summary.max_y, summary.max_z],
+            max_channel: summary.max_channel.max(0) as u32,
+            warnings: summary.warnings,
+            failures: summary.failures,
+            failed: summary.failed,
+        })
     } else {
         Err(Error::operation("compare", message))
     }
@@ -3159,15 +3235,15 @@ pub fn compare_yee(
 ) -> Result<YeeComparison> {
     const OPERATION: &str = "compare_yee";
     if !(luminance.is_finite() && luminance > 0.0) {
-        return Err(Error::operation(
-            OPERATION,
-            format!("the adaptation luminance must be positive and finite, got {luminance}"),
+        return Err(Error::argument(
+            "luminance",
+            format!("must be positive and finite, got {luminance}"),
         ));
     }
     if !(fov.is_finite() && fov > 0.0 && fov < 180.0) {
-        return Err(Error::operation(
-            OPERATION,
-            format!("the field of view must be between 0 and 180 degrees, got {fov}"),
+        return Err(Error::argument(
+            "fov",
+            format!("must be between 0 and 180 degrees, got {fov}"),
         ));
     }
     let roi = region_in(roi, a)?;
@@ -3214,16 +3290,16 @@ pub fn color_count(
     const OPERATION: &str = "color_count";
     let channels = src.channel_count() as usize;
     if channels == 0 {
-        return Err(Error::operation(
+        return Err(Error::misuse(
             OPERATION,
-            "the image has no channels to match against".to_owned(),
+            "the image has no channels to match against",
         ));
     }
     if colors.is_empty() || !colors.len().is_multiple_of(channels) {
-        return Err(Error::operation(
-            OPERATION,
+        return Err(Error::argument(
+            "colors",
             format!(
-                "the colors array holds {} values, which is not a whole number \
+                "{} values, which is not a whole number \
                  of {channels}-channel colors",
                 colors.len()
             ),

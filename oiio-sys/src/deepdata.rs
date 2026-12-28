@@ -1,5 +1,7 @@
 pub use ffi::*;
 
+// Clippy does not see the safety sections through the bridge.
+#[allow(clippy::missing_safety_doc)]
 #[cxx::bridge(namespace = oiio)]
 mod ffi {
     unsafe extern "C++" {
@@ -186,7 +188,11 @@ mod ffi {
 
         pub fn deepdata_split(deepdata: Pin<&mut DeepData>, pixel: i64, depth: f32) -> bool;
 
-        pub fn deepdata_sort(deepdata: Pin<&mut DeepData>, pixel: i64);
+        /// # Safety
+        ///
+        /// The samples of the pixel must fit in what is left of the stack:
+        /// OpenImageIO sorts them in a buffer there.
+        pub unsafe fn deepdata_sort(deepdata: Pin<&mut DeepData>, pixel: i64);
 
         pub fn deepdata_merge_overlaps(deepdata: Pin<&mut DeepData>, pixel: i64);
 
@@ -194,7 +200,12 @@ mod ffi {
         /// source's deferred sample storage or the grown destination pixel
         /// could not be allocated, or, on the 3.2 series, OpenImageIO could
         /// not copy the source's samples.
-        pub fn deepdata_merge_deep_pixels(
+        ///
+        /// # Safety
+        ///
+        /// The samples of both pixels together must fit in what is left of the
+        /// stack: OpenImageIO sorts them in a buffer there.
+        pub unsafe fn deepdata_merge_deep_pixels(
             deepdata: Pin<&mut DeepData>,
             pixel: i64,
             src: &DeepData,

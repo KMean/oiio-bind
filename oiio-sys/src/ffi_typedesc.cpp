@@ -65,22 +65,22 @@ typedesc_to_str(const TypeDesc& typedesc)
     });
 }
 
-BaseType
+uint8_t
 typedesc_basetype(const TypeDesc& typedesc) noexcept
 {
-    return static_cast<BaseType>(typedesc.basetype);
+    return typedesc.basetype;
 }
 
-Aggregate
+uint8_t
 typedesc_aggregate(const TypeDesc& typedesc) noexcept
 {
-    return static_cast<Aggregate>(typedesc.aggregate);
+    return typedesc.aggregate;
 }
 
-VecSemantics
+uint8_t
 typedesc_vecsemantics(const TypeDesc& typedesc) noexcept
 {
-    return static_cast<VecSemantics>(typedesc.vecsemantics);
+    return typedesc.vecsemantics;
 }
 
 int

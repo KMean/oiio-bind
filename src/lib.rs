@@ -132,7 +132,7 @@ mod texture;
 pub use attribute::AttributeValue;
 pub use color::ColorConfig;
 pub use deep::{DeepChannel, DeepImage};
-pub use error::{Error, Result};
+pub use error::{Error, ErrorKind, Result};
 pub use half::f16;
 
 // The README's samples are written as Rust, but nothing compiled them: the
@@ -161,8 +161,9 @@ pub use texture::{
 pub type ImageInputIoError = Error;
 
 pub(crate) fn path_to_utf8(path: &std::path::Path) -> Result<&str> {
-    path.to_str()
-        .ok_or_else(|| Error::NonUtf8Path(path.to_path_buf()))
+    path.to_str().ok_or_else(|| Error::NonUtf8Path {
+        path: path.to_path_buf(),
+    })
 }
 
 /// `path_to_utf8` for a name OpenImageIO will open for reading.
@@ -203,9 +204,6 @@ fn refuse_unreadable_name(path: &std::path::Path, refusal: String) -> Result<()>
     if refusal.is_empty() {
         Ok(())
     } else {
-        Err(Error::OpenImage {
-            path: path.to_path_buf(),
-            message: refusal,
-        })
+        Err(Error::open(path, refusal))
     }
 }

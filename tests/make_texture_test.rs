@@ -366,7 +366,10 @@ fn an_unknown_output_format_is_refused() {
     )
     .unwrap_err();
 
-    assert!(matches!(error, Error::InvalidImageSpec(_)), "{error:?}");
+    assert!(
+        matches!(error, Error::InvalidArgument { name: "format", .. }),
+        "{error:?}"
+    );
 }
 
 /// Setting a name twice keeps the last value, so a configuration can be built

@@ -274,7 +274,7 @@ fn rejects_regions_outside_the_data_window_and_channel_range() {
     let mut read = vec![0.0_f32; roi.element_count().unwrap()];
     assert!(matches!(
         input.read_region_into(roi, &mut read),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidRoi { .. })
     ));
 }
 

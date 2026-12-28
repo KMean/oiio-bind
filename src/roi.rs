@@ -184,10 +184,8 @@ impl Roi {
             roi.xbegin..roi.xend,
             roi.ybegin..roi.yend,
             roi.zbegin..roi.zend,
-            u32::try_from(roi.chbegin)
-                .map_err(|_| Error::InvalidRoi("negative channel start".to_owned()))?
-                ..u32::try_from(roi.chend)
-                    .map_err(|_| Error::InvalidRoi("negative channel end".to_owned()))?,
+            u32::try_from(roi.chbegin).map_err(|_| Error::roi("negative channel start"))?
+                ..u32::try_from(roi.chend).map_err(|_| Error::roi("negative channel end"))?,
         )
     }
 
@@ -240,12 +238,11 @@ impl Roi {
     }
 
     pub(crate) fn validate_channels(&self, spec: &ImageSpec) -> Result<()> {
-        let channel_end = i32::try_from(spec.channels()).map_err(|_| {
-            Error::InvalidImageSpec("channel count does not fit in an i32".to_owned())
-        })?;
+        let channel_end = i32::try_from(spec.channels())
+            .map_err(|_| Error::image_spec("channel count does not fit in an i32"))?;
         if self.channel_end > channel_end {
-            return Err(Error::InvalidRoi(
-                "channel range extends outside the image's channels".to_owned(),
+            return Err(Error::roi(
+                "channel range extends outside the image's channels",
             ));
         }
         Ok(())
@@ -267,27 +264,27 @@ impl Roi {
 
 fn channel_bounds(channels: Range<u32>) -> Result<(i32, i32)> {
     if channels.start >= channels.end {
-        return Err(Error::InvalidRoi(format!(
+        return Err(Error::roi(format!(
             "channel range must be non-empty and increasing, got {}..{}",
             channels.start, channels.end
         )));
     }
-    let channel_begin = i32::try_from(channels.start)
-        .map_err(|_| Error::InvalidRoi("channel start exceeds i32::MAX".to_owned()))?;
-    let channel_end = i32::try_from(channels.end)
-        .map_err(|_| Error::InvalidRoi("channel end exceeds i32::MAX".to_owned()))?;
+    let channel_begin =
+        i32::try_from(channels.start).map_err(|_| Error::roi("channel start exceeds i32::MAX"))?;
+    let channel_end =
+        i32::try_from(channels.end).map_err(|_| Error::roi("channel end exceeds i32::MAX"))?;
     Ok((channel_begin, channel_end))
 }
 
 fn validate_range(name: &str, range: &Range<i32>) -> Result<()> {
     if range.start >= range.end {
-        return Err(Error::InvalidRoi(format!(
+        return Err(Error::roi(format!(
             "{name} range must be non-empty and increasing, got {}..{}",
             range.start, range.end
         )));
     }
     if i64::from(range.end) - i64::from(range.start) > i64::from(i32::MAX) {
-        return Err(Error::InvalidRoi(format!(
+        return Err(Error::roi(format!(
             "{name} range is too large for OpenImageIO"
         )));
     }
@@ -300,10 +297,10 @@ fn difference(begin: i32, end: i32) -> usize {
 
 fn checked_end(name: &str, origin: i32, size: u32) -> Result<i32> {
     let size = i32::try_from(size)
-        .map_err(|_| Error::InvalidImageSpec(format!("{name} size does not fit in an i32")))?;
-    origin.checked_add(size).ok_or_else(|| {
-        Error::InvalidImageSpec(format!("{name} data-window endpoint overflows i32"))
-    })
+        .map_err(|_| Error::image_spec(format!("{name} size does not fit in an i32")))?;
+    origin
+        .checked_add(size)
+        .ok_or_else(|| Error::image_spec(format!("{name} data-window endpoint overflows i32")))
 }
 
 #[cfg(test)]

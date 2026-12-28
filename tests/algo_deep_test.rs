@@ -586,7 +586,10 @@ fn a_deep_paste_is_bounded_by_i32() {
     let mut dst = ImageBuf::empty().unwrap();
     let error = algo::paste(&mut dst, [i32::MAX - 3, 0, 0], 0, &src, None)
         .expect_err("the region would end past i32::MAX");
-    assert!(error.to_string().contains("paste position"), "{error}");
+    assert!(
+        error.to_string().contains("invalid argument position"),
+        "{error}"
+    );
     assert!(
         !dst.is_initialized(),
         "a refused paste sized the destination"

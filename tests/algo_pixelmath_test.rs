@@ -417,8 +417,20 @@ fn paste_refuses_a_position_that_moves_the_region_outside_i32() {
     for position in [[i32::MAX - 7, 0, 0], [0, i32::MAX - 3, 0], [0, 0, i32::MAX]] {
         let error = algo::paste(&mut empty, position, 0, &patch, None)
             .expect_err("the region would end past i32::MAX");
-        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
-        assert!(error.to_string().contains("paste position"), "{error}");
+        assert!(
+            matches!(
+                error,
+                Error::InvalidArgument {
+                    name: "position",
+                    ..
+                }
+            ),
+            "{error}"
+        );
+        assert!(
+            error.to_string().contains("invalid argument position"),
+            "{error}"
+        );
         assert!(
             !empty.is_initialized(),
             "a refused paste sized the destination"
@@ -439,10 +451,19 @@ fn paste_refuses_a_position_that_moves_the_region_outside_i32() {
     // The begin is checked too: a source starting at x = -1 pasted at
     // i32::MIN would begin below it.
     let mut left_of_zero = flat(8, 4, &[1.0]);
-    left_of_zero.try_set_origin([-1, 0, 0]).unwrap();
+    left_of_zero.set_origin([-1, 0, 0]).unwrap();
     let error = algo::paste(&mut empty, [i32::MIN, 0, 0], 0, &left_of_zero, None)
         .expect_err("the region would begin below i32::MIN");
-    assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+    assert!(
+        matches!(
+            error,
+            Error::InvalidArgument {
+                name: "position",
+                ..
+            }
+        ),
+        "{error}"
+    );
 }
 
 /// The limits themselves are inside `i32`: a region that ends exactly at
@@ -477,7 +498,7 @@ fn paste_accepts_a_region_that_reaches_the_limits_of_i32() {
     // destination cannot be sized from a region that begins there.
     let bottom = [i32::MIN, i32::MIN, i32::MIN];
     let mut destination = flat(8, 4, &[0.0]);
-    destination.try_set_origin(bottom).unwrap();
+    destination.set_origin(bottom).unwrap();
     algo::paste(&mut destination, bottom, 0, &patch, None).unwrap();
     assert_eq!(destination.pixels::<f32>().unwrap(), [1.0; 32]);
 }
@@ -491,7 +512,8 @@ fn the_paste_shim_refuses_a_region_outside_i32() {
 
     let float = typedesc_from_basetype_arraylen(BaseType::Float32, 0);
     let spec = oiio_sys::imageio::imagespec_new(8, 4, 1, float);
-    let patch = imagebuf_new_from_spec(spec.as_ref().unwrap(), InitializePixels::Yes);
+    // SAFETY: the spec is a plain one whose pixels fit in memory.
+    let patch = unsafe { imagebuf_new_from_spec(spec.as_ref().unwrap(), InitializePixels::Yes) };
     let mut destination = imagebuf_default();
     let all = oiio_sys::imageio::roi_default();
     // SAFETY: both buffers are valid and owned here; the call refuses
@@ -668,7 +690,7 @@ fn channel_reductions_into_a_smaller_destination_leave_its_outside_black() {
 
     // A destination the source does not overlap has no pixel to write.
     let mut away = ImageBuf::new(&one_channel).unwrap();
-    away.set_origin([100, 100, 0]);
+    away.set_origin([100, 100, 0]).unwrap();
     assert!(algo::channel_sum(&mut away, &source, &[1.0, 1.0, 1.0], None).is_err());
     assert!(algo::maxchan(&mut away, &source, None).is_err());
 }

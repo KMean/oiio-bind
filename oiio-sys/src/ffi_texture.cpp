@@ -215,6 +215,7 @@ prepare_lookup(const LookupTarget& target, OIIO::TextureOpt& opt,
     if (result.empty()
         || result.size() > std::size_t(std::numeric_limits<int>::max())) {
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "the result slice must hold between one and INT_MAX channels");
         return Prepared::Refused;
     }
@@ -223,6 +224,7 @@ prepare_lookup(const LookupTarget& target, OIIO::TextureOpt& opt,
         // slice would be read past its end.
         if (missing_color.size() < result.size()) {
             error = rust::String::lossy(
+                OIIO_BIND_INVALID
                 "the missing color needs one value per result channel");
             return Prepared::Refused;
         }
@@ -266,8 +268,8 @@ prepare_lookup(const LookupTarget& target, OIIO::TextureOpt& opt,
     }
     if (opt.subimage < 0 || opt.subimage >= subimages) {
         error = rust::String::lossy(OIIO::Strutil::fmt::format(
-            "subimage {} does not exist; the texture has {}", opt.subimage,
-            subimages));
+            OIIO_BIND_INVALID "subimage {} does not exist; the texture has {}",
+            opt.subimage, subimages));
         return Prepared::Refused;
     }
 
@@ -282,6 +284,7 @@ prepare_lookup(const LookupTarget& target, OIIO::TextureOpt& opt,
     }
     if (opt.firstchannel < 0 || opt.firstchannel >= channels) {
         error = rust::String::lossy(OIIO::Strutil::fmt::format(
+            OIIO_BIND_INVALID
             "first channel {} is outside the texture's {} channels",
             opt.firstchannel, channels));
         return Prepared::Refused;
@@ -304,6 +307,7 @@ environment_can_sample(const LookupTarget& target, rust::String& error)
     if (!target.is_udim())
         return true;
     error = rust::String::lossy(
+        OIIO_BIND_UNSUPPORTED
         "an environment lookup cannot sample a UDIM set, which OpenImageIO "
         "supports only for texture lookups; pass a single environment map");
     return false;
@@ -339,6 +343,7 @@ texturesystem_texture(TextureSystem& texturesystem, const rust::Str filename,
             // Stopped before find_file: OpenImageIO would throw compiling the
             // tile regex and leak a file-cache bin lock (see ffi_pixel.h).
             error = rust::String::lossy(
+                OIIO_BIND_INVALID
                 "the UDIM-like name cannot form a valid tile pattern");
             return false;
         }
@@ -393,7 +398,8 @@ texturesystem_texture_by_handle(TextureSystem& texturesystem,
 {
     return detail::guarded<bool>(error, "sample texture", [&] {
         if (!handle) {
-            error = rust::String::lossy("the texture handle is null");
+            error = rust::String::lossy(OIIO_BIND_INVALID
+                                        "the texture handle is null");
             return false;
         }
         OIIO::TextureOpt opt = to_texture_opt(options);
@@ -453,6 +459,7 @@ texturesystem_environment(TextureSystem& texturesystem,
     return detail::guarded<bool>(error, "sample environment", [&] {
         if (detail::malformed_udim_pattern(to_string_view(filename))) {
             error = rust::String::lossy(
+                OIIO_BIND_INVALID
                 "the UDIM-like name cannot form a valid tile pattern");
             return false;
         }
@@ -507,7 +514,8 @@ texturesystem_environment_by_handle(TextureSystem& texturesystem,
 {
     return detail::guarded<bool>(error, "sample environment", [&] {
         if (!handle) {
-            error = rust::String::lossy("the texture handle is null");
+            error = rust::String::lossy(OIIO_BIND_INVALID
+                                        "the texture handle is null");
             return false;
         }
         OIIO::TextureOpt opt = to_texture_opt(options);

@@ -112,9 +112,9 @@ impl ColorConfig {
 
     fn from_inner(inner: cxx::UniquePtr<sys::color::ColorConfig>) -> Result<Self> {
         if inner.is_null() {
-            return Err(Error::operation(
-                "open colour configuration",
-                "OpenImageIO returned no configuration".to_owned(),
+            return Err(Error::out_of_memory(
+                "ColorConfig",
+                "OpenImageIO returned no configuration",
             ));
         }
         let config = Self { inner };
@@ -122,7 +122,7 @@ impl ColorConfig {
         // ask it whether anything went wrong.
         let error = sys::color::colorconfig_geterror(config.inner());
         if !error.is_empty() {
-            return Err(Error::operation("open colour configuration", error));
+            return Err(Error::operation("ColorConfig", error));
         }
         Ok(config)
     }

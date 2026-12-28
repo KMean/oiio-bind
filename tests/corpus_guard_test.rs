@@ -815,7 +815,7 @@ fn the_deep_guards_hold_on_a_render_with_real_samples() {
     assert!(
         error
             .to_string()
-            .contains("fillholes_pushpull: deep images are not supported"),
+            .contains("fillholes_pushpull failed: deep images are not supported"),
         "unexpected message: {error}"
     );
 
@@ -1320,7 +1320,7 @@ fn the_deep_guards_hold_on_an_image_with_integer_channels() {
     assert!(
         error
             .to_string()
-            .contains("fillholes_pushpull: deep images are not supported"),
+            .contains("fillholes_pushpull failed: deep images are not supported"),
         "unexpected message: {error}"
     );
 
@@ -1441,7 +1441,7 @@ fn every_mip_level_of_a_colour_coded_pyramid_reads_as_itself() {
     // Up to and including 3.2.1.3, `ImageBufImpl::init_spec` filled
     // `m_nmiplevels` only on its cache-backed branch, and the `ImageInput`
     // branch left it at zero while setting `m_nsubimages` beside it, so
-    // `ImageBuf::mip_level_count` answered 0 for every file. PR #5437 gave the
+    // `ImageBuf::nmiplevels` answered 0 for every file. PR #5437 gave the
     // `ImageInput` branch a real value from `oiio:miplevels`. It landed on main
     // as `ee1c64138` and was backported onto the 3.2 line as `76fca2633`, which
     // ships in **v3.2.2.0**, so the change is in a release rather than only in
@@ -1464,15 +1464,15 @@ fn every_mip_level_of_a_colour_coded_pyramid_reads_as_itself() {
     let base = ImageBuf::from_path(&path).expect("could not open the pyramid");
     let fills_nmiplevels_without_a_cache = oiio_sys::imageio::openimageio_version() >= 30_202;
     let expected = if fills_nmiplevels_without_a_cache {
-        i32::try_from(count).expect("level count should fit an i32")
+        Some(count)
     } else {
-        0
+        None
     };
     assert_eq!(
         base.mip_level_count(),
         expected,
         "ImageBuf::mip_level_count on a buffer with no cache: expected \
-         {expected} on OpenImageIO {}, where the ImageInput branch {} fill \
+         {expected:?} on OpenImageIO {}, where the ImageInput branch {} fill \
          m_nmiplevels",
         oiio_sys::imageio::openimageio_version(),
         if fills_nmiplevels_without_a_cache {
@@ -1483,7 +1483,7 @@ fn every_mip_level_of_a_colour_coded_pyramid_reads_as_itself() {
     );
     assert_eq!(
         base.subimage_count(),
-        1,
+        Some(1),
         "subimage_count, from the same function, is correct on every version"
     );
 

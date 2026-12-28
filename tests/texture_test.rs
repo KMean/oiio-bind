@@ -151,11 +151,11 @@ fn creates_a_texture_system() {
     // Nonsense settings are refused rather than silently ignored.
     assert!(matches!(
         textures.set_max_memory_mb(0.0),
-        Err(Error::InvalidCacheSetting { .. })
+        Err(Error::InvalidArgument { .. })
     ));
     assert!(matches!(
         textures.set_max_memory_mb(f32::NAN),
-        Err(Error::InvalidCacheSetting { .. })
+        Err(Error::InvalidArgument { .. })
     ));
 
     let stats = textures.stats();
@@ -473,7 +473,7 @@ fn an_empty_destination_is_refused() {
             Derivatives::point(),
             &mut nothing,
         ),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidArgument { name: "result", .. })
     ));
 }
 

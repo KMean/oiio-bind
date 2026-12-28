@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ffi_failure.h"
+
 #include <OpenImageIO/imagebuf.h>
 #include <OpenImageIO/imagecache.h>
 #include <OpenImageIO/imageio.h>
@@ -143,8 +145,9 @@ class CacheFailed : public std::exception {
 public:
     const char* what() const noexcept override
     {
-        return "an exception stopped an earlier call and left the image cache "
-               "unusable; create a new private one";
+        return OIIO_BIND_REFUSED
+            "an exception stopped an earlier call and left the image cache "
+            "unusable; create a new private one";
     }
 };
 

@@ -169,8 +169,8 @@ malformed_name(rust::Str filename)
         OIIO::string_view(filename.data(), filename.size()));
 }
 
-constexpr const char* malformed_name_message
-    = "the UDIM-like name cannot form a valid tile pattern";
+constexpr const char* malformed_name_message = OIIO_BIND_INVALID
+    "the UDIM-like name cannot form a valid tile pattern";
 
 // Whether get_image_info answers this from the pixels: the average and constant
 // colours, which it reads from the tiles of the smallest level when the header
@@ -830,6 +830,7 @@ imagecache_get_pixels_span_with_error(
         detail::PixelLayout layout;
         if (!roi_layout(roi, format, result.size(), layout)) {
             error = rust::String::lossy(
+                OIIO_BIND_INVALID
                 "invalid pixel layout or destination buffer byte length");
             return false;
         }
@@ -907,15 +908,16 @@ read_handle_span(ImageCache& imagecache, ImageHandle* file,
     }
     if (spec.deep) {
         error = rust::String::lossy(
+            OIIO_BIND_UNSUPPORTED
             "the image cache cannot read flat pixels from a deep image");
         return false;
     }
     if (roi.chbegin < 0 || roi.chend > spec.nchannels) {
         error = rust::String::lossy(
-            OIIO::Strutil::fmt::format("channel range {}..{} extends outside "
+            OIIO::Strutil::fmt::format(OIIO_BIND_INVALID
+                                       "channel range {}..{} extends outside "
                                        "the image's {} channels",
-                                       roi.chbegin, roi.chend,
-                                       spec.nchannels));
+                                       roi.chbegin, roi.chend, spec.nchannels));
         return false;
     }
     if (refuse_ripmap_level(imagecache, subimage, miplevel, error, file,
@@ -925,6 +927,7 @@ read_handle_span(ImageCache& imagecache, ImageHandle* file,
     detail::PixelLayout layout;
     if (!roi_layout(roi, format, result.size(), layout)) {
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "invalid pixel layout or destination buffer byte length");
         return false;
     }
@@ -954,7 +957,7 @@ imagecache_get_pixels_handle_span_with_error(
 {
     return detail::guarded<bool>(error, "read tiles", [&] {
         if (file == nullptr) {
-            error = rust::String::lossy("null image handle");
+            error = rust::String::lossy(OIIO_BIND_INVALID "null image handle");
             return false;
         }
         return detail::use_cache(imagecache, [&] {

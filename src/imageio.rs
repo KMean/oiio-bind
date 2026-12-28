@@ -61,8 +61,9 @@ impl ImageInput {
     pub fn from_path_with_config(image_path: &Path, config: &ImageSpec) -> Result<Self> {
         let native = config.to_sys()?;
         let Some(native) = native.as_ref() else {
-            return Err(Error::InvalidImageSpec(
-                "OpenImageIO could not allocate the configuration hints".to_owned(),
+            return Err(Error::out_of_memory(
+                "from_path_with_config",
+                "OpenImageIO could not allocate the configuration hints",
             ));
         };
         let image_path_str = readable_path_with_config(image_path, native)?;
@@ -78,15 +79,9 @@ impl ImageInput {
                 } else {
                     "OpenImageIO did not provide an error message".to_owned()
                 };
-                Err(Error::OpenImage {
-                    path: image_path.to_path_buf(),
-                    message,
-                })
+                Err(Error::open(image_path, message))
             }
-            Err(exception) => Err(Error::OpenImage {
-                path: image_path.to_path_buf(),
-                message: exception.what().to_owned(),
-            }),
+            Err(exception) => Err(Error::open(image_path, exception.what().to_owned())),
         }
     }
 
@@ -106,15 +101,9 @@ impl ImageInput {
                 } else {
                     "OpenImageIO did not provide an error message".to_owned()
                 };
-                Err(Error::OpenImage {
-                    path: image_path.to_path_buf(),
-                    message,
-                })
+                Err(Error::open(image_path, message))
             }
-            Err(error) => Err(Error::OpenImage {
-                path: image_path.to_path_buf(),
-                message: error.to_string(),
-            }),
+            Err(error) => Err(Error::open(image_path, error.to_string())),
         }
     }
 
@@ -149,7 +138,7 @@ impl ImageInput {
         // so a null-reader query in it is parsed; see `crate::readable_path`.
         let refusal = sys::imageio::null_query_refusal(name_hint);
         if !refusal.is_empty() {
-            return Err(Self::memory_error(name_hint, refusal));
+            return Err(Error::open_memory(name_hint, refusal));
         }
         // The proxy borrows the buffer, so `bytes` must outlive it. Moving the
         // Vec afterwards moves only its header, never the heap allocation the
@@ -158,9 +147,9 @@ impl ImageInput {
         // after both the reader and the proxy.
         let mut proxy = unsafe { sys::filesystem::ioproxy_memreader_new(&bytes) };
         let Some(proxy_ref) = proxy.as_mut() else {
-            return Err(Self::memory_error(
-                name_hint,
-                "OpenImageIO could not allocate a memory proxy".to_owned(),
+            return Err(Error::out_of_memory(
+                "from_memory",
+                "OpenImageIO could not allocate a memory proxy",
             ));
         };
 
@@ -171,7 +160,7 @@ impl ImageInput {
             sys::imageio::imageinput_open_with_ioproxy(name_hint, proxy_ptr)
         };
         if inner.is_null() {
-            return Err(Self::memory_error(name_hint, global_error()));
+            return Err(Error::open_memory(name_hint, global_error()));
         }
 
         Ok(Self {
@@ -184,17 +173,6 @@ impl ImageInput {
     /// Return the input plugin's format name.
     pub fn format_name(&self) -> &str {
         sys::imageio::imageinput_format_name(self.inner())
-    }
-
-    fn memory_error(name_hint: &str, message: String) -> Error {
-        Error::OpenImage {
-            path: PathBuf::from(name_hint),
-            message: if message.is_empty() {
-                "OpenImageIO did not provide an error message".to_owned()
-            } else {
-                message
-            },
-        }
     }
 
     /// Return an owned description of the currently selected image.
@@ -221,7 +199,7 @@ impl ImageInput {
         // A level the file does not have comes back as an empty description.
         // None at all means that an exception stopped the query.
         let Some(spec) = spec.as_ref() else {
-            return Err(self.take_error("describe image"));
+            return Err(self.take_error("image_spec"));
         };
         if !sys::imageio::imagespec_valid(spec) {
             let _ = sys::imageio::imageinput_geterror(self.inner_mut());
@@ -248,7 +226,7 @@ impl ImageInput {
         if refusal.is_empty() {
             Ok(())
         } else {
-            Err(Error::operation("select mip level", refusal))
+            Err(Error::refused("image_spec", refusal))
         }
     }
 
@@ -275,9 +253,8 @@ impl ImageInput {
         let expected = spec.element_count()?;
         validate_buffer_len(expected, pixels.len())?;
 
-        let channel_end = i32::try_from(spec.channel_count()).map_err(|_| {
-            Error::InvalidImageSpec("channel count does not fit in an i32".to_owned())
-        })?;
+        let channel_end = i32::try_from(spec.channel_count())
+            .map_err(|_| Error::image_spec("channel count does not fit in an i32"))?;
         // SAFETY: Pixel is sealed to initialized scalar layouts whose type,
         // alignment, element count, and byte extent were validated above.
         let succeeded = unsafe {
@@ -294,7 +271,7 @@ impl ImageInput {
         if succeeded {
             Ok(())
         } else {
-            Err(self.take_error("read image"))
+            Err(self.take_error("read_image_into"))
         }
     }
 
@@ -425,7 +402,7 @@ impl ImageInput {
         if succeeded {
             Ok(())
         } else {
-            Err(self.take_error("read region"))
+            Err(self.take_error("read_region_into"))
         }
     }
 
@@ -441,35 +418,38 @@ impl ImageInput {
     pub fn read_deep_image_at(&mut self, subimage: u32, mip_level: u32) -> Result<DeepImage> {
         let spec = self.image_spec_at(subimage, mip_level)?;
         if !spec.is_deep() {
-            return Err(Error::operation(
-                "read deep image",
-                "this image is not deep; use read_image_into".to_owned(),
+            return Err(Error::misuse(
+                "read_deep_image",
+                "this image is not deep; use read_image_into",
             ));
         }
 
         let mut deep = sys::deepdata::deepdata_default();
         let Some(pinned) = deep.as_mut() else {
-            return Err(Error::operation(
-                "read deep image",
-                "OpenImageIO could not allocate deep data".to_owned(),
+            return Err(Error::out_of_memory(
+                "read_deep_image",
+                "OpenImageIO could not allocate deep data",
             ));
         };
         let mut error = String::new();
-        let succeeded = sys::imageio::imageinput_read_native_deep_image(
-            self.inner_mut(),
-            level_index(subimage)?,
-            level_index(mip_level)?,
-            pinned,
-            &mut error,
-        );
+        // SAFETY: the level exists, because its spec was read above, and it is deep.
+        let succeeded = unsafe {
+            sys::imageio::imageinput_read_native_deep_image(
+                self.inner_mut(),
+                level_index(subimage)?,
+                level_index(mip_level)?,
+                pinned,
+                &mut error,
+            )
+        };
         if !succeeded {
             // A non-empty `error` is the C++ boundary reporting an exception
             // it caught, which OpenImageIO never got to record. Anything else
             // is an ordinary failure on its own error channel.
             if !error.is_empty() {
-                return Err(Error::operation("read deep image", error));
+                return Err(Error::decoding("read_deep_image", error));
             }
-            return Err(self.take_error("read deep image"));
+            return Err(self.take_error("read_deep_image"));
         }
 
         DeepImage::from_parts(deep, &spec)
@@ -495,7 +475,7 @@ impl ImageInput {
     /// Read a subimage and mip level exactly as the file stores it; see
     /// [`ImageInput::read_native_image`].
     pub fn read_native_image_at(&mut self, subimage: u32, mip_level: u32) -> Result<Vec<u8>> {
-        const OPERATION: &str = "read native image";
+        const OPERATION: &str = "read_native_image";
         let spec = self.image_spec_at(subimage, mip_level)?;
         if spec.is_deep() {
             return Err(Error::UnsupportedDeepImage);
@@ -503,7 +483,7 @@ impl ImageInput {
         let expected = spec
             .pixel_count()?
             .checked_mul(spec.native_pixel_bytes()?)
-            .ok_or_else(|| Error::InvalidImageSpec("the image's byte size overflows".to_owned()))?;
+            .ok_or_else(|| Error::image_spec("the image's byte size overflows"))?;
 
         let mut bytes = vec![0_u8; expected];
         let mut error = String::new();
@@ -517,7 +497,7 @@ impl ImageInput {
         if succeeded {
             Ok(bytes)
         } else {
-            Err(Error::operation(OPERATION, error))
+            Err(Error::decoding(OPERATION, error))
         }
     }
 
@@ -536,43 +516,48 @@ impl ImageInput {
         mip_level: u32,
         y: Range<i32>,
     ) -> Result<DeepImage> {
-        const OPERATION: &str = "read deep scanlines";
+        const OPERATION: &str = "read_deep_scanlines_at";
         let spec = self.require_deep_spec(OPERATION, subimage, mip_level)?;
         if spec.is_tiled() {
-            return Err(Error::InvalidImageSpec(
-                "this file is tiled; use read_deep_tiles_at".to_owned(),
+            return Err(Error::misuse(
+                OPERATION,
+                "this file is tiled; use read_deep_tiles_at",
             ));
         }
         if spec.dimensions()[2] != 1 {
-            return Err(Error::InvalidImageSpec(
-                "scanline reads require a two-dimensional image".to_owned(),
+            return Err(Error::misuse(
+                OPERATION,
+                "scanline reads require a two-dimensional image",
             ));
         }
         let rows = validate_axis("y", &y, spec.origin()[1], spec.dimensions()[1])?;
 
         let mut deep = sys::deepdata::deepdata_default();
         let Some(pinned) = deep.as_mut() else {
-            return Err(Error::operation(
+            return Err(Error::out_of_memory(
                 OPERATION,
-                "OpenImageIO could not allocate deep data".to_owned(),
+                "OpenImageIO could not allocate deep data",
             ));
         };
         let mut error = String::new();
-        let succeeded = sys::imageio::imageinput_read_native_deep_scanlines(
-            self.inner_mut(),
-            level_index(subimage)?,
-            level_index(mip_level)?,
-            y.start,
-            y.end,
-            0,
-            0,
-            spec.channel_count() as i32,
-            pinned,
-            &mut error,
-        );
+        // SAFETY: the level is deep and the rows were checked against its spec.
+        let succeeded = unsafe {
+            sys::imageio::imageinput_read_native_deep_scanlines(
+                self.inner_mut(),
+                level_index(subimage)?,
+                level_index(mip_level)?,
+                y.start,
+                y.end,
+                0,
+                0,
+                spec.channel_count() as i32,
+                pinned,
+                &mut error,
+            )
+        };
         if !succeeded {
             if !error.is_empty() {
-                return Err(Error::operation(OPERATION, error));
+                return Err(Error::decoding(OPERATION, error));
             }
             return Err(self.take_error(OPERATION));
         }
@@ -605,11 +590,12 @@ impl ImageInput {
         y: Range<i32>,
         z: Range<i32>,
     ) -> Result<DeepImage> {
-        const OPERATION: &str = "read deep tiles";
+        const OPERATION: &str = "read_deep_tiles_at";
         let spec = self.require_deep_spec(OPERATION, subimage, mip_level)?;
         if !spec.is_tiled() {
-            return Err(Error::InvalidImageSpec(
-                "tile reads require a tiled file; use read_deep_scanlines_at".to_owned(),
+            return Err(Error::misuse(
+                OPERATION,
+                "tile reads require a tiled file; use read_deep_scanlines_at",
             ));
         }
         let [tile_width, tile_height, tile_depth] = spec.tile_dimensions();
@@ -624,30 +610,34 @@ impl ImageInput {
 
         let mut deep = sys::deepdata::deepdata_default();
         let Some(pinned) = deep.as_mut() else {
-            return Err(Error::operation(
+            return Err(Error::out_of_memory(
                 OPERATION,
-                "OpenImageIO could not allocate deep data".to_owned(),
+                "OpenImageIO could not allocate deep data",
             ));
         };
         let mut error = String::new();
-        let succeeded = sys::imageio::imageinput_read_native_deep_tiles(
-            self.inner_mut(),
-            level_index(subimage)?,
-            level_index(mip_level)?,
-            x.start,
-            x.end,
-            y.start,
-            y.end,
-            z.start,
-            z.end,
-            0,
-            spec.channel_count() as i32,
-            pinned,
-            &mut error,
-        );
+        // SAFETY: the level is deep, and the region was checked against its spec
+        // and its tile grid.
+        let succeeded = unsafe {
+            sys::imageio::imageinput_read_native_deep_tiles(
+                self.inner_mut(),
+                level_index(subimage)?,
+                level_index(mip_level)?,
+                x.start,
+                x.end,
+                y.start,
+                y.end,
+                z.start,
+                z.end,
+                0,
+                spec.channel_count() as i32,
+                pinned,
+                &mut error,
+            )
+        };
         if !succeeded {
             if !error.is_empty() {
-                return Err(Error::operation(OPERATION, error));
+                return Err(Error::decoding(OPERATION, error));
             }
             return Err(self.take_error(OPERATION));
         }
@@ -668,9 +658,9 @@ impl ImageInput {
     ) -> Result<ImageSpec> {
         let spec = self.image_spec_at(subimage, mip_level)?;
         if !spec.is_deep() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
-                "this image is not deep; use read_image_into".to_owned(),
+                "this image is not deep; use read_image_into",
             ));
         }
         Ok(spec)
@@ -684,18 +674,20 @@ impl ImageInput {
         if sys::imageio::imageinput_close(self.inner_mut()) {
             Ok(())
         } else {
-            Err(self.take_error("close image"))
+            Err(self.take_error("close"))
         }
     }
 
-    /// Get the current thread count.
-    pub fn threads(&self) -> i32 {
-        sys::imageio::imageinput_threads(self.inner())
+    /// How many threads this reader may use. Zero means OpenImageIO's default.
+    pub fn threads(&self) -> u32 {
+        sys::imageio::imageinput_threads(self.inner()).max(0) as u32
     }
 
-    /// Set the thread count. Zero requests OpenImageIO's default.
-    pub fn set_threads(&mut self, threads: i32) {
-        sys::imageio::imageinput_set_threads(self.inner_mut(), threads);
+    /// Set how many threads this reader may use. Zero restores OpenImageIO's
+    /// default.
+    pub fn set_threads(&mut self, count: u32) -> Result<()> {
+        sys::imageio::imageinput_set_threads(self.inner_mut(), thread_count(count)?);
+        Ok(())
     }
 
     fn inner(&self) -> &sys::imageio::ImageInput {
@@ -726,7 +718,7 @@ impl ImageInput {
         // operation before the reason of an exception that stopped it.
         let error = sys::imageio::get_error(true);
         if !valid && error.contains("probe image file: ") {
-            return Err(Error::operation("probe image file", error));
+            return Err(Error::operation("is_valid_file", error));
         }
         Ok(valid)
     }
@@ -745,7 +737,7 @@ impl ImageInput {
     }
 
     fn take_error(&mut self, operation: &'static str) -> Error {
-        Error::operation(
+        Error::decoding(
             operation,
             sys::imageio::imageinput_geterror(self.inner_mut()),
         )
@@ -834,10 +826,7 @@ impl ImageOutput {
             &native_spec,
             sys::imageio::OpenMode::Create,
         )
-        .map_err(|message| Error::OpenImage {
-            path: image_path.to_path_buf(),
-            message,
-        })?;
+        .map_err(|message| Error::open_for_writing(image_path, message))?;
 
         output.path = image_path.to_path_buf();
         output.adopt_open_spec(spec);
@@ -853,8 +842,9 @@ impl ImageOutput {
     /// the same order.
     pub fn create_multi_subimage(image_path: &Path, specs: &[ImageSpec]) -> Result<Self> {
         let Some(first) = specs.first() else {
-            return Err(Error::InvalidImageSpec(
-                "a multi-part file needs at least one subimage".to_owned(),
+            return Err(Error::argument(
+                "specs",
+                "a multi-part file needs at least one subimage",
             ));
         };
 
@@ -863,32 +853,30 @@ impl ImageOutput {
             let native_spec = spec.to_sys()?;
             let (Some(list), Some(native_spec)) = (native_specs.as_mut(), native_spec.as_ref())
             else {
-                return Err(Error::InvalidImageSpec(
-                    "OpenImageIO could not allocate an image specification".to_owned(),
+                return Err(Error::out_of_memory(
+                    "create_multi_subimage",
+                    "OpenImageIO could not allocate an image specification",
                 ));
             };
             sys::imageio::imagespec_vector_push(list, native_spec);
         }
         if native_specs.as_ref().map_or(0, |list| list.len()) != specs.len() {
-            return Err(Error::InvalidImageSpec(
-                "OpenImageIO could not allocate an image specification".to_owned(),
+            return Err(Error::out_of_memory(
+                "create_multi_subimage",
+                "OpenImageIO could not allocate an image specification",
             ));
         }
 
         let mut output = Self::open_plugin(image_path)?;
         let path_str = path_to_utf8(image_path)?;
-        let opened =
-            sys::imageio::imageoutput_open_specs(output.inner_mut(), path_str, &native_specs);
+        // SAFETY: `ImageSpec` keeps its sizes and its channel lists consistent, and
+        // `to_sys` refuses the ones that do not fit OpenImageIO's types.
+        let opened = unsafe {
+            sys::imageio::imageoutput_open_specs(output.inner_mut(), path_str, &native_specs)
+        };
         if !opened {
             let message = sys::imageio::imageoutput_geterror(output.inner(), true);
-            return Err(Error::OpenImage {
-                path: image_path.to_path_buf(),
-                message: if message.is_empty() {
-                    "OpenImageIO did not provide an error message".to_owned()
-                } else {
-                    message
-                },
-            });
+            return Err(Error::open_for_writing(image_path, message));
         }
 
         output.path = image_path.to_path_buf();
@@ -907,10 +895,10 @@ impl ImageOutput {
     pub fn to_memory(name_hint: &str, spec: &ImageSpec) -> Result<Self> {
         let mut proxy = sys::filesystem::ioproxy_vecoutput_new();
         let Some(proxy_ref) = proxy.as_mut() else {
-            return Err(Error::CreateImage {
-                path: PathBuf::from(name_hint),
-                message: "OpenImageIO could not allocate a memory proxy".to_owned(),
-            });
+            return Err(Error::out_of_memory(
+                "to_memory",
+                "OpenImageIO could not allocate a memory proxy",
+            ));
         };
 
         // SAFETY: the proxy is owned by the value returned here and is
@@ -920,10 +908,7 @@ impl ImageOutput {
             sys::imageio::imageoutput_create(name_hint, proxy_ptr, "")
         };
         if inner.is_null() {
-            return Err(Error::CreateImage {
-                path: PathBuf::from(name_hint),
-                message: global_error(),
-            });
+            return Err(Error::create(Path::new(name_hint), global_error()));
         }
 
         let mut output = Self {
@@ -934,10 +919,10 @@ impl ImageOutput {
             proxy: Some(proxy),
         };
         if !output.supports("ioproxy") {
-            return Err(Error::CreateImage {
-                path: PathBuf::from(name_hint),
-                message: format!("the {} writer cannot write to memory", output.format_name()),
-            });
+            return Err(Error::create(
+                Path::new(name_hint),
+                format!("the {} writer cannot write to memory", output.format_name()),
+            ));
         }
 
         let native_spec = spec.to_sys()?;
@@ -947,10 +932,7 @@ impl ImageOutput {
             &native_spec,
             sys::imageio::OpenMode::Create,
         )
-        .map_err(|message| Error::OpenImage {
-            path: PathBuf::from(name_hint),
-            message,
-        })?;
+        .map_err(|message| Error::open_memory_for_writing(name_hint, message))?;
         output.adopt_open_spec(spec);
         Ok(output)
     }
@@ -961,20 +943,17 @@ impl ImageOutput {
     /// are no bytes to hand back; use [`ImageOutput::close`] for those.
     pub fn close_into_bytes(mut self) -> Result<Vec<u8>> {
         if self.proxy.is_none() {
-            return Err(Error::operation(
-                "take encoded bytes",
-                "this writer targets a file, not memory".to_owned(),
+            return Err(Error::misuse(
+                "close_into_bytes",
+                "this writer targets a file, not memory",
             ));
         }
         let succeeded = sys::imageio::imageoutput_close(self.inner_mut());
-        self.check("close image", succeeded)?;
+        self.check("close_into_bytes", succeeded)?;
 
         let proxy = self.proxy.as_ref().expect("checked above");
         let proxy_ref = proxy.as_ref().ok_or_else(|| {
-            Error::operation(
-                "take encoded bytes",
-                "the memory proxy was released early".to_owned(),
-            )
+            Error::operation("close_into_bytes", "the memory proxy was released early")
         })?;
         Ok(sys::filesystem::ioproxy_vecoutput_bytes(proxy_ref))
     }
@@ -990,7 +969,7 @@ impl ImageOutput {
         // The writer is new and nothing else was asked of it, so an error on
         // it is the exception that stopped this query.
         if !supported && sys::imageio::imageoutput_has_error(output.inner()) {
-            return Err(output.take_error("query image format"));
+            return Err(output.take_error("plugin_supports"));
         }
         Ok(supported)
     }
@@ -1029,7 +1008,7 @@ impl ImageOutput {
                 pixel::as_bytes(pixels),
             )
         };
-        self.check("write image", succeeded)?;
+        self.check("write_image", succeeded)?;
         // The whole subimage is written now; advancing the scanline cursor
         // makes a later write_scanlines or write_to refuse with this crate's
         // message instead of failing format-dependently inside the writer.
@@ -1067,8 +1046,9 @@ impl ImageOutput {
             });
         }
         if self.spec.dimensions()[2] != 1 {
-            return Err(Error::InvalidImageSpec(
-                "scanline writes require a two-dimensional image".to_owned(),
+            return Err(Error::misuse(
+                "write_scanlines",
+                "scanline writes require a two-dimensional image",
             ));
         }
         let rows = self.validate_axis("y", &y, self.spec.origin()[1], self.spec.dimensions()[1])?;
@@ -1085,7 +1065,7 @@ impl ImageOutput {
                 pixel::as_bytes(pixels),
             )
         };
-        self.check("write scanlines", succeeded)?;
+        self.check("write_scanlines", succeeded)?;
         self.next_scanline = y.end;
         Ok(())
     }
@@ -1105,8 +1085,9 @@ impl ImageOutput {
         self.reject_deep()?;
         let [tile_width, tile_height, tile_depth] = self.spec.tile_dimensions();
         if !self.spec.is_tiled() {
-            return Err(Error::InvalidImageSpec(
-                "tile writes require a specification with a tile size".to_owned(),
+            return Err(Error::misuse(
+                "write_tiles",
+                "tile writes require a specification with a tile size",
             ));
         }
 
@@ -1136,7 +1117,7 @@ impl ImageOutput {
                 pixel::as_bytes(pixels),
             )
         };
-        self.check("write tiles", succeeded)?;
+        self.check("write_tiles", succeeded)?;
         // Tiles touched this subimage; conservatively mark it written so a
         // later write_to refuses rather than interleaving format-dependently.
         self.mark_whole_subimage_written();
@@ -1149,28 +1130,37 @@ impl ImageOutput {
     /// the image must match the size and channels it declared.
     pub fn write_deep_image(&mut self, deep: &DeepImage) -> Result<()> {
         if !self.spec.is_deep() {
-            return Err(Error::operation(
-                "write deep image",
-                "this writer was opened for flat pixels; see ImageSpec::as_deep".to_owned(),
+            return Err(Error::misuse(
+                "write_deep_image",
+                "this writer was opened for flat pixels; see ImageSpec::as_deep",
             ));
         }
         let dimensions = self.spec.dimensions();
         if deep.dimensions() != dimensions {
-            return Err(Error::InvalidImageSpec(format!(
-                "the deep image is {:?} but the writer expects {dimensions:?}",
-                deep.dimensions()
-            )));
+            return Err(Error::misuse(
+                "write_deep_image",
+                format!(
+                    "the deep image is {:?} but the writer expects {dimensions:?}",
+                    deep.dimensions()
+                ),
+            ));
         }
         if deep.channel_count() != self.spec.channel_count() {
-            return Err(Error::InvalidImageSpec(format!(
-                "the deep image has {} channels but the writer expects {}",
-                deep.channel_count(),
-                self.spec.channel_count()
-            )));
+            return Err(Error::misuse(
+                "write_deep_image",
+                format!(
+                    "the deep image has {} channels but the writer expects {}",
+                    deep.channel_count(),
+                    self.spec.channel_count()
+                ),
+            ));
         }
 
-        let succeeded = sys::imageio::imageoutput_write_deep_image(self.inner_mut(), deep.native());
-        self.check("write deep image", succeeded)?;
+        // SAFETY: the deep image was checked against the spec of this writer, which
+        // is open for deep samples.
+        let succeeded =
+            unsafe { sys::imageio::imageoutput_write_deep_image(self.inner_mut(), deep.native()) };
+        self.check("write_deep_image", succeeded)?;
         // The whole subimage is written; a later streaming call must not run,
         // because OpenEXR's deep scanline writer would bias the new deep
         // image's arrays by a cursor that is already past them.
@@ -1190,16 +1180,18 @@ impl ImageOutput {
     /// trusts the caller's starting row when it lays the sample arrays over
     /// the file, so an out-of-order band would be read outside its arrays.
     pub fn write_deep_scanlines(&mut self, y: Range<i32>, deep: &DeepImage) -> Result<()> {
-        const OPERATION: &str = "write deep scanlines";
+        const OPERATION: &str = "write_deep_scanlines";
         self.require_deep_writer(OPERATION)?;
         if self.spec.is_tiled() {
-            return Err(Error::InvalidImageSpec(
-                "this file is tiled; use write_deep_tiles".to_owned(),
+            return Err(Error::misuse(
+                "write_deep_scanlines",
+                "this file is tiled; use write_deep_tiles",
             ));
         }
         if self.spec.dimensions()[2] != 1 {
-            return Err(Error::InvalidImageSpec(
-                "scanline writes require a two-dimensional image".to_owned(),
+            return Err(Error::misuse(
+                "write_deep_scanlines",
+                "scanline writes require a two-dimensional image",
             ));
         }
         if !self.supports("random_access") && y.start != self.next_scanline {
@@ -1214,13 +1206,17 @@ impl ImageOutput {
         let rows = validate_axis("y", &y, self.spec.origin()[1], self.spec.dimensions()[1])?;
         self.require_deep_band(OPERATION, deep, [self.spec.dimensions()[0], rows, 1])?;
 
-        let succeeded = sys::imageio::imageoutput_write_deep_scanlines(
-            self.inner_mut(),
-            y.start,
-            y.end,
-            0,
-            deep.native(),
-        );
+        // SAFETY: `require_deep_band` and the checks above match the deep image and
+        // the region to the spec this writer is open with.
+        let succeeded = unsafe {
+            sys::imageio::imageoutput_write_deep_scanlines(
+                self.inner_mut(),
+                y.start,
+                y.end,
+                0,
+                deep.native(),
+            )
+        };
         self.check(OPERATION, succeeded)?;
         self.next_scanline = y.end;
         Ok(())
@@ -1241,12 +1237,13 @@ impl ImageOutput {
         z: Range<i32>,
         deep: &DeepImage,
     ) -> Result<()> {
-        const OPERATION: &str = "write deep tiles";
+        const OPERATION: &str = "write_deep_tiles";
         self.require_deep_writer(OPERATION)?;
         let [tile_width, tile_height, tile_depth] = self.spec.tile_dimensions();
         if !self.spec.is_tiled() {
-            return Err(Error::InvalidImageSpec(
-                "tile writes require a specification with a tile size".to_owned(),
+            return Err(Error::misuse(
+                "write_deep_tiles",
+                "tile writes require a specification with a tile size",
             ));
         }
 
@@ -1260,16 +1257,20 @@ impl ImageOutput {
         validate_tile_alignment("z", &z, origin[2], dimensions[2], tile_depth.max(1))?;
         self.require_deep_band(OPERATION, deep, [width, height, depth])?;
 
-        let succeeded = sys::imageio::imageoutput_write_deep_tiles(
-            self.inner_mut(),
-            x.start,
-            x.end,
-            y.start,
-            y.end,
-            z.start,
-            z.end,
-            deep.native(),
-        );
+        // SAFETY: `require_deep_band` and the checks above match the deep image and
+        // the region to the spec this writer is open with.
+        let succeeded = unsafe {
+            sys::imageio::imageoutput_write_deep_tiles(
+                self.inner_mut(),
+                x.start,
+                x.end,
+                y.start,
+                y.end,
+                z.start,
+                z.end,
+                deep.native(),
+            )
+        };
         self.check(OPERATION, succeeded)?;
         // Tiles touched this subimage; conservatively mark it written so a
         // later whole-image or streaming write refuses rather than
@@ -1283,13 +1284,13 @@ impl ImageOutput {
     /// OpenImageIO's fallback for the rest fails without recording a message.
     fn require_deep_writer(&self, operation: &'static str) -> Result<()> {
         if !self.spec.is_deep() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
-                "this writer was opened for flat pixels; see ImageSpec::as_deep".to_owned(),
+                "this writer was opened for flat pixels; see ImageSpec::as_deep",
             ));
         }
         if !self.supports("deepdata") {
-            return Err(Error::operation(
+            return Err(Error::unsupported(
                 operation,
                 format!(
                     "the {} format does not support deep images",
@@ -1309,7 +1310,7 @@ impl ImageOutput {
         expected: [u32; 3],
     ) -> Result<()> {
         if deep.dimensions() != expected {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 format!(
                     "the deep image is {:?} but the region covers {expected:?}",
@@ -1318,7 +1319,7 @@ impl ImageOutput {
             ));
         }
         if deep.channel_count() != self.spec.channel_count() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 format!(
                     "the deep image has {} channels but the writer expects {}",
@@ -1347,9 +1348,9 @@ impl ImageOutput {
     /// `thumbnail_after_write` additionally need the thumbnail set before
     /// any pixels.
     pub fn set_thumbnail(&mut self, thumbnail: &crate::ImageBuf) -> Result<()> {
-        const OPERATION: &str = "set thumbnail";
+        const OPERATION: &str = "set_thumbnail";
         if !self.supports("thumbnail") {
-            return Err(Error::operation(
+            return Err(Error::unsupported(
                 OPERATION,
                 format!(
                     "the {} format does not store thumbnails",
@@ -1358,21 +1359,18 @@ impl ImageOutput {
             ));
         }
         if !self.supports("thumbnail_after_write") && self.next_scanline != self.spec.origin()[1] {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
-                "this format needs the thumbnail before any pixels are written".to_owned(),
+                "this format needs the thumbnail before any pixels are written",
             ));
         }
         let thumb_spec = thumbnail.spec()?;
         let [width, height, _] = thumb_spec.dimensions();
         if width == 0 || height == 0 {
-            return Err(Error::operation(
-                OPERATION,
-                "the thumbnail has no pixels".to_owned(),
-            ));
+            return Err(Error::misuse(OPERATION, "the thumbnail has no pixels"));
         }
         if width >= 256 || height >= 256 {
-            return Err(Error::operation(
+            return Err(Error::refused(
                 OPERATION,
                 format!(
                     "a {width}×{height} thumbnail cannot be stored: dimensions must be \
@@ -1382,7 +1380,7 @@ impl ImageOutput {
             ));
         }
         if thumb_spec.channel_count() != self.spec.channel_count() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
                 format!(
                     "the thumbnail has {} channels but the image has {}",
@@ -1404,7 +1402,7 @@ impl ImageOutput {
         self.append(
             spec,
             sys::imageio::OpenMode::AppendSubimage,
-            "append subimage",
+            "append_subimage",
         )
     }
 
@@ -1415,18 +1413,20 @@ impl ImageOutput {
         self.append(
             spec,
             sys::imageio::OpenMode::AppendMIPLevel,
-            "append mip level",
+            "append_mip_level",
         )
     }
 
-    /// Get the current thread count.
-    pub fn threads(&self) -> i32 {
-        sys::imageio::imageoutput_threads(self.inner())
+    /// How many threads this writer may use. Zero means OpenImageIO's default.
+    pub fn threads(&self) -> u32 {
+        sys::imageio::imageoutput_threads(self.inner()).max(0) as u32
     }
 
-    /// Set the thread count. Zero requests OpenImageIO's default.
-    pub fn set_threads(&mut self, threads: i32) {
-        sys::imageio::imageoutput_set_threads(self.inner_mut(), threads);
+    /// Set how many threads this writer may use. Zero restores OpenImageIO's
+    /// default.
+    pub fn set_threads(&mut self, count: u32) -> Result<()> {
+        sys::imageio::imageoutput_set_threads(self.inner_mut(), thread_count(count)?);
+        Ok(())
     }
 
     /// Finish the file and report any delayed format or I/O errors.
@@ -1435,7 +1435,7 @@ impl ImageOutput {
     /// file, but cannot report errors that only surface at close time.
     pub fn close(mut self) -> Result<()> {
         let succeeded = sys::imageio::imageoutput_close(self.inner_mut());
-        self.check("close image", succeeded)
+        self.check("close", succeeded)
     }
 
     fn open_plugin(image_path: &Path) -> Result<Self> {
@@ -1444,10 +1444,7 @@ impl ImageOutput {
         let inner =
             unsafe { sys::imageio::imageoutput_create(image_path_str, std::ptr::null_mut(), "") };
         if inner.is_null() {
-            return Err(Error::CreateImage {
-                path: image_path.to_path_buf(),
-                message: global_error(),
-            });
+            return Err(Error::create(image_path, global_error()));
         }
 
         Ok(Self {
@@ -1468,7 +1465,9 @@ impl ImageOutput {
         let Some(native_spec) = spec.as_ref() else {
             return Err("OpenImageIO could not allocate an image specification".to_owned());
         };
-        if sys::imageio::imageoutput_open(output.as_mut(), path, native_spec, mode) {
+        // SAFETY: `ImageSpec` keeps its sizes and its channel lists consistent, and
+        // `to_sys` refuses the ones that do not fit OpenImageIO's types.
+        if unsafe { sys::imageio::imageoutput_open(output.as_mut(), path, native_spec, mode) } {
             Ok(())
         } else {
             Err(sys::imageio::imageoutput_geterror(&output, true))
@@ -1618,8 +1617,8 @@ impl ImageOutput {
     ) -> Result<()> {
         self.reject_deep()?;
         if !self.supports("rectangles") {
-            return Err(Error::operation(
-                "write rectangle",
+            return Err(Error::unsupported(
+                "write_rectangle",
                 format!(
                     "the {} format cannot place arbitrary rectangles; OpenImageIO's \
                      fallback fails without a message, so it is refused here",
@@ -1649,7 +1648,7 @@ impl ImageOutput {
                 pixel::as_bytes(pixels),
             )
         };
-        self.check("write rectangle", succeeded)?;
+        self.check("write_rectangle", succeeded)?;
         self.mark_whole_subimage_written();
         Ok(())
     }
@@ -1664,10 +1663,10 @@ impl ImageOutput {
     /// a clear error when they do not. Nothing may have been written to the
     /// current subimage yet, and the writer stays open afterwards.
     pub fn copy_image_from(&mut self, input: &mut ImageInput) -> Result<()> {
-        const OPERATION: &str = "copy image from reader";
+        const OPERATION: &str = "copy_image_from";
         let top = self.spec.origin()[1];
         if self.next_scanline != top {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
                 format!(
                     "rows {top}..{} of this subimage were already written; the copy \
@@ -1705,7 +1704,7 @@ fn validate_tile_alignment(
     tile: u32,
 ) -> Result<()> {
     if tile == 0 {
-        return Err(Error::InvalidImageSpec(format!(
+        return Err(Error::image_spec(format!(
             "tile size on the {axis} axis must be non-zero"
         )));
     }
@@ -1771,8 +1770,13 @@ impl std::fmt::Debug for ImageOutput {
 }
 
 fn level_index(index: u32) -> Result<i32> {
-    i32::try_from(index)
-        .map_err(|_| Error::InvalidImageSpec("image level index exceeds i32::MAX".to_owned()))
+    i32::try_from(index).map_err(|_| Error::argument("level", format!("{index} exceeds i32::MAX")))
+}
+
+/// A thread count as OpenImageIO takes it.
+pub(crate) fn thread_count(count: u32) -> Result<i32> {
+    i32::try_from(count)
+        .map_err(|_| Error::argument("threads", format!("{count} exceeds i32::MAX")))
 }
 
 pub(crate) fn validate_buffer_len(expected: usize, actual: usize) -> Result<()> {

@@ -1,5 +1,8 @@
+use crate::typedesc::from_number;
+
 pub use ffi::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum IBStorage {
     UNINITIALIZED,
@@ -13,6 +16,13 @@ unsafe impl cxx::ExternType for IBStorage {
     type Kind = cxx::kind::Trivial;
 }
 
+from_number!(
+    IBStorage,
+    i32,
+    [UNINITIALIZED, LOCALBUFFER, APPBUFFER, IMAGECACHE]
+);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum WrapMode {
     WrapDefault,
@@ -28,6 +38,13 @@ unsafe impl cxx::ExternType for WrapMode {
     type Kind = cxx::kind::Trivial;
 }
 
+from_number!(
+    WrapMode,
+    i32,
+    [WrapDefault, WrapBlack, WrapClamp, WrapPeriodic, WrapMirror]
+);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum InitializePixels {
     No = 0,
@@ -48,7 +65,6 @@ mod ffi {
         include!("oiio-sys/src/ffi_imagebuf.h");
 
         pub type ImageBuf;
-        pub type ImageBufIteratorBase;
         pub type DeepData = crate::imageio::DeepData;
         pub type IBStorage = crate::imagebuf::IBStorage;
         pub type ImageCache = crate::imagecache::ImageCache;
@@ -72,12 +88,21 @@ mod ffi {
             ioproxy: *mut IOProxy,
         ) -> UniquePtr<ImageBuf>;
 
-        pub fn imagebuf_new_from_spec(
+        /// # Safety
+        ///
+        /// `spec` must be consistent: positive sizes, one name for each channel, and
+        /// either no channel formats or one for each channel, and its pixels must
+        /// fit in memory.
+        pub unsafe fn imagebuf_new_from_spec(
             spec: &ImageSpec,
             zero: InitializePixels,
         ) -> UniquePtr<ImageBuf>;
 
-        pub fn imagebuf_new_from_spec_checked(
+        /// # Safety
+        ///
+        /// `spec` must be consistent: positive sizes, one name for each channel, and
+        /// either no channel formats or one for each channel.
+        pub unsafe fn imagebuf_new_from_spec_checked(
             spec: &ImageSpec,
             error: &mut String,
         ) -> UniquePtr<ImageBuf>;
@@ -110,7 +135,12 @@ mod ffi {
             ioproxy: *mut IOProxy,
         );
 
-        pub fn imagebuf_reset_from_spec(
+        /// # Safety
+        ///
+        /// `spec` must be consistent: positive sizes, one name for each channel, and
+        /// either no channel formats or one for each channel, and its pixels must
+        /// fit in memory.
+        pub unsafe fn imagebuf_reset_from_spec(
             imagebuf: Pin<&mut ImageBuf>,
             spec: &ImageSpec,
             zero: InitializePixels,
@@ -136,7 +166,11 @@ mod ffi {
             convert: TypeDesc,
         ) -> bool;
 
-        pub fn imagebuf_read_subset(
+        /// # Safety
+        ///
+        /// The channel range must not be empty and must lie within the channels of
+        /// that level in the file.
+        pub unsafe fn imagebuf_read_subset(
             imagebuf: Pin<&mut ImageBuf>,
             subimage: i32,
             miplevel: i32,
@@ -201,7 +235,11 @@ mod ffi {
 
         pub fn imagebuf_swap(imagebuf: Pin<&mut ImageBuf>, other: Pin<&mut ImageBuf>);
 
-        pub fn imagebuf_getchannel(
+        /// # Safety
+        ///
+        /// The image must be flat and hold numbers, and with a wrap mode other than
+        /// black its display window must not be empty.
+        pub unsafe fn imagebuf_getchannel(
             imagebuf: &ImageBuf,
             x: i32,
             y: i32,
@@ -252,7 +290,10 @@ mod ffi {
             wrap: WrapMode,
         );
 
-        pub fn imagebuf_setpixel(
+        /// # Safety
+        ///
+        /// The image must be flat and hold numbers.
+        pub unsafe fn imagebuf_setpixel(
             imagebuf: Pin<&mut ImageBuf>,
             x: i32,
             y: i32,
@@ -260,7 +301,10 @@ mod ffi {
             pixel: &[f32],
         );
 
-        pub fn imagebuf_setpixel_i(imagebuf: Pin<&mut ImageBuf>, i: i32, pixel: &[f32]);
+        /// # Safety
+        ///
+        /// The image must be flat and hold numbers.
+        pub unsafe fn imagebuf_setpixel_i(imagebuf: Pin<&mut ImageBuf>, i: i32, pixel: &[f32]);
 
         pub unsafe fn imagebuf_setpixel_with_coordinates(
             imagebuf: Pin<&mut ImageBuf>,
@@ -309,11 +353,16 @@ mod ffi {
 
         pub fn imagebuf_initialized(imagebuf: &ImageBuf) -> bool;
 
-        pub fn imagebuf_storage(imagebuf: &ImageBuf) -> IBStorage;
+        /// The number of an [`IBStorage`], which converts from it.
+        pub fn imagebuf_storage(imagebuf: &ImageBuf) -> i32;
 
         pub fn imagebuf_spec(imagebuf: &ImageBuf) -> &ImageSpec;
 
-        pub fn imagebuf_specmod(imagebuf: Pin<&mut ImageBuf>) -> Pin<&mut ImageSpec>;
+        /// # Safety
+        ///
+        /// The size, the channels, the format and the depth flag must stay as they
+        /// are: the buffer finds its pixels with them.
+        pub unsafe fn imagebuf_specmod(imagebuf: Pin<&mut ImageBuf>) -> Pin<&mut ImageSpec>;
 
         pub fn imagebuf_nativespec(imagebuf: &ImageBuf) -> &ImageSpec;
 
@@ -564,73 +613,18 @@ mod ffi {
 
         pub unsafe fn imagebuf_deepdata(imagebuf: &ImageBuf) -> *const DeepData;
 
-        pub fn imagebuf_lock(imagebuf: &ImageBuf);
+        /// # Safety
+        ///
+        /// The same thread must not hold the lock already, and must release it before
+        /// the image is destroyed.
+        pub unsafe fn imagebuf_lock(imagebuf: &ImageBuf);
 
-        pub fn imagebuf_unlock(imagebuf: &ImageBuf);
+        /// # Safety
+        ///
+        /// The calling thread must hold the lock.
+        pub unsafe fn imagebuf_unlock(imagebuf: &ImageBuf);
 
-        pub fn wrapmode_from_string(name: &str) -> WrapMode;
-
-        // ImageBuf::IteratorBase
-        pub fn imagebuf_iterator_x(iterator: &ImageBufIteratorBase) -> i32;
-
-        pub fn imagebuf_iterator_y(iterator: &ImageBufIteratorBase) -> i32;
-
-        pub fn imagebuf_iterator_z(iterator: &ImageBufIteratorBase) -> i32;
-
-        pub fn imagebuf_iterator_valid(iterator: &ImageBufIteratorBase) -> bool;
-
-        pub fn imagebuf_iterator_valid_coordianates(
-            iterator: &ImageBufIteratorBase,
-            x: i32,
-            y: i32,
-            z: i32,
-        ) -> bool;
-
-        pub fn imagebuf_iterator_exists(iterator: &ImageBufIteratorBase) -> bool;
-
-        pub fn imagebuf_iterator_done(iterator: &ImageBufIteratorBase) -> bool;
-
-        pub fn imagebuf_iterator_deep_samples(iterator: &ImageBufIteratorBase) -> i32;
-
-        pub fn imagebuf_iterator_wrap(iterator: &ImageBufIteratorBase) -> WrapMode;
-
-        pub fn imagebuf_iterator_pos(
-            iterator: Pin<&mut ImageBufIteratorBase>,
-            x: i32,
-            y: i32,
-            z: i32,
-        );
-
-        pub fn imagebuf_iterator_next(iterator: Pin<&mut ImageBufIteratorBase>);
-
-        pub fn imagebuf_iterator_range(iterator: &ImageBufIteratorBase) -> ROI;
-
-        pub fn imagebuf_iterator_rerange(
-            iterator: Pin<&mut ImageBufIteratorBase>,
-            xbegin: i32,
-            xend: i32,
-            ybegin: i32,
-            yend: i32,
-            zbegin: i32,
-            zend: i32,
-            wrap: WrapMode,
-        );
-
-        pub unsafe fn imagebuf_iterator_rawptr(iterator: &ImageBufIteratorBase) -> *const u8;
-
-        pub fn imagebuf_iterator_deep_value(iterator: &ImageBufIteratorBase, c: i32, s: i32)
-            -> f32;
-
-        pub fn imagebuf_iterator_deep_value_uint(
-            iterator: &ImageBufIteratorBase,
-            c: i32,
-            s: i32,
-        ) -> u32;
-
-        pub fn imagebuf_iterator_localpixels(iterator: &ImageBufIteratorBase) -> bool;
-
-        pub fn imagebuf_iterator_has_error(iterator: &ImageBufIteratorBase) -> bool;
-
-        pub fn imagebuf_iterator_clear_error(iterator: Pin<&mut ImageBufIteratorBase>);
+        /// The number of a [`WrapMode`], which converts from it.
+        pub fn wrapmode_from_string(name: &str) -> i32;
     }
 }

@@ -65,7 +65,13 @@ fn child_extents() {
         let mut dst = flat(4096, 2, 1);
         let result = algo::resize(&mut dst, &wide, Some("lanczos3"), Some(width), None);
         assert!(
-            matches!(result, Err(Error::InvalidImageSpec(_))),
+            matches!(
+                result,
+                Err(Error::InvalidArgument {
+                    name: "filter_width",
+                    ..
+                })
+            ),
             "resize {width}: {result:?}"
         );
         assert_refused("resize", result, "filter_width");
@@ -111,11 +117,19 @@ fn child_extents() {
     for extent in [f32::INFINITY, f32::NAN, -1.0, 65535.0, 1.0e6] {
         for (width, height) in [(extent, 3.0), (3.0, extent)] {
             let result = algo::make_kernel("gaussian", width, height, true).map(|_| ());
-            assert_refused(&format!("make_kernel {width}x{height}"), result, "kernel's");
+            assert_refused(
+                &format!("make_kernel {width}x{height}"),
+                result,
+                "invalid argument",
+            );
         }
         let mut dst = ImageBuf::empty().unwrap();
         let result = algo::unsharp_mask(&mut dst, &small, "gaussian", extent, 1.0, 0.0, None);
-        assert_refused(&format!("unsharp_mask {extent}"), result, "blur's width");
+        assert_refused(
+            &format!("unsharp_mask {extent}"),
+            result,
+            "invalid argument width",
+        );
     }
     // Each axis is within bounds, and the kernel is not.
     let result = algo::make_kernel("gaussian", 50000.0, 50000.0, true).map(|_| ());
@@ -147,7 +161,9 @@ fn child_extents() {
 fn sys_extents() {
     let float = typedesc_from_basetype_arraylen(BaseType::Float32, 0);
     let spec = sysio::imagespec_new(64, 64, 1, float);
-    let source = sysbuf::imagebuf_new_from_spec(spec.as_ref().unwrap(), InitializePixels::Yes);
+    // SAFETY: the spec is a plain one whose pixels fit in memory.
+    let source =
+        unsafe { sysbuf::imagebuf_new_from_spec(spec.as_ref().unwrap(), InitializePixels::Yes) };
     let whole = sysio::roi_new(0, 64, 0, 64, 0, 1, 0, 1);
     for width in [f32::INFINITY, f32::NAN] {
         let mut dst = sysbuf::imagebuf_default();
@@ -344,7 +360,10 @@ fn kernel_extents_are_bounded_at_65534() {
     let kernel = algo::make_kernel("gaussian", 65534.0, 1.0, true).unwrap();
     assert_eq!(kernel.spec().unwrap().dimensions()[0], 65535);
     let error = algo::make_kernel("gaussian", 65535.0, 1.0, true).unwrap_err();
-    assert!(matches!(error, Error::InvalidImageSpec(_)), "{error:?}");
+    assert!(
+        matches!(error, Error::InvalidArgument { name: "width", .. }),
+        "{error:?}"
+    );
 
     // Zero still takes the filter's own width.
     let kernel = algo::make_kernel("gaussian", 0.0, 0.0, true).unwrap();
@@ -373,7 +392,10 @@ fn a_histogram_range_must_be_finite_and_its_bins_countable() {
         0.0..1.0e-45,
     ] {
         let error = algo::histogram(&source, 0, 4, range.clone(), false, None).unwrap_err();
-        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error:?}");
+        assert!(
+            matches!(error, Error::InvalidArgument { name: "range", .. }),
+            "{error:?}"
+        );
         assert!(error.to_string().contains("finite"), "{range:?}: {error}");
     }
     let error = algo::histogram(&source, 0, (1 << 24) + 1, 0.0..1.0, false, None).unwrap_err();

@@ -344,16 +344,17 @@ impl TextureConfig {
     fn to_sys(&self) -> Result<cxx::UniquePtr<sys::imageio::ImageSpec>> {
         let mut spec = sys::imageio::imagespec_from_resolution(0, 0, 0);
         let Some(mut pinned) = spec.as_mut() else {
-            return Err(Error::InvalidImageSpec(
-                "OpenImageIO could not allocate an image specification".to_owned(),
+            return Err(Error::out_of_memory(
+                "make_texture",
+                "OpenImageIO could not allocate an image specification",
             ));
         };
 
         if let Some(format) = self.format {
             if format == PixelFormat::Other {
-                return Err(Error::InvalidImageSpec(
-                    "a texture needs a concrete pixel format; leave it unset to keep the input's"
-                        .to_owned(),
+                return Err(Error::argument(
+                    "format",
+                    "a texture needs a concrete pixel format; leave it unset to keep the input's",
                 ));
             }
             sys::imageio::imagespec_set_format(pinned.as_mut(), format.to_sys());
@@ -381,9 +382,8 @@ impl TextureConfig {
 
         if let Some(tile) = self.tile {
             let dimension = |name: &'static str, value: u32| {
-                i32::try_from(value).map_err(|_| {
-                    Error::InvalidImageSpec(format!("{name} {value} exceeds i32::MAX"))
-                })
+                i32::try_from(value)
+                    .map_err(|_| Error::argument(name, format!("{value} exceeds i32::MAX")))
             };
             sys::imageio::imagespec_set_tile_size(
                 pinned.as_mut(),
@@ -442,8 +442,9 @@ pub fn make_texture(
     let output = path_to_utf8(output_path)?;
     let config = config.to_sys()?;
     let Some(config) = config.as_ref() else {
-        return Err(Error::InvalidImageSpec(
-            "OpenImageIO could not allocate an image specification".to_owned(),
+        return Err(Error::out_of_memory(
+            "make_texture",
+            "OpenImageIO could not allocate an image specification",
         ));
     };
 
@@ -460,7 +461,7 @@ pub fn make_texture(
     if succeeded {
         Ok(())
     } else {
-        Err(Error::operation("make texture", message))
+        Err(Error::operation("make_texture", message))
     }
 }
 
@@ -477,8 +478,9 @@ pub fn make_texture_from_buffer(
     let output = path_to_utf8(output_path)?;
     let config = config.to_sys()?;
     let Some(config) = config.as_ref() else {
-        return Err(Error::InvalidImageSpec(
-            "OpenImageIO could not allocate an image specification".to_owned(),
+        return Err(Error::out_of_memory(
+            "make_texture_from_buffer",
+            "OpenImageIO could not allocate an image specification",
         ));
     };
 
@@ -495,7 +497,7 @@ pub fn make_texture_from_buffer(
     if succeeded {
         Ok(())
     } else {
-        Err(Error::operation("make texture", message))
+        Err(Error::operation("make_texture_from_buffer", message))
     }
 }
 
@@ -578,10 +580,14 @@ impl TextureOptions {
     fn to_sys(&self) -> Result<sys::texture::TextureLookupOptions> {
         Ok(sys::texture::TextureLookupOptions {
             first_channel: i32::try_from(self.first_channel).map_err(|_| {
-                Error::InvalidImageSpec("first channel exceeds i32::MAX".to_owned())
+                Error::argument(
+                    "first_channel",
+                    format!("{} exceeds i32::MAX", self.first_channel),
+                )
             })?,
-            subimage: i32::try_from(self.subimage)
-                .map_err(|_| Error::InvalidImageSpec("subimage exceeds i32::MAX".to_owned()))?,
+            subimage: i32::try_from(self.subimage).map_err(|_| {
+                Error::argument("subimage", format!("{} exceeds i32::MAX", self.subimage))
+            })?,
             s_wrap: self.s_wrap.code(),
             t_wrap: self.t_wrap.code(),
             mip_mode: self.mip_mode.code(),
@@ -657,8 +663,9 @@ impl TextureHandle<'_> {
         result: &mut [f32],
     ) -> Result<()> {
         if result.is_empty() {
-            return Err(Error::InvalidRoi(
-                "a texture lookup needs at least one channel".to_owned(),
+            return Err(Error::argument(
+                "result",
+                "a texture lookup needs at least one channel",
             ));
         }
         let missing_color = TextureSystem::validate_missing_color(options, result.len())?;
@@ -694,7 +701,11 @@ impl TextureHandle<'_> {
                     .system
                     .with_system(sys::texture::texturesystem_geterror);
             }
-            Err(Error::operation("texture lookup", error))
+            Err(Error::on_file(
+                "texture",
+                Path::new(&self.filename()),
+                error,
+            ))
         }
     }
 
@@ -709,8 +720,9 @@ impl TextureHandle<'_> {
         result: &mut [f32],
     ) -> Result<()> {
         if result.is_empty() {
-            return Err(Error::InvalidRoi(
-                "an environment lookup needs at least one channel".to_owned(),
+            return Err(Error::argument(
+                "result",
+                "an environment lookup needs at least one channel",
             ));
         }
         let missing_color = TextureSystem::validate_missing_color(options, result.len())?;
@@ -748,7 +760,11 @@ impl TextureHandle<'_> {
                     .system
                     .with_system(sys::texture::texturesystem_geterror);
             }
-            Err(Error::operation("environment lookup", error))
+            Err(Error::on_file(
+                "environment",
+                Path::new(&self.filename()),
+                error,
+            ))
         }
     }
 }
@@ -953,8 +969,9 @@ impl TextureSystem {
         result: &mut [f32],
     ) -> Result<()> {
         if result.is_empty() {
-            return Err(Error::InvalidRoi(
-                "a texture lookup needs at least one channel".to_owned(),
+            return Err(Error::argument(
+                "result",
+                "a texture lookup needs at least one channel",
             ));
         }
         let missing_color = Self::validate_missing_color(options, result.len())?;
@@ -984,7 +1001,7 @@ impl TextureSystem {
             if error.is_empty() {
                 error = self.with_system(sys::texture::texturesystem_geterror);
             }
-            Err(Error::operation("texture lookup", error))
+            Err(Error::on_file("texture", texture_path, error))
         }
     }
 
@@ -1013,8 +1030,9 @@ impl TextureSystem {
         result: &mut [f32],
     ) -> Result<()> {
         if result.is_empty() {
-            return Err(Error::InvalidRoi(
-                "an environment lookup needs at least one channel".to_owned(),
+            return Err(Error::argument(
+                "result",
+                "an environment lookup needs at least one channel",
             ));
         }
         let missing_color = Self::validate_missing_color(options, result.len())?;
@@ -1047,7 +1065,7 @@ impl TextureSystem {
             if error.is_empty() {
                 error = self.with_system(sys::texture::texturesystem_geterror);
             }
-            Err(Error::operation("environment lookup", error))
+            Err(Error::on_file("environment", texture_path, error))
         }
     }
 
@@ -1083,10 +1101,10 @@ impl TextureSystem {
             (inner, error)
         });
         if inner.is_null() {
-            return Err(Error::OpenImage {
-                path: texture_path.to_path_buf(),
-                message: with_reason("the texture system could not resolve the name", &error),
-            });
+            return Err(Error::open(
+                texture_path,
+                with_reason("the texture system could not resolve the name", &error),
+            ));
         }
         let handle = TextureHandle {
             system: self,
@@ -1098,10 +1116,10 @@ impl TextureSystem {
         // whose virtual record is never opened).
         if !handle.is_good() || !handle.exists() {
             let error = self.with_system(sys::texture::texturesystem_geterror);
-            return Err(Error::OpenImage {
-                path: texture_path.to_path_buf(),
-                message: with_reason("the texture system could not open or read the file", &error),
-            });
+            return Err(Error::open(
+                texture_path,
+                with_reason("the texture system could not open or read the file", &error),
+            ));
         }
         Ok(handle)
     }
@@ -1110,7 +1128,7 @@ impl TextureSystem {
     /// `%(UDIM)d`, `<u>`/`<v>`/`<U>`/`<V>` and `_u##v##` spellings.
     pub fn is_udim(&self, texture_path: &Path) -> Result<bool> {
         let filename = path_to_utf8(texture_path)?;
-        self.answered("query UDIM", |system| {
+        self.answered("is_udim", |system| {
             sys::texture::texturesystem_is_udim(system, filename)
         })
     }
@@ -1123,7 +1141,7 @@ impl TextureSystem {
     /// column's tile, not `None`.
     pub fn resolve_udim(&self, pattern: &Path, s: f32, t: f32) -> Result<Option<PathBuf>> {
         let filename = path_to_utf8(pattern)?;
-        let resolved = self.answered("resolve UDIM tile", |system| {
+        let resolved = self.answered("resolve_udim", |system| {
             sys::texture::texturesystem_resolve_udim(system, filename, s, t)
         })?;
         Ok((!resolved.is_empty()).then(|| PathBuf::from(resolved)))
@@ -1135,7 +1153,7 @@ impl TextureSystem {
         let mut filenames = Vec::new();
         let mut u_tiles = 0_i32;
         let mut v_tiles = 0_i32;
-        self.answered("list UDIM tiles", |system| {
+        self.answered("inventory_udim", |system| {
             sys::texture::texturesystem_inventory_udim(
                 system,
                 filename,
@@ -1158,10 +1176,13 @@ impl TextureSystem {
         match &options.missing_color {
             None => Ok(&[]),
             Some(color) if color.len() == channels => Ok(color),
-            Some(color) => Err(Error::InvalidRoi(format!(
-                "the missing color holds {} values for a {channels}-channel lookup",
-                color.len()
-            ))),
+            Some(color) => Err(Error::argument(
+                "missing_color",
+                format!(
+                    "holds {} values for a {channels}-channel lookup",
+                    color.len()
+                ),
+            )),
         }
     }
 
@@ -1173,10 +1194,10 @@ impl TextureSystem {
             sys::texture::texturesystem_resolution(system, filename, &mut resolution)
         });
         if !succeeded {
-            return Err(Error::OpenImage {
-                path: texture_path.to_path_buf(),
-                message: self.with_system(sys::texture::texturesystem_geterror),
-            });
+            return Err(Error::open(
+                texture_path,
+                self.with_system(sys::texture::texturesystem_geterror),
+            ));
         }
         Ok([resolution[0].max(0) as u32, resolution[1].max(0) as u32])
     }
@@ -1184,10 +1205,10 @@ impl TextureSystem {
     /// Set the approximate memory budget for the underlying cache, in MB.
     pub fn set_max_memory_mb(&mut self, megabytes: f32) -> Result<()> {
         if !megabytes.is_finite() || megabytes <= 0.0 {
-            return Err(Error::InvalidCacheSetting {
-                name: "max_memory_MB",
-                value: megabytes.to_string(),
-            });
+            return Err(Error::argument(
+                "megabytes",
+                format!("must be finite and positive, got {megabytes}"),
+            ));
         }
         let succeeded = self.with_system(|system| {
             sys::texture::texturesystem_attribute_float(system, "max_memory_MB", megabytes)
@@ -1196,7 +1217,7 @@ impl TextureSystem {
             Ok(())
         } else {
             Err(Error::operation(
-                "configure texture system",
+                "set_max_memory_mb",
                 self.with_system(sys::texture::texturesystem_geterror),
             ))
         }
@@ -1204,10 +1225,8 @@ impl TextureSystem {
 
     /// Set the maximum number of simultaneously open files.
     pub fn set_max_open_files(&mut self, count: u32) -> Result<()> {
-        let count = i32::try_from(count).map_err(|_| Error::InvalidCacheSetting {
-            name: "max_open_files",
-            value: count.to_string(),
-        })?;
+        let count = i32::try_from(count)
+            .map_err(|_| Error::argument("count", format!("{count} exceeds i32::MAX")))?;
         let succeeded = self.with_system(|system| {
             sys::texture::texturesystem_attribute_int(system, "max_open_files", count)
         });
@@ -1215,7 +1234,7 @@ impl TextureSystem {
             Ok(())
         } else {
             Err(Error::operation(
-                "configure texture system",
+                "set_max_open_files",
                 self.with_system(sys::texture::texturesystem_geterror),
             ))
         }
@@ -1226,7 +1245,7 @@ impl TextureSystem {
     /// holding references into; see the `Sync` justification on this type.
     pub fn invalidate(&mut self, texture_path: &Path, force: bool) -> Result<()> {
         let filename = path_to_utf8(texture_path)?;
-        self.answered("invalidate texture", |system| {
+        self.answered("invalidate", |system| {
             sys::texture::texturesystem_invalidate(system, filename, force);
         })
     }
@@ -1263,7 +1282,7 @@ impl TextureSystem {
         let inner = sys::texture::texturesystem_create(false);
         if inner.is_null() {
             return Err(Error::operation(
-                "create texture system",
+                "TextureSystem::new",
                 crate::imageio::null_reason("OpenImageIO returned a null texture system"),
             ));
         }

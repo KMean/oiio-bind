@@ -6,7 +6,7 @@
 mod common;
 
 use common::{corpus, f32_ramp, skip, write_image, ScratchDir, EXR_IMAGES};
-use oiio::{DeepImage, Error, ImageInput, ImageSpec, PixelFormat};
+use oiio::{algo, DeepImage, Error, ErrorKind, ImageBuf, ImageInput, ImageSpec, PixelFormat};
 use std::path::PathBuf;
 
 /// Find a deep EXR in the corpus, or report the skip.
@@ -173,7 +173,10 @@ fn deep_accessors_are_bounds_checked() {
     // A channel the image does not have.
     assert!(matches!(
         deep.value(full_x, full_y, deep.channel_count(), 0),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidArgument {
+            name: "channel",
+            ..
+        })
     ));
 
     // The last valid sample is accepted and the one past it is not.
@@ -182,14 +185,14 @@ fn deep_accessors_are_bounds_checked() {
     assert_eq!(deep.value(full_x, full_y, 0, count - 1).unwrap(), 3.0);
     assert!(matches!(
         deep.value(full_x, full_y, 0, count),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidArgument { name: "sample", .. })
     ));
 
     // An empty pixel has no valid sample at all.
     assert_eq!(deep.sample_count(empty_x, empty_y).unwrap(), 0);
     assert!(matches!(
         deep.value(empty_x, empty_y, 0, 0),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidArgument { name: "sample", .. })
     ));
 }
 
@@ -298,7 +301,10 @@ fn deep_writing_is_refused_when_the_writer_disagrees() {
     let mut other = oiio::ImageOutput::create(&other_path, &other_spec).unwrap();
     assert!(matches!(
         other.write_deep_image(&deep),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::Operation {
+            kind: ErrorKind::InvalidArgument,
+            ..
+        })
     ));
 }
 
@@ -404,7 +410,7 @@ fn a_deep_image_needs_a_deep_specification() {
     let flat = ImageSpec::new(4, 4, 3, PixelFormat::F32).unwrap();
     assert!(matches!(
         DeepImage::new(&flat),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::InvalidImageSpec { .. })
     ));
 }
 
@@ -649,7 +655,13 @@ fn deep_streaming_is_refused_out_of_order_or_mis_shaped() {
     let error = output
         .write_deep_tiles(0..8, 0..4, 0..1, &band)
         .unwrap_err();
-    assert!(matches!(error, Error::InvalidImageSpec(_)));
+    assert!(matches!(
+        error,
+        Error::Operation {
+            kind: ErrorKind::InvalidArgument,
+            ..
+        }
+    ));
 
     // After a whole-image write the subimage is spent; a band on top of it
     // would misalign OpenEXR's own scanline cursor against the new band's
@@ -682,7 +694,13 @@ fn deep_streaming_is_refused_out_of_order_or_mis_shaped() {
         .as_deep();
     let mut tiled = oiio::ImageOutput::create(&scratch.file("tiled.exr"), &tiled_spec).unwrap();
     let error = tiled.write_deep_scanlines(0..2, &band).unwrap_err();
-    assert!(matches!(error, Error::InvalidImageSpec(_)));
+    assert!(matches!(
+        error,
+        Error::Operation {
+            kind: ErrorKind::InvalidArgument,
+            ..
+        }
+    ));
 
     // Reading: a band outside the data window, tiles of a scanline file,
     // and deep reads of a flat file are each refused.
@@ -698,7 +716,13 @@ fn deep_streaming_is_refused_out_of_order_or_mis_shaped() {
     let error = input
         .read_deep_tiles_at(0, 0, 0..8, 0..4, 0..1)
         .unwrap_err();
-    assert!(matches!(error, Error::InvalidImageSpec(_)));
+    assert!(matches!(
+        error,
+        Error::Operation {
+            kind: ErrorKind::InvalidArgument,
+            ..
+        }
+    ));
     input.close().unwrap();
 
     let flat_file = scratch.file("flatfile.exr");
@@ -909,4 +933,68 @@ fn deep_layers_split_and_merge_with_their_own_alpha() {
     untouched.merge_pixel_from(0, 0, &far, 0, 0).unwrap();
     assert_eq!(untouched.samples(0, 0, 2).unwrap(), vec![0.0, 5.0]);
     check(&untouched, 5, 4, "merged without touching");
+}
+
+/// OpenImageIO drops a value stored in a deep channel of doubles and reports
+/// success, so such an image cannot be made.
+#[test]
+fn a_deep_image_of_doubles_is_refused() {
+    let deep = |format| {
+        ImageSpec::new(1, 1, 1, format)
+            .and_then(|spec| spec.with_channel_names(["Z"]))
+            .unwrap()
+            .as_deep()
+    };
+    let doubles = deep(PixelFormat::F64);
+    let mixed = deep(PixelFormat::F32)
+        .with_channel_formats(Some(vec![PixelFormat::F64]))
+        .unwrap();
+    for spec in [&doubles, &mixed] {
+        for error in [
+            DeepImage::new(spec).err().unwrap(),
+            ImageBuf::new(spec).err().unwrap(),
+        ] {
+            assert!(
+                matches!(&error, Error::InvalidImageSpec { message, .. } if message.contains("F64")),
+                "{error}"
+            );
+        }
+    }
+
+    let mut floats = ImageBuf::new(&deep(PixelFormat::F32)).unwrap();
+    floats.set_deep_sample_count(0, 0, 1).unwrap();
+    floats.set_deep_value(0, 0, 0, 0, 1.5).unwrap();
+    let mut copy = ImageBuf::empty().unwrap();
+    let error = algo::copy(&mut copy, &floats, Some(PixelFormat::F64), None).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidArgument, "{error}");
+    let mut copy = ImageBuf::empty().unwrap();
+    algo::copy(&mut copy, &floats, Some(PixelFormat::F16), None).unwrap();
+    assert_eq!(copy.deep_value(0, 0, 0, 0).unwrap(), 1.5);
+}
+
+/// Every other format holds the values it is given.
+#[test]
+fn a_deep_image_of_every_other_format_keeps_its_values() {
+    for format in [
+        PixelFormat::U8,
+        PixelFormat::I8,
+        PixelFormat::U16,
+        PixelFormat::I16,
+        PixelFormat::U32,
+        PixelFormat::I32,
+        PixelFormat::U64,
+        PixelFormat::I64,
+        PixelFormat::F16,
+        PixelFormat::F32,
+    ] {
+        let spec = ImageSpec::new(1, 1, 1, format)
+            .and_then(|spec| spec.with_channel_names(["Z"]))
+            .unwrap()
+            .as_deep();
+        let mut deep = DeepImage::new(&spec).unwrap();
+        deep.set_sample_count(0, 0, 1).unwrap();
+        deep.set_value(0, 0, 0, 0, 0.25).unwrap();
+        let value = deep.value(0, 0, 0, 0).unwrap();
+        assert!((value - 0.25).abs() < 0.01, "{format:?}: {value}");
+    }
 }

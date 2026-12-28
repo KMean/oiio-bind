@@ -104,8 +104,8 @@ const REFUSED: &[(&str, &str)] = &[(
 fn check_allowed(name: &str) -> Result<()> {
     for (refused, reason) in REFUSED {
         if name == *refused {
-            return Err(Error::operation(
-                "set attribute",
+            return Err(Error::unsupported(
+                "set_attribute",
                 format!("{name} is not settable through this crate: {reason}"),
             ));
         }
@@ -217,7 +217,7 @@ fn store(
 /// [module documentation](crate::config) explains.
 pub fn set_threads(count: u32) -> Result<()> {
     set_int(
-        "set threads",
+        "set_threads",
         "threads",
         i32::try_from(count).unwrap_or(i32::MAX),
     )
@@ -233,17 +233,50 @@ pub fn threads() -> u32 {
     sys::imageio::get_int_attribute("threads", 0).max(0) as u32
 }
 
-/// How many threads OpenEXR may use, which it counts separately.
-///
-/// Zero means one per core. OpenEXR treats a negative value as "do not start a
-/// pool at all", so this takes an `i32` where [`set_threads`] takes a `u32`.
-pub fn set_exr_threads(count: i32) -> Result<()> {
-    set_int("set exr threads", "exr_threads", count)
+/// How many threads OpenEXR may use, which it counts separately from
+/// [`set_threads`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ExrThreads {
+    /// One for each core.
+    PerCore,
+    /// No pool: OpenEXR works on the thread that calls it.
+    CallingThread,
+    /// A pool of this many. OpenImageIO holds it to 512.
+    Count(std::num::NonZeroU32),
 }
 
-/// How many threads OpenEXR is currently allowed.
-pub fn exr_threads() -> i32 {
-    sys::imageio::get_int_attribute("exr_threads", 0)
+/// Set how many threads OpenEXR may use.
+///
+/// ```
+/// use oiio::config::{self, ExrThreads};
+///
+/// # fn main() -> oiio::Result<()> {
+/// config::set_exr_threads(ExrThreads::CallingThread)?;
+/// assert_eq!(config::exr_threads(), ExrThreads::CallingThread);
+/// # Ok(())
+/// # }
+/// ```
+pub fn set_exr_threads(threads: ExrThreads) -> Result<()> {
+    let value = match threads {
+        ExrThreads::PerCore => 0,
+        ExrThreads::CallingThread => -1,
+        ExrThreads::Count(count) => i32::try_from(count.get()).unwrap_or(i32::MAX),
+    };
+    set_int("set_exr_threads", "exr_threads", value)
+}
+
+/// How many threads OpenEXR may use.
+///
+/// Until [`set_exr_threads`] is called this is the number of cores, as
+/// [`ExrThreads::Count`].
+pub fn exr_threads() -> ExrThreads {
+    let value = sys::imageio::get_int_attribute("exr_threads", 0);
+    match u32::try_from(value).map(std::num::NonZeroU32::new) {
+        Ok(Some(count)) => ExrThreads::Count(count),
+        Ok(None) => ExrThreads::PerCore,
+        Err(_) => ExrThreads::CallingThread,
+    }
 }
 
 /// What a file is allowed to ask for before OpenImageIO refuses to read it.
@@ -327,9 +360,9 @@ pub fn limits() -> Limits {
 /// changed. Read them back with [`limits`] if that matters.
 pub fn set_limits(limits: &Limits) -> Result<()> {
     let clamp = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
-    set_int("set limits", "limits:channels", clamp(limits.channels))?;
+    set_int("set_limits", "limits:channels", clamp(limits.channels))?;
     set_int(
-        "set limits",
+        "set_limits",
         "limits:imagesize_MB",
         clamp(limits.image_size_mb),
     )?;
@@ -337,7 +370,7 @@ pub fn set_limits(limits: &Limits) -> Result<()> {
         // `None` means leave it alone, which is also what reading it back
         // from an OpenImageIO that does not have it produces.
         None => Ok(()),
-        Some(resolution) => set_int("set limits", "limits:resolution", clamp(resolution)),
+        Some(resolution) => set_int("set_limits", "limits:resolution", clamp(resolution)),
     }
 }
 
@@ -347,7 +380,7 @@ pub fn set_limits(limits: &Limits) -> Result<()> {
 /// Off by default, because many real files are slightly malformed and still
 /// readable. Worth turning on for input that is not trusted.
 pub fn set_strict_input(strict: bool) -> Result<()> {
-    set_int("set strict input", "imageinput:strict", i32::from(strict))
+    set_int("set_strict_input", "imageinput:strict", i32::from(strict))
 }
 
 /// Whether readers are currently rejecting files that break the format's
@@ -362,7 +395,7 @@ pub fn strict_input() -> bool {
 /// On by default. Turning it off means a file is only tried by readers that
 /// recognise it, which is faster and narrows what untrusted input can reach.
 pub fn set_try_all_readers(try_all: bool) -> Result<()> {
-    set_int("set try all readers", "try_all_readers", i32::from(try_all))
+    set_int("set_try_all_readers", "try_all_readers", i32::from(try_all))
 }
 
 /// Whether a file that no reader claims is currently offered to every reader.
@@ -399,14 +432,14 @@ pub fn font_search_path() -> String {
 /// For the names with a function of their own, prefer that function: it
 /// documents the units and the default.
 pub fn set_attribute_int(name: &str, value: i32) -> Result<()> {
-    set_int("set attribute", name, value)
+    set_int("set_attribute", name, value)
 }
 
 /// Set any floating-point attribute by name.
 pub fn set_attribute_float(name: &str, value: f32) -> Result<()> {
     check_allowed(name)?;
     store(
-        "set attribute",
+        "set_attribute",
         || sys::imageio::attribute_float(name, value),
         || format!("OpenImageIO does not accept {value} for {name}"),
     )
@@ -424,7 +457,7 @@ pub fn set_attribute_string(name: &str, value: &str) -> Result<()> {
         check_options(value)?;
     }
     store(
-        "set attribute",
+        "set_attribute",
         || sys::imageio::attribute_string(name, value),
         || format!("OpenImageIO does not accept a string for {name}"),
     )

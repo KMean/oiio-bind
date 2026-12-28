@@ -16,8 +16,8 @@ use oiio::algo::{
     self, ChannelSource, FitMode, MosaicPattern, Noise, NonFiniteFix, OcioOptions, Operand,
 };
 use oiio::{
-    make_texture, make_texture_from_buffer, ImageBuf, ImageSpec, PixelFormat, Result, Roi,
-    TextureConfig, TextureMode, Wrap,
+    make_texture, make_texture_from_buffer, ErrorKind, ImageBuf, ImageSpec, PixelFormat, Result,
+    Roi, TextureConfig, TextureMode, Wrap,
 };
 
 const MIB: usize = 1 << 20;
@@ -29,7 +29,7 @@ fn image(width: u32, height: u32, channels: u32, value: f32) -> ImageBuf {
     image
 }
 
-/// The call failed, and its error names the shim that caught the exception.
+/// The call failed, and its error names the call and says why.
 fn assert_caught<T>(result: Result<T>, reason: &str) {
     let Err(error) = result else {
         panic!("a call with no room for its buffers succeeded, expected {reason:?}");
@@ -38,6 +38,7 @@ fn assert_caught<T>(result: Result<T>, reason: &str) {
         error.to_string().contains(reason),
         "expected {reason:?} in: {error}"
     );
+    assert_eq!(error.kind(), ErrorKind::OutOfMemory, "{error}");
 }
 
 /// A result there is no room for is not left on its destination without the
@@ -134,7 +135,7 @@ fn child_unchecked_result_without_room() {
     // There is room for some of the images fft makes of these, not for all.
     let plane = image(560, 560, 1, 0.5);
     let mut moved = image(512, 512, 1, 0.5);
-    moved.set_origin([8, 8, 0]);
+    moved.set_origin([8, 8, 0]).unwrap();
     moved.set_full_window([8, 8, 0], [512, 512, 1]).unwrap();
     let mut replaced = image(16, 16, 1, 0.25);
     if !limit_memory(6 * MIB) {
@@ -144,7 +145,7 @@ fn child_unchecked_result_without_room() {
         let mut result = ImageBuf::empty().unwrap();
         assert_caught(
             algo::fft(&mut result, source, None),
-            "fft: OpenImageIO could not allocate",
+            "fft failed: OpenImageIO could not allocate",
         );
         assert!(!result.is_initialized());
     }
@@ -191,7 +192,7 @@ fn child_histogram() {
     }
     assert_caught(
         algo::histogram(&small, 0, 1 << 24, 0.0..1.0, false, None),
-        "histogram: ",
+        "histogram failed: ",
     );
     let counts = algo::histogram(&small, 0, 2, 0.0..1.0, false, None).unwrap();
     assert_eq!(counts.iter().sum::<u64>(), 16);
@@ -218,7 +219,7 @@ fn child_resize() {
     }
     assert_caught(
         algo::resize(&mut narrow, &wide, None, None, None),
-        "resize: ",
+        "resize failed: ",
     );
     algo::fill(&mut narrow, &[0.25], None).unwrap();
     assert_eq!(narrow.channel_at(3, 0, 0, Wrap::Black).unwrap(), 0.25);
@@ -243,10 +244,10 @@ type Reading = (
 #[rustfmt::skip]
 const READING: &[Reading] = &[
     // The reason comes back in the structure returned.
-    (4, "pixel statistics", |_, s, _| algo::pixel_stats(s, None).map(drop)),
+    (4, "pixel_stats", |_, s, _| algo::pixel_stats(s, None).map(drop)),
     // In the error parameter.
     (4, "histogram", |_, s, _| algo::histogram(s, 0, 2, 0.0..1.0, false, None).map(drop)),
-    (4, "is_constant_color", |_, s, _| algo::constant_color(s, 0.0, None).map(drop)),
+    (4, "constant_color", |_, s, _| algo::constant_color(s, 0.0, None).map(drop)),
     (4, "is_constant_channel", |_, s, _| algo::is_constant_channel(s, 0, 0.0, 0.0, None).map(drop)),
     (4, "is_monochrome", |_, s, _| algo::is_monochrome(s, 0.0, None).map(drop)),
     (4, "nonzero_region", |_, s, _| algo::nonzero_region(s, None).map(drop)),
@@ -260,13 +261,13 @@ const READING: &[Reading] = &[
     (1, "demosaic", |d, s, _| algo::demosaic(d, s, MosaicPattern::Bayer, "linear", "RGGB", None)),
     // On the destination.
     (4, "add", |d, s, f| algo::add(d, s, f, None)),
-    (4, "add", |d, s, _| algo::add_constant(d, s, &[1.0], None)),
+    (4, "add_constant", |d, s, _| algo::add_constant(d, s, &[1.0], None)),
     (4, "sub", |d, s, f| algo::sub(d, s, f, None)),
-    (4, "sub", |d, s, _| algo::sub_constant(d, s, &[1.0], None)),
+    (4, "sub_constant", |d, s, _| algo::sub_constant(d, s, &[1.0], None)),
     (4, "mul", |d, s, f| algo::mul(d, s, f, None)),
-    (4, "mul", |d, s, _| algo::mul_constant(d, s, &[1.0], None)),
+    (4, "mul_constant", |d, s, _| algo::mul_constant(d, s, &[1.0], None)),
     (4, "div", |d, s, f| algo::div(d, s, f, None)),
-    (4, "div", |d, s, _| algo::div_constant(d, s, &[1.0], None)),
+    (4, "div_constant", |d, s, _| algo::div_constant(d, s, &[1.0], None)),
     (4, "min", |d, s, f| algo::min(d, s, Operand::Image(f), None)),
     (4, "min", |d, s, _| algo::min(d, s, Operand::Constant(&[1.0]), None)),
     (4, "max", |d, s, f| algo::max(d, s, Operand::Image(f), None)),
@@ -290,9 +291,9 @@ const READING: &[Reading] = &[
     (4, "flip", |d, s, _| algo::flip(d, s, None)),
     (4, "flop", |d, s, _| algo::flop(d, s, None)),
     (4, "transpose", |d, s, _| algo::transpose(d, s, None)),
-    (4, "rotate90", |d, s, _| algo::rotate_90(d, s, None)),
-    (4, "rotate180", |d, s, _| algo::rotate_180(d, s, None)),
-    (4, "rotate270", |d, s, _| algo::rotate_270(d, s, None)),
+    (4, "rotate_90", |d, s, _| algo::rotate_90(d, s, None)),
+    (4, "rotate_180", |d, s, _| algo::rotate_180(d, s, None)),
+    (4, "rotate_270", |d, s, _| algo::rotate_270(d, s, None)),
     (4, "reorient", |d, s, _| algo::reorient(d, s)),
     (4, "rotate", |d, s, _| algo::rotate(d, s, 0.5, None, &Default::default(), None)),
     (4, "warp", |d, s, _| algo::warp(d, s, &IDENTITY, &Default::default(), None)),
@@ -316,9 +317,9 @@ const READING: &[Reading] = &[
     (4, "maxchan", |d, s, _| algo::maxchan(d, s, None)),
     (4, "minchan", |d, s, _| algo::minchan(d, s, None)),
     (4, "color_map", |d, s, _| algo::color_map(d, s, Some(0), 2, 1, &[0.0, 1.0], None)),
-    (4, "color_map", |d, s, _| algo::color_map_named(d, s, Some(0), "inferno", None)),
-    (4, "colour matrix transform", |d, s, _| algo::color_matrix_transform(d, s, &[1.0; 16], false, None)),
-    (4, "colorconvert", |d, s, _| algo::color_convert(d, s, "sRGB", "linear", false, None)),
+    (4, "color_map_named", |d, s, _| algo::color_map_named(d, s, Some(0), "inferno", None)),
+    (4, "color_matrix_transform", |d, s, _| algo::color_matrix_transform(d, s, &[1.0; 16], false, None)),
+    (4, "color_convert", |d, s, _| algo::color_convert(d, s, "sRGB", "linear", false, None)),
     (4, "convolve", |d, s, f| algo::convolve(d, f, s, true, None)),
     (4, "laplacian", |d, s, _| algo::laplacian(d, s, None)),
     (4, "unsharp_mask", |d, s, _| algo::unsharp_mask(d, s, "gaussian", 3.0, 1.0, 0.0, None)),
@@ -341,8 +342,8 @@ type Writing = (&'static str, fn(&mut ImageBuf) -> Result<()>);
 const WRITING: &[Writing] = &[
     ("zero", |d| algo::zero(d, None)),
     ("fill", |d| algo::fill(d, &[1.0], None)),
-    ("fill", |d| algo::fill_gradient(d, &[1.0], &[0.0], None)),
-    ("fill", |d| algo::fill_corners(d, &[1.0], &[0.0], &[1.0], &[0.0], None)),
+    ("fill_gradient", |d| algo::fill_gradient(d, &[1.0], &[0.0], None)),
+    ("fill_corners", |d| algo::fill_corners(d, &[1.0], &[0.0], &[1.0], &[0.0], None)),
     ("checker", |d| algo::checker(d, [2, 2, 1], &[1.0], &[0.0], [0; 3], None)),
     ("noise", |d| algo::noise(d, Noise::Uniform { min: 0.0, max: 1.0 }, false, 1, None)),
     ("render_point", |d| algo::render_point(d, 1, 1, &[1.0], None)),
@@ -390,26 +391,26 @@ fn child_unreadable_file() {
     for ((channels, reason, call), (dst, src)) in READING.iter().zip(&mut reading) {
         for _ in 0..2 {
             let result = call(dst, src, &floats[*channels as usize - 1]);
-            assert_caught(result, &format!("{reason}: "));
+            assert_caught(result, &format!("{reason} failed: "));
             assert!(!src.pixels_valid(), "{reason} left unread pixels");
         }
     }
     for ((reason, call), dst) in WRITING.iter().zip(&mut writing) {
         for _ in 0..2 {
-            assert_caught(call(dst), &format!("{reason}: "));
+            assert_caught(call(dst), &format!("{reason} failed: "));
             assert!(!dst.pixels_valid(), "{reason} left unread pixels");
         }
     }
     for _ in 0..2 {
         assert_caught(
             make_texture_from_buffer(TextureMode::Texture, &input, &texture, &config),
-            "make_texture: ",
+            "make_texture_from_buffer failed: ",
         );
         assert!(!input.pixels_valid(), "make_texture left unread pixels");
     }
     assert_caught(
         make_texture(TextureMode::Texture, &paths[3], &texture, &config),
-        "make_texture: ",
+        "make_texture failed: ",
     );
 
     let mut result = ImageBuf::empty().unwrap();
@@ -444,9 +445,9 @@ fn child_unreadable_large_file() {
         return;
     }
     for _ in 0..2 {
-        assert_caught(algo::pixel_stats(&source, None), "pixel statistics: ");
+        assert_caught(algo::pixel_stats(&source, None), "pixel_stats failed: ");
         assert!(!source.pixels_valid());
-        assert_caught(algo::fill(&mut destination, &[1.0], None), "fill: ");
+        assert_caught(algo::fill(&mut destination, &[1.0], None), "fill failed: ");
         assert!(!destination.pixels_valid());
     }
 }
@@ -495,7 +496,7 @@ fn child_long_names() {
             algo::ocio_named_transform(&mut result, &small, &name, &options, None),
         ),
         (
-            "make_texture: ",
+            "make_texture_from_buffer failed: ",
             make_texture_from_buffer(TextureMode::Texture, &small, path, &config),
         ),
     ];

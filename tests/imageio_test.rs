@@ -70,7 +70,9 @@ fn test_safe_imageinput_opens_png() -> Result<()> {
     assert_eq!(spec.channel_count(), 4);
     assert_eq!(spec.channel_names(), ["R", "G", "B", "A"]);
     assert_eq!(spec.alpha_channel(), Some(3));
-    input.set_threads(2);
+    input.set_threads(2)?;
+    assert_eq!(input.threads(), 2);
+    assert!(input.set_threads(u32::MAX).is_err());
     assert_eq!(input.threads(), 2);
 
     Ok(())
@@ -113,7 +115,8 @@ fn safe_imageinput_rejects_wrong_buffer_without_writing() -> Result<()> {
         error,
         Error::BufferLength {
             expected: 1_024,
-            actual: 1_023
+            actual: 1_023,
+            ..
         }
     ));
     assert!(storage.iter().all(|&value| value == sentinel));
@@ -125,7 +128,8 @@ fn safe_imageinput_rejects_wrong_buffer_without_writing() -> Result<()> {
         error,
         Error::BufferLength {
             expected: 1_024,
-            actual: 1_025
+            actual: 1_025,
+            ..
         }
     ));
     assert!(storage.iter().all(|&value| value == sentinel));

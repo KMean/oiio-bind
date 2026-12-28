@@ -29,13 +29,13 @@ fn oiio_3_1_typedesc_variants_round_trip() {
         0,
     );
     assert_eq!(
-        typedesc::typedesc_basetype(&hash) as u8,
-        BaseType::UStringHash as u8
+        BaseType::try_from(typedesc::typedesc_basetype(&hash)),
+        Ok(BaseType::UStringHash)
     );
 
     let bounds = typedesc::typedesc_new(BaseType::Float32, Aggregate::Vec2, VecSemantics::Box, 0);
     assert_eq!(
-        typedesc::typedesc_vecsemantics(&bounds) as u8,
-        VecSemantics::Box as u8
+        VecSemantics::try_from(typedesc::typedesc_vecsemantics(&bounds)),
+        Ok(VecSemantics::Box)
     );
 }

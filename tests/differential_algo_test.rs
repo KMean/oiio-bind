@@ -53,11 +53,14 @@ fn safe_input() -> ImageBuf {
 fn raw_input() -> cxx::UniquePtr<sysbuf::ImageBuf> {
     let float = typedesc_from_basetype_arraylen(BaseType::Float32, 0);
     let spec = sysio::imagespec_new(WIDTH, HEIGHT, CHANNELS, float);
-    let mut buffer = sysbuf::imagebuf_new_from_spec(spec.as_ref().unwrap(), InitializePixels::Yes);
+    // SAFETY: the spec is a plain one whose pixels fit in memory.
+    let mut buffer =
+        unsafe { sysbuf::imagebuf_new_from_spec(spec.as_ref().unwrap(), InitializePixels::Yes) };
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             let pixel: Vec<f32> = (0..CHANNELS).map(|c| value_at(x, y, c)).collect();
-            sysbuf::imagebuf_setpixel(buffer.pin_mut(), x, y, 0, &pixel);
+            // SAFETY: the image is flat and holds numbers.
+            unsafe { sysbuf::imagebuf_setpixel(buffer.pin_mut(), x, y, 0, &pixel) };
         }
     }
     buffer
@@ -82,14 +85,17 @@ fn assert_bit_identical(operation: &str, safe: &ImageBuf, raw: &cxx::UniquePtr<s
         for x in window.x() {
             for channel in 0..spec.channel_count() {
                 let ours = safe.channel_at(x, y, channel, oiio::Wrap::Black).unwrap();
-                let theirs = sysbuf::imagebuf_getchannel(
-                    raw_ref,
-                    x,
-                    y,
-                    0,
-                    channel as i32,
-                    WrapMode::WrapBlack,
-                );
+                // SAFETY: the image is flat and holds numbers.
+                let theirs = unsafe {
+                    sysbuf::imagebuf_getchannel(
+                        raw_ref,
+                        x,
+                        y,
+                        0,
+                        channel as i32,
+                        WrapMode::WrapBlack,
+                    )
+                };
                 assert_eq!(
                     ours.to_bits(),
                     theirs.to_bits(),
