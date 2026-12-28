@@ -78,7 +78,8 @@ impl DeepImage {
     /// Build an empty deep image matching a specification.
     ///
     /// The specification must be marked deep, and describes the size and the
-    /// channels. Every pixel starts with no samples; give them some with
+    /// channels, which hold any format but [`PixelFormat::F64`]. Every pixel
+    /// starts with no samples; give them some with
     /// [`DeepImage::set_sample_count`], then fill them in with
     /// [`DeepImage::set_value`].
     ///
@@ -104,40 +105,31 @@ impl DeepImage {
     /// ```
     pub fn new(spec: &ImageSpec) -> Result<Self> {
         if !spec.is_deep() {
-            return Err(Error::InvalidImageSpec(
-                "a deep image needs a specification marked deep; see ImageSpec::as_deep".to_owned(),
+            return Err(Error::image_spec(
+                "a deep image needs a specification marked deep; see ImageSpec::as_deep",
             ));
         }
 
-        // DeepData::init indexes its per-pixel sample vectors with an int, so a
-        // pixel count past i32::MAX truncates to a negative one and the resize
-        // below throws. This is the same cap ImageBuf::new applies to a deep
-        // spec; DeepImage was the other half of it.
-        let pixels = spec.pixel_count()?;
-        if pixels > i32::MAX as usize {
-            return Err(Error::InvalidImageSpec(format!(
-                "a deep image is limited to {} pixels, and this spec has {pixels}",
-                i32::MAX
-            )));
-        }
+        spec.require_deep_storage()?;
 
         let native_spec = spec.to_sys()?;
         let Some(native_spec) = native_spec.as_ref() else {
-            return Err(Error::InvalidImageSpec(
-                "OpenImageIO could not allocate an image specification".to_owned(),
+            return Err(Error::out_of_memory(
+                "DeepImage::new",
+                "OpenImageIO could not allocate an image specification",
             ));
         };
 
         let mut inner = sys::deepdata::deepdata_default();
         let Some(pinned) = inner.as_mut() else {
-            return Err(Error::operation(
-                "create deep image",
-                "OpenImageIO could not allocate deep data".to_owned(),
+            return Err(Error::out_of_memory(
+                "DeepImage::new",
+                "OpenImageIO could not allocate deep data",
             ));
         };
         let mut error = String::new();
         if !sys::deepdata::deepdata_init_from_spec(pinned, native_spec, &mut error) {
-            return Err(Error::operation("create deep image", error));
+            return Err(Error::operation("DeepImage::new", error));
         }
 
         Self::from_parts(inner, spec)
@@ -158,11 +150,11 @@ impl DeepImage {
     /// to grow them.
     pub fn set_sample_count(&mut self, x: i32, y: i32, count: u32) -> Result<()> {
         let pixel = self.pixel_index(x, y)?;
-        let count = i32::try_from(count)
-            .map_err(|_| Error::InvalidRoi("sample count exceeds i32::MAX".to_owned()))?;
+        let count =
+            i32::try_from(count).map_err(|_| Error::argument("count", "exceeds i32::MAX"))?;
         let mut error = String::new();
         if !sys::deepdata::deepdata_set_samples(self.inner_mut(), pixel, count, &mut error) {
-            return Err(Error::operation("set deep sample count", error));
+            return Err(Error::operation("set_sample_count", error));
         }
         Ok(())
     }
@@ -190,7 +182,7 @@ impl DeepImage {
             value,
             &mut error,
         ) {
-            return Err(Error::operation("set deep value", error));
+            return Err(Error::operation("set_value", error));
         }
         Ok(())
     }
@@ -214,7 +206,7 @@ impl DeepImage {
             value,
             &mut error,
         ) {
-            return Err(Error::operation("set deep value", error));
+            return Err(Error::operation("set_value_uint", error));
         }
         Ok(())
     }
@@ -226,9 +218,10 @@ impl DeepImage {
     /// through `alloca`, which no error path can survive.
     pub fn sort_samples(&mut self, x: i32, y: i32) -> Result<()> {
         let pixel = self.pixel_index(x, y)?;
-        self.require_z("sort deep samples")?;
-        self.require_stack_scratch("sort deep samples", self.samples_at(pixel))?;
-        sys::deepdata::deepdata_sort(self.inner_mut(), pixel);
+        self.require_z("sort_samples")?;
+        self.require_stack_scratch("sort_samples", self.samples_at(pixel))?;
+        // SAFETY: `require_stack_scratch` bounds the samples.
+        unsafe { sys::deepdata::deepdata_sort(self.inner_mut(), pixel) };
         Ok(())
     }
 
@@ -239,7 +232,7 @@ impl DeepImage {
     /// combine by another layer's alpha, as [`DeepImage::split_samples`]
     /// describes.
     pub fn merge_overlap_samples(&mut self, x: i32, y: i32) -> Result<()> {
-        const OPERATION: &str = "merge overlapping samples";
+        const OPERATION: &str = "merge_overlap_samples";
         let pixel = self.pixel_index(x, y)?;
         self.require_z(OPERATION)?;
         self.require_layer_alphas(OPERATION, self, pixel, Touched::ExactOverlaps, 0.0)?;
@@ -283,22 +276,18 @@ impl DeepImage {
         src_x: i32,
         src_y: i32,
     ) -> Result<()> {
-        const OPERATION: &str = "merge deep pixels";
+        const OPERATION: &str = "merge_pixel_from";
         let pixel = self.pixel_index(x, y)?;
         let src_pixel = src.pixel_index(src_x, src_y)?;
         self.require_z(OPERATION)?;
         if src.z_channel().is_none() {
-            return Err(Error::operation(
-                OPERATION,
-                "the source has no Z channel".to_owned(),
-            ));
+            return Err(Error::misuse(OPERATION, "the source has no Z channel"));
         }
         if !sys::deepdata::deepdata_same_channeltypes(self.inner(), src.inner()) {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
                 "the images disagree on channel types; merging reads the source's \
-                 samples with this image's layout"
-                    .to_owned(),
+                 samples with this image's layout",
             ));
         }
         // The merge concatenates both pixels, splits every sample at every
@@ -325,21 +314,24 @@ impl DeepImage {
             src_pixel,
         );
         if !conflict.is_empty() {
-            return Err(Error::operation(OPERATION, conflict));
+            return Err(Error::misuse(OPERATION, conflict));
         }
         // The 3.1 series takes the source pixel as an int (widened to
         // int64 upstream only after 3.1); the crate's pixel cap keeps every
         // index within it.
         let src_pixel = i32::try_from(src_pixel)
-            .map_err(|_| Error::InvalidRoi("source pixel index exceeds i32::MAX".to_owned()))?;
+            .map_err(|_| Error::argument("source_pixel", "exceeds i32::MAX"))?;
         let mut error = String::new();
-        if !sys::deepdata::deepdata_merge_deep_pixels(
-            self.inner_mut(),
-            pixel,
-            src.inner(),
-            src_pixel,
-            &mut error,
-        ) {
+        // SAFETY: `require_stack_scratch` bounds the samples of both pixels.
+        if !unsafe {
+            sys::deepdata::deepdata_merge_deep_pixels(
+                self.inner_mut(),
+                pixel,
+                src.inner(),
+                src_pixel,
+                &mut error,
+            )
+        } {
             return Err(Error::operation(OPERATION, error));
         }
         Ok(())
@@ -356,7 +348,7 @@ impl DeepImage {
     pub fn opaque_depth(&self, x: i32, y: i32) -> Result<Option<f32>> {
         let pixel = self.pixel_index(x, y)?;
         if sys::deepdata::deepdata_opaque_z_depends_on_order(self.inner(), pixel) {
-            return Err(unsorted("opaque depth"));
+            return Err(unsorted("opaque_depth"));
         }
         let depth = sys::deepdata::deepdata_opaque_z(self.inner(), pixel);
         Ok((depth != f32::MAX).then_some(depth))
@@ -370,12 +362,12 @@ impl DeepImage {
     /// v3.2.3.0), so a pixel whose kept samples would change by sorting is
     /// refused; sort it first with [`DeepImage::sort_samples`].
     pub fn occlusion_cull_samples(&mut self, x: i32, y: i32) -> Result<()> {
-        const OPERATION: &str = "occlusion cull";
+        const OPERATION: &str = "occlusion_cull_samples";
         let pixel = self.pixel_index(x, y)?;
         if sys::deepdata::deepdata_a_channel(self.inner()) < 0 {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
-                "the image has no alpha channel to test opacity with".to_owned(),
+                "the image has no alpha channel to test opacity with",
             ));
         }
         if sys::deepdata::deepdata_occlusion_cull_depends_on_order(self.inner(), pixel) {
@@ -400,13 +392,7 @@ impl DeepImage {
     /// gives OpenImageIO a pairing it gets right.
     pub fn split_samples(&mut self, x: i32, y: i32, depth: f32) -> Result<bool> {
         let pixel = self.pixel_index(x, y)?;
-        self.require_layer_alphas(
-            "split deep samples",
-            self,
-            pixel,
-            Touched::SpanningDepth,
-            depth,
-        )?;
+        self.require_layer_alphas("split_samples", self, pixel, Touched::SpanningDepth, depth)?;
         self.reserve_split(pixel, depth)?;
         Ok(sys::deepdata::deepdata_split(
             self.inner_mut(),
@@ -440,7 +426,7 @@ impl DeepImage {
             samples.saturating_add(spanning as i32),
             &mut error,
         ) {
-            return Err(Error::operation("split deep samples", error));
+            return Err(Error::operation("split_samples", error));
         }
         Ok(())
     }
@@ -465,7 +451,7 @@ impl DeepImage {
         if conflict.is_empty() {
             Ok(())
         } else {
-            Err(Error::operation(operation, conflict))
+            Err(Error::misuse(operation, conflict))
         }
     }
 
@@ -475,10 +461,7 @@ impl DeepImage {
 
     fn require_z(&self, operation: &'static str) -> Result<()> {
         if self.z_channel().is_none() {
-            return Err(Error::operation(
-                operation,
-                "the image has no Z channel".to_owned(),
-            ));
+            return Err(Error::misuse(operation, "the image has no Z channel"));
         }
         Ok(())
     }
@@ -502,9 +485,9 @@ impl DeepImage {
         spec: &ImageSpec,
     ) -> Result<Self> {
         if inner.is_null() {
-            return Err(Error::operation(
-                "read deep image",
-                "OpenImageIO returned no deep data".to_owned(),
+            return Err(Error::out_of_memory(
+                "read_deep_image",
+                "OpenImageIO returned no deep data",
             ));
         }
 
@@ -638,22 +621,26 @@ impl DeepImage {
     fn address(&self, x: i32, y: i32, channel: u32, sample: u32) -> Result<(i64, i32, i32)> {
         let pixel = self.pixel_index(x, y)?;
         if channel as usize >= self.channels.len() {
-            return Err(Error::InvalidRoi(format!(
-                "channel {channel} is outside the image's {} channels",
-                self.channels.len()
-            )));
+            return Err(Error::argument(
+                "channel",
+                format!(
+                    "{channel} is outside the image's {} channels",
+                    self.channels.len()
+                ),
+            ));
         }
         let count = sys::deepdata::deepdata_samples(self.inner(), pixel).max(0) as u32;
         if sample >= count {
-            return Err(Error::InvalidRoi(format!(
-                "sample {sample} is outside the {count} samples at ({x}, {y})"
-            )));
+            return Err(Error::argument(
+                "sample",
+                format!("{sample} is outside the {count} samples at ({x}, {y})"),
+            ));
         }
 
-        let channel = i32::try_from(channel)
-            .map_err(|_| Error::InvalidRoi("channel index exceeds i32::MAX".to_owned()))?;
-        let sample = i32::try_from(sample)
-            .map_err(|_| Error::InvalidRoi("sample index exceeds i32::MAX".to_owned()))?;
+        let channel =
+            i32::try_from(channel).map_err(|_| Error::argument("channel", "exceeds i32::MAX"))?;
+        let sample =
+            i32::try_from(sample).map_err(|_| Error::argument("sample", "exceeds i32::MAX"))?;
         Ok((pixel, channel, sample))
     }
 
@@ -684,11 +671,10 @@ enum Touched {
 }
 
 fn unsorted(operation: &'static str) -> Error {
-    Error::operation(
+    Error::misuse(
         operation,
         "this pixel's samples are not sorted by depth, and the answer depends \
-         on their order; sort them first with DeepImage::sort_samples"
-            .to_owned(),
+         on their order; sort them first with DeepImage::sort_samples",
     )
 }
 
@@ -706,7 +692,7 @@ pub(crate) fn require_stack_scratch(
     let bytes = samples.saturating_mul(sample_bytes.saturating_add(4));
     const SCRATCH_LIMIT: u64 = 256 * 1024;
     if bytes > SCRATCH_LIMIT {
-        return Err(Error::operation(
+        return Err(Error::refused(
             operation,
             format!(
                 "this pixel's samples need {bytes} bytes of per-call stack \

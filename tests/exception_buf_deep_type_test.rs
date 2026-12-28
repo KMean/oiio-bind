@@ -379,17 +379,19 @@ fn deep_destinations(headroom: usize) {
     let flat = ImageBuf::new(&ImageSpec::new(4096, 4096, 1, PixelFormat::U8).unwrap()).unwrap();
     type Call = fn(&mut ImageBuf, &ImageBuf, &ImageBuf) -> Result<()>;
     let calls: [(&str, Call); 7] = [
-        ("paste: ", |d, s, _| algo::paste(d, [0, 0, 0], 0, s, None)),
-        ("copy: ", |d, s, _| algo::copy(d, s, None, None)),
-        ("crop: ", |d, s, _| algo::crop(d, s, None)),
-        ("deep_merge: ", |d, s, _| {
+        ("paste failed: ", |d, s, _| {
+            algo::paste(d, [0, 0, 0], 0, s, None)
+        }),
+        ("copy failed: ", |d, s, _| algo::copy(d, s, None, None)),
+        ("crop failed: ", |d, s, _| algo::crop(d, s, None)),
+        ("deep_merge failed: ", |d, s, _| {
             algo::deep_merge(d, s, s, false, None)
         }),
-        ("deep_holdout: ", |d, s, _| {
+        ("deep_holdout failed: ", |d, s, _| {
             algo::deep_holdout(d, s, s, None)
         }),
-        ("deepen: ", |d, s, _| algo::deepen(d, s, 1.0, None)),
-        ("deepen: ", |d, _, f| algo::deepen(d, f, 1.0, None)),
+        ("deepen failed: ", |d, s, _| algo::deepen(d, s, 1.0, None)),
+        ("deepen failed: ", |d, _, f| algo::deepen(d, f, 1.0, None)),
     ];
     let mut results: Vec<ImageBuf> = calls.iter().map(|_| ImageBuf::empty().unwrap()).collect();
     // Crop drops the image its destination has before it makes the new one.
@@ -485,7 +487,7 @@ fn unreadable_deep_file(deep: DeepImage, spec: &ImageSpec, core: bool, headroom:
     assert_eq!(counted.deep_sample_count(1, 1), 0);
     assert!(!counted.pixels_valid());
     let error = algo::flatten(&mut result, &flattened, None).unwrap_err();
-    assert!(error.to_string().contains("flatten: "), "{error}");
+    assert!(error.to_string().contains("flatten failed: "), "{error}");
     let error = sorted.sort_deep_samples(1, 1).unwrap_err();
     assert!(error.to_string().contains("alloc"), "{error}");
     let error = read.read().unwrap_err();
@@ -585,7 +587,8 @@ fn child_copy_pixels() {
     };
     let bytes = typedesc_from_basetype_arraylen(BaseType::UInt8, 0);
     let spec = oiio_sys::imageio::imagespec_new(4096, 4096, 4, bytes);
-    let mut destination = imagebuf_new_from_spec(&spec, InitializePixels::Yes);
+    // SAFETY: the spec is a plain one whose pixels fit in memory.
+    let mut destination = unsafe { imagebuf_new_from_spec(&spec, InitializePixels::Yes) };
     if !limit_memory(96 * MIB) {
         return;
     }
@@ -594,7 +597,8 @@ fn child_copy_pixels() {
     assert!(message.contains("copy pixels: "), "{message:?}");
     assert!(!imagebuf_pixels_valid(&source));
     assert!(imagebuf_pixels_valid(&destination));
-    let value = imagebuf_getchannel(&destination, 5, 5, 0, 1, WrapMode::WrapBlack);
+    // SAFETY: the image is flat and holds numbers.
+    let value = unsafe { imagebuf_getchannel(&destination, 5, 5, 0, 1, WrapMode::WrapBlack) };
     assert_eq!(value, 0.0);
 }
 

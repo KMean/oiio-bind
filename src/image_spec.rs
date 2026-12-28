@@ -42,16 +42,17 @@ impl ImageSpec {
         let height_i32 = dimension("height", height)?;
         let channels_i32 = dimension("channel count", channels)?;
         if width == 0 || height == 0 || channels == 0 {
-            return Err(Error::InvalidImageSpec(
-                "width, height, and channel count must be non-zero".to_owned(),
+            return Err(Error::image_spec(
+                "width, height, and channel count must be non-zero",
             ));
         }
 
         let spec =
             sys::imageio::imagespec_new(width_i32, height_i32, channels_i32, format.to_sys());
         let spec = spec.as_ref().ok_or_else(|| {
-            Error::InvalidImageSpec(
-                "OpenImageIO could not allocate an image specification".to_owned(),
+            Error::out_of_memory(
+                "new",
+                "OpenImageIO could not allocate an image specification",
             )
         })?;
         Self::from_sys(spec)
@@ -84,11 +85,14 @@ impl ImageSpec {
     pub fn with_channel_formats(mut self, formats: Option<Vec<PixelFormat>>) -> Result<Self> {
         if let Some(formats) = &formats {
             if formats.len() != self.channels as usize {
-                return Err(Error::InvalidImageSpec(format!(
-                    "expected {} per-channel formats, got {}",
-                    self.channels,
-                    formats.len()
-                )));
+                return Err(Error::argument(
+                    "formats",
+                    format!(
+                        "expected {} per-channel formats, got {}",
+                        self.channels,
+                        formats.len()
+                    ),
+                ));
             }
         }
         self.channel_formats = formats;
@@ -117,7 +121,7 @@ impl ImageSpec {
     /// Set the depth of a volumetric image.
     pub fn with_depth(mut self, depth: u32) -> Result<Self> {
         if depth == 0 {
-            return Err(Error::InvalidImageSpec("depth must be non-zero".to_owned()));
+            return Err(Error::argument("depth", "depth must be non-zero"));
         }
         dimension("depth", depth)?;
         self.depth = depth;
@@ -166,11 +170,14 @@ impl ImageSpec {
     {
         let names: Vec<String> = names.into_iter().map(Into::into).collect();
         if names.len() != self.channels as usize {
-            return Err(Error::InvalidImageSpec(format!(
-                "expected {} channel names, got {}",
-                self.channels,
-                names.len()
-            )));
+            return Err(Error::argument(
+                "names",
+                format!(
+                    "expected {} channel names, got {}",
+                    self.channels,
+                    names.len()
+                ),
+            ));
         }
         self.channel_names = names;
         Ok(self)
@@ -257,6 +264,31 @@ impl ImageSpec {
         element_count([self.width, self.height, self.depth, self.channels])
     }
 
+    /// Refuse a deep specification OpenImageIO cannot hold samples for.
+    ///
+    /// Its deep storage indexes pixels with an `int`, and converts samples of
+    /// every type but `double`: a value stored in one is dropped, and reads
+    /// back as zero.
+    pub(crate) fn require_deep_storage(&self) -> Result<()> {
+        let pixels = self.pixel_count()?;
+        if pixels > i32::MAX as usize {
+            return Err(Error::image_spec(format!(
+                "a deep image is limited to {} pixels, and this spec has {pixels}",
+                i32::MAX
+            )));
+        }
+        let doubles = match &self.channel_formats {
+            Some(formats) => formats.contains(&PixelFormat::F64),
+            None => self.format == PixelFormat::F64,
+        };
+        if doubles {
+            return Err(Error::image_spec(
+                "a deep image cannot hold F64 samples; use F32",
+            ));
+        }
+        Ok(())
+    }
+
     /// Number of pixels in the data window, across all channels.
     pub fn pixel_count(&self) -> Result<usize> {
         element_count([self.width, self.height, self.depth, 1])
@@ -340,14 +372,14 @@ impl ImageSpec {
                 .channel_format(index)
                 .expect("index ranges over the channel count");
             let Some(size) = format.byte_size() else {
-                return Err(Error::InvalidImageSpec(format!(
+                return Err(Error::image_spec(format!(
                     "channel {index} has a storage format this crate does not \
                      model, so its size cannot be known"
                 )));
             };
             total = total
                 .checked_add(size)
-                .ok_or_else(|| Error::InvalidImageSpec("pixel size overflows".to_owned()))?;
+                .ok_or_else(|| Error::image_spec("pixel size overflows"))?;
         }
         Ok(total)
     }
@@ -377,8 +409,9 @@ impl ImageSpec {
         let channels = positive("channel count", sys::imageio::imagespec_nchannels(spec))?;
         let names = sys::imageio::imagespec_channel_names(spec);
         let Some(names) = names.as_ref() else {
-            return Err(Error::InvalidImageSpec(
-                "OpenImageIO could not copy the channel names".to_owned(),
+            return Err(Error::out_of_memory(
+                "from_sys",
+                "OpenImageIO could not copy the channel names",
             ));
         };
         let channel_names = names
@@ -403,11 +436,14 @@ impl ImageSpec {
         let channel_formats = if native_channel_formats.is_empty() {
             None
         } else if native_channel_formats.len() != channels as usize {
-            return Err(Error::InvalidImageSpec(format!(
-                "the image reports {} per-channel formats for {} channels",
-                native_channel_formats.len(),
-                channels
-            )));
+            return Err(Error::decoding(
+                "image_spec",
+                format!(
+                    "the image reports {} per-channel formats for {} channels",
+                    native_channel_formats.len(),
+                    channels
+                ),
+            ));
         } else {
             Some(
                 native_channel_formats
@@ -456,12 +492,12 @@ impl ImageSpec {
     /// first if a partial write is wanted.
     pub(crate) fn to_sys(&self) -> Result<cxx::UniquePtr<sys::imageio::ImageSpec>> {
         if self.format == PixelFormat::Other {
-            return Err(Error::InvalidImageSpec(
-                "a writable specification needs a concrete pixel format".to_owned(),
+            return Err(Error::image_spec(
+                "a writable specification needs a concrete pixel format",
             ));
         }
         if self.channel_names.len() != self.channels as usize {
-            return Err(Error::InvalidImageSpec(format!(
+            return Err(Error::image_spec(format!(
                 "expected {} channel names, got {}",
                 self.channels,
                 self.channel_names.len()
@@ -469,7 +505,7 @@ impl ImageSpec {
         }
         if let Some(formats) = &self.channel_formats {
             if formats.len() != self.channels as usize {
-                return Err(Error::InvalidImageSpec(format!(
+                return Err(Error::image_spec(format!(
                     "expected {} per-channel formats, got {}",
                     self.channels,
                     formats.len()
@@ -479,8 +515,8 @@ impl ImageSpec {
             // zero, collapsing the writer's per-channel byte offsets into
             // overlapping writes.
             if formats.contains(&PixelFormat::Other) {
-                return Err(Error::InvalidImageSpec(
-                    "a writable specification needs concrete per-channel formats".to_owned(),
+                return Err(Error::image_spec(
+                    "a writable specification needs concrete per-channel formats",
                 ));
             }
         }
@@ -502,8 +538,9 @@ impl ImageSpec {
             self.format.to_sys(),
         );
         let Some(mut pinned) = spec.as_mut() else {
-            return Err(Error::InvalidImageSpec(
-                "OpenImageIO could not allocate an image specification".to_owned(),
+            return Err(Error::out_of_memory(
+                "to_sys",
+                "OpenImageIO could not allocate an image specification",
             ));
         };
 
@@ -551,9 +588,10 @@ impl ImageSpec {
             value.write(pinned.as_mut(), name)?;
             // OpenImageIO drops an attribute without a name.
             if !name.is_empty() && !sys::imageio::imagespec_has_attribute(&pinned, name) {
-                return Err(Error::InvalidImageSpec(format!(
-                    "OpenImageIO could not store the attribute {name:?}"
-                )));
+                return Err(Error::out_of_memory(
+                    "to_sys",
+                    format!("OpenImageIO could not store the attribute {name:?}"),
+                ));
             }
         }
 
@@ -568,20 +606,25 @@ impl ImageSpec {
         });
         let formats = self.channel_formats.as_ref().map_or(0, Vec::len);
         if !names_stored || sys::imageio::imagespec_channelformats(&pinned).len() != formats {
-            return Err(Error::InvalidImageSpec(
-                "OpenImageIO could not store the channel names and formats".to_owned(),
+            return Err(Error::out_of_memory(
+                "to_sys",
+                "OpenImageIO could not store the channel names and formats",
             ));
         }
 
         Ok(spec)
     }
 
-    fn validate_channel_index(&self, name: &str, index: Option<u32>) -> Result<Option<u32>> {
+    fn validate_channel_index(
+        &self,
+        name: &'static str,
+        index: Option<u32>,
+    ) -> Result<Option<u32>> {
         match index {
-            Some(index) if index >= self.channels => Err(Error::InvalidImageSpec(format!(
-                "{name} index {index} is outside the image's {} channels",
-                self.channels
-            ))),
+            Some(index) if index >= self.channels => Err(Error::argument(
+                name,
+                format!("{index} is outside the image's {} channels", self.channels),
+            )),
             other => Ok(other),
         }
     }
@@ -625,25 +668,26 @@ pub(crate) fn element_count<const N: usize>(dimensions: [u32; N]) -> Result<usiz
 
 fn positive(name: &str, value: i32) -> Result<u32> {
     if value <= 0 {
-        return Err(Error::InvalidImageSpec(format!(
-            "{name} must be positive, got {value}"
-        )));
+        return Err(Error::decoding(
+            "image_spec",
+            format!("{name} must be positive, got {value}"),
+        ));
     }
     Ok(value as u32)
 }
 
 fn nonnegative(name: &str, value: i32) -> Result<u32> {
     if value < 0 {
-        return Err(Error::InvalidImageSpec(format!(
-            "{name} must be non-negative, got {value}"
-        )));
+        return Err(Error::decoding(
+            "image_spec",
+            format!("{name} must be non-negative, got {value}"),
+        ));
     }
     Ok(value as u32)
 }
 
 fn dimension(name: &str, value: u32) -> Result<i32> {
-    i32::try_from(value)
-        .map_err(|_| Error::InvalidImageSpec(format!("{name} {value} exceeds i32::MAX")))
+    i32::try_from(value).map_err(|_| Error::image_spec(format!("{name} {value} exceeds i32::MAX")))
 }
 
 /// Check that a window's end is representable on every axis.
@@ -658,7 +702,7 @@ fn dimension(name: &str, value: u32) -> Result<i32> {
 pub(crate) fn window_end(name: &str, origin: [i32; 3], size: [u32; 3]) -> Result<()> {
     for ((axis, origin), size) in ["x", "y", "z"].into_iter().zip(origin).zip(size) {
         if i64::from(origin) + i64::from(size) > i64::from(i32::MAX) {
-            return Err(Error::InvalidImageSpec(format!(
+            return Err(Error::image_spec(format!(
                 "the {name} ends past i32::MAX on {axis}: origin {origin} plus size {size}"
             )));
         }
@@ -669,8 +713,9 @@ pub(crate) fn window_end(name: &str, origin: [i32; 3], size: [u32; 3]) -> Result
 fn optional_channel_index(index: Option<u32>) -> Result<i32> {
     match index {
         None => Ok(-1),
-        Some(index) => i32::try_from(index)
-            .map_err(|_| Error::InvalidImageSpec("channel index exceeds i32::MAX".to_owned())),
+        Some(index) => {
+            i32::try_from(index).map_err(|_| Error::image_spec("channel index exceeds i32::MAX"))
+        }
     }
 }
 
@@ -770,7 +815,7 @@ mod tests {
             .is_ok());
         for origin in [[i32::MAX - 7, 0, 0], [0, i32::MAX - 3, 0], [0, 0, i32::MAX]] {
             let error = full(origin).expect_err("an end past i32::MAX");
-            assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+            assert!(matches!(error, Error::InvalidImageSpec { .. }), "{error}");
             assert!(error.to_string().contains("display window"), "{error}");
         }
         assert!(full([i32::MIN; 3]).unwrap().to_sys().is_ok());
@@ -805,6 +850,6 @@ mod tests {
         let spec = ImageSpec::new(4, 4, 1, PixelFormat::U8)
             .unwrap()
             .with_format(PixelFormat::Other);
-        assert!(matches!(spec.to_sys(), Err(Error::InvalidImageSpec(_))));
+        assert!(matches!(spec.to_sys(), Err(Error::InvalidImageSpec { .. })));
     }
 }

@@ -18,6 +18,7 @@ unsafe impl cxx::ExternType for ROI {
     type Kind = cxx::kind::Trivial;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum OpenMode {
     Create,
@@ -317,7 +318,11 @@ mod ffi {
             error: &mut String,
         ) -> bool;
 
-        pub fn imageinput_read_native_deep_scanlines(
+        /// # Safety
+        ///
+        /// The level must exist and be deep, and the region and the channels must
+        /// lie within it.
+        pub unsafe fn imageinput_read_native_deep_scanlines(
             imageinput: Pin<&mut ImageInput>,
             subimage: i32,
             miplevel: i32,
@@ -330,7 +335,11 @@ mod ffi {
             error: &mut String,
         ) -> bool;
         #[allow(clippy::too_many_arguments)]
-        pub fn imageinput_read_native_deep_tiles(
+        /// # Safety
+        ///
+        /// The level must exist and be deep, and the region and the channels must
+        /// lie within it and follow its tile grid.
+        pub unsafe fn imageinput_read_native_deep_tiles(
             imageinput: Pin<&mut ImageInput>,
             subimage: i32,
             miplevel: i32,
@@ -345,7 +354,10 @@ mod ffi {
             data: Pin<&mut DeepData>,
             error: &mut String,
         ) -> bool;
-        pub fn imageinput_read_native_deep_image(
+        /// # Safety
+        ///
+        /// The level must exist and be deep.
+        pub unsafe fn imageinput_read_native_deep_image(
             imageinput: Pin<&mut ImageInput>,
             subimage: i32,
             miplevel: i32,
@@ -438,7 +450,11 @@ mod ffi {
 
         pub fn imageoutput_supports(imageoutput: &ImageOutput, feature: &str) -> i32;
 
-        pub fn imageoutput_open(
+        /// # Safety
+        ///
+        /// `newspec` must be consistent: positive sizes, one name for each channel, and
+        /// either no channel formats or one for each channel.
+        pub unsafe fn imageoutput_open(
             imageoutput: Pin<&mut ImageOutput>,
             filename: &str,
             newspec: &ImageSpec,
@@ -454,7 +470,11 @@ mod ffi {
             specs: *const ImageSpec,
         ) -> bool;
 
-        pub fn imageoutput_open_specs(
+        /// # Safety
+        ///
+        /// Every spec must be consistent: positive sizes, one name for each channel,
+        /// and either no channel formats or one for each channel.
+        pub unsafe fn imageoutput_open_specs(
             imageoutput: Pin<&mut ImageOutput>,
             filename: &str,
             specs: &CxxVector<ImageSpec>,
@@ -577,7 +597,12 @@ mod ffi {
             data: &[u8],
         ) -> bool;
 
-        pub fn imageoutput_write_deep_scanlines(
+        /// # Safety
+        ///
+        /// The writer must be open with a deep spec, and `data` must hold the
+        /// channels of that spec and the pixels of these rows, which must lie within
+        /// the image.
+        pub unsafe fn imageoutput_write_deep_scanlines(
             imageoutput: Pin<&mut ImageOutput>,
             ybegin: i32,
             yend: i32,
@@ -585,7 +610,12 @@ mod ffi {
             data: &DeepData,
         ) -> bool;
 
-        pub fn imageoutput_write_deep_tiles(
+        /// # Safety
+        ///
+        /// The writer must be open with a deep spec, and `data` must hold the
+        /// channels of that spec and the pixels of this region, which must lie
+        /// within the image and follow its tile grid.
+        pub unsafe fn imageoutput_write_deep_tiles(
             imageoutput: Pin<&mut ImageOutput>,
             xbegin: i32,
             xend: i32,
@@ -596,7 +626,11 @@ mod ffi {
             data: &DeepData,
         ) -> bool;
 
-        pub fn imageoutput_write_deep_image(
+        /// # Safety
+        ///
+        /// The writer must be open with a deep spec, and `data` must hold the
+        /// channels and the pixels of that spec.
+        pub unsafe fn imageoutput_write_deep_image(
             imageoutput: Pin<&mut ImageOutput>,
             data: &DeepData,
         ) -> bool;

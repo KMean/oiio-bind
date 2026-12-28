@@ -140,7 +140,8 @@ fn safe_imagecache_rejects_buffers_channels_and_indices_before_reading() -> Resu
         error,
         Error::BufferLength {
             expected: 1_024,
-            actual: 1_023
+            actual: 1_023,
+            ..
         }
     ));
     assert!(storage.iter().all(|&value| value == sentinel));
@@ -149,12 +150,15 @@ fn safe_imagecache_rejects_buffers_channels_and_indices_before_reading() -> Resu
     let error = cache
         .get_pixels_into(&path, invalid_channels, &mut [0_u16; 2])
         .expect_err("out-of-range channels must fail");
-    assert!(matches!(error, Error::InvalidRoi(_)));
+    assert!(matches!(error, Error::InvalidRoi { .. }));
 
     let error = cache
         .image_spec_at(&path, u32::MAX, 0)
         .expect_err("indices larger than i32 must fail");
-    assert!(matches!(error, Error::InvalidImageSpec(_)));
+    assert!(matches!(
+        error,
+        Error::InvalidArgument { name: "level", .. }
+    ));
     Ok(())
 }
 
@@ -174,7 +178,7 @@ fn imagecache_reports_a_level_past_the_last_as_invalid_image_level() -> Result<(
         let is_level_error = |error: &Error| {
             matches!(
                 error,
-                Error::InvalidImageLevel { subimage: s, mip_level: m }
+                Error::InvalidImageLevel { subimage: s, mip_level: m, .. }
                     if *s == subimage && *m == mip_level
             )
         };
@@ -212,7 +216,8 @@ fn imagecache_reports_a_level_past_the_last_as_invalid_image_level() -> Result<(
             error,
             Error::InvalidImageLevel {
                 subimage: 1,
-                mip_level: 0
+                mip_level: 0,
+                ..
             }
         ),
         "average_color(1): {error:?}"
@@ -288,11 +293,11 @@ fn sys_cache_dimensions_copy_retains_a_valid_format() {
 fn safe_imagecache_reports_missing_files_and_invalid_settings() {
     assert!(matches!(
         ImageCache::builder().max_memory_mb(f32::NAN).build(),
-        Err(Error::InvalidCacheSetting { .. })
+        Err(Error::InvalidArgument { .. })
     ));
     assert!(matches!(
         ImageCache::builder().max_open_files(0).build(),
-        Err(Error::InvalidCacheSetting { .. })
+        Err(Error::InvalidArgument { .. })
     ));
 
     let cache = ImageCache::new().expect("cache creation must succeed");

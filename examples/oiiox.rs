@@ -383,7 +383,10 @@ fn print_info(stack: &[ImageBuf]) -> CliResult<()> {
         spec.channel_count(),
         channels.join(", ")
     );
-    println!("  subimages: {}", image.subimage_count());
+    match image.subimage_count() {
+        Some(count) => println!("  subimages: {count}"),
+        None => println!("  subimages: unknown"),
+    }
     Ok(())
 }
 
@@ -547,12 +550,12 @@ fn diff(stack: &mut Vec<ImageBuf>) -> CliResult<bool> {
         summary.mean_error,
         summary.root_mean_square_error,
         summary.max_error,
-        summary.max_x,
-        summary.max_y,
+        summary.max_position[0],
+        summary.max_position[1],
         summary.max_channel
     );
     println!(
-        "diff {} value(s) warned, {} failed: {verdict}",
+        "diff {} pixel(s) warned, {} failed: {verdict}",
         summary.warnings, summary.failures
     );
     Ok(summary.failed)

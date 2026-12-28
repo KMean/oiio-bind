@@ -7,6 +7,7 @@
 
 pub mod color;
 pub mod deepdata;
+pub mod failure;
 pub mod filesystem;
 pub mod imagebuf;
 pub mod imagebufalgo;

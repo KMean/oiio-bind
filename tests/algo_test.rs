@@ -222,6 +222,32 @@ fn compare_measures_identical_and_differing_images() {
     assert_eq!(differs.failures, pixels);
 }
 
+/// The counts are of pixels, so one that differs on two channels counts once,
+/// and the position and the channel say where the largest difference is.
+#[test]
+fn comparisons_count_pixels_and_name_the_worst_one() {
+    let spec = ImageSpec::new(4, 3, 3, PixelFormat::F32)
+        .unwrap()
+        .with_origin([10, 20, 0]);
+    let mut a = ImageBuf::new(&spec).unwrap();
+    algo::fill(&mut a, &[0.5; 3], None).unwrap();
+    let mut b = a.clone();
+    b.set_pixel_at(12, 21, &[0.5, 0.75, 1.0]).unwrap();
+
+    let summary = algo::compare(&a, &b, 0.1, 0.1, None).unwrap();
+    assert!(summary.failed);
+    assert_eq!((summary.failures, summary.warnings), (1, 1));
+    assert_eq!(summary.max_position, [12, 21, 0]);
+    assert_eq!(summary.max_channel, 2);
+    assert_eq!(summary.max_error, 0.5);
+
+    let counts = algo::color_range_check(&b, &[0.6, 0.0, 0.0], &[1.0, 1.0, 0.9], None).unwrap();
+    assert_eq!((counts.low, counts.high, counts.in_range), (12, 1, 0));
+
+    let same = algo::compare(&a, &a, 0.0, 0.0, None).unwrap();
+    assert_eq!(same.peak_signal_to_noise_ratio, f64::INFINITY);
+}
+
 #[test]
 fn compare_is_how_a_round_trip_is_verified() {
     let scratch = ScratchDir::new("algocompare");
@@ -245,11 +271,11 @@ fn operations_reject_an_empty_constant_list() {
 
     assert!(matches!(
         algo::fill(&mut result, &[], None),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::InvalidArgument { name: "values", .. })
     ));
     assert!(matches!(
         algo::add_constant(&mut result, &a, &[], None),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::InvalidArgument { name: "values", .. })
     ));
 }
 

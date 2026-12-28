@@ -177,7 +177,8 @@ fn a_tile_refuses_a_pixel_type_it_does_not_hold() {
         error,
         Error::TilePixelFormat {
             requested: PixelFormat::F16,
-            actual: PixelFormat::F32
+            actual: PixelFormat::F32,
+            ..
         }
     ));
     assert!(tile.pixels::<u8>().is_err());
@@ -243,7 +244,10 @@ fn a_tile_outside_the_image_is_reported() {
     assert!(cache.tile(&path, 0, 0, [0, 0, 0], 2..2).is_err());
     assert!(matches!(
         cache.tile(&path, 0, 0, [0, 0, 0], 0..5),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidArgument {
+            name: "channels",
+            ..
+        })
     ));
     // The last valid coordinate still works.
     assert!(cache.tile(&path, 0, 0, [31, 31, 0], 0..3).is_ok());

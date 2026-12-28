@@ -928,6 +928,7 @@ imageinput_read_image_span(ImageInput& imageinput, int subimage, int miplevel,
                 static_cast<int64_t>(chend) - chbegin, spec.width, spec.height,
                 spec.depth, format, data.size(), layout)) {
             imageinput.errorfmt(
+                OIIO_BIND_INVALID
                 "invalid dimensions or destination buffer for bounded image read");
             return false;
         }
@@ -987,6 +988,7 @@ imageinput_read_scanlines_span(ImageInput& imageinput, int subimage,
                 static_cast<int64_t>(yend) - ybegin, 1, format, data.size(),
                 layout)) {
             imageinput.errorfmt(
+                OIIO_BIND_INVALID
                 "invalid scanline range or destination buffer for bounded read");
             return false;
         }
@@ -1022,6 +1024,7 @@ imageinput_read_tiles_span(ImageInput& imageinput, int subimage, int miplevel,
                 static_cast<int64_t>(zend) - zbegin, format, data.size(),
                 layout)) {
             imageinput.errorfmt(
+                OIIO_BIND_INVALID
                 "invalid tile range or destination buffer for bounded read");
             return false;
         }
@@ -1267,6 +1270,7 @@ refuse_jpeg2000_open(ImageOutput& imageoutput, const std::string& filename,
         return false;
     if (spec.tile_width > 0 && !detail::library_writes_tiled_jpeg2000()) {
         imageoutput.errorfmt(
+            OIIO_BIND_REFUSED
             "JPEG-2000 refuses a tiled spec: this OpenImageIO closes a tiled "
             "JPEG-2000 file without encoding it and reports success; write "
             "it as scanlines, or use OpenImageIO 3.2.3 or later");
@@ -1276,7 +1280,7 @@ refuse_jpeg2000_open(ImageOutput& imageoutput, const std::string& filename,
                                                              false);
     if (reason.empty())
         return false;
-    imageoutput.errorfmt("{}", reason);
+    imageoutput.errorfmt(OIIO_BIND_REFUSED "{}", reason);
     return true;
 }
 
@@ -1315,6 +1319,7 @@ imageoutput_open_specs(ImageOutput& imageoutput, const rust::Str filename,
             || specs.size() > static_cast<std::size_t>(
                    std::numeric_limits<int>::max())) {
             imageoutput.errorfmt(
+                OIIO_BIND_INVALID
                 "invalid subimage count for a multi-part write");
             return false;
         }
@@ -1426,6 +1431,7 @@ imageoutput_write_image_span(ImageOutput& imageoutput, TypeDesc format,
                                              spec.height, spec.depth, format,
                                              data.size(), layout)) {
             imageoutput.errorfmt(
+                OIIO_BIND_INVALID
                 "invalid dimensions or source buffer for bounded image write");
             return false;
         }
@@ -1453,6 +1459,7 @@ imageoutput_write_scanlines_span(ImageOutput& imageoutput, int ybegin, int yend,
                                              static_cast<int64_t>(yend) - ybegin,
                                              1, format, data.size(), layout)) {
             imageoutput.errorfmt(
+                OIIO_BIND_INVALID
                 "invalid scanline range or source buffer for bounded write");
             return false;
         }
@@ -1493,6 +1500,7 @@ imageoutput_write_tiles_span(ImageOutput& imageoutput, int xbegin, int xend,
                 static_cast<int64_t>(zend) - zbegin, format, data.size(),
                 layout)) {
             imageoutput.errorfmt(
+                OIIO_BIND_INVALID
                 "invalid tile range or source buffer for bounded write");
             return false;
         }
@@ -1526,6 +1534,7 @@ imageoutput_write_rectangle_span(ImageOutput& imageoutput, int xbegin, int xend,
                 static_cast<int64_t>(zend) - zbegin, format, data.size(),
                 layout)) {
             imageoutput.errorfmt(
+                OIIO_BIND_INVALID
                 "invalid rectangle range or source buffer for bounded write");
             return false;
         }
@@ -1547,11 +1556,13 @@ imageinput_read_native_image_bytes(ImageInput& imageinput, int subimage,
         if (spec.format.basetype == OIIO::TypeDesc::UNKNOWN || spec.width <= 0
             || spec.height <= 0 || spec.depth <= 0 || spec.nchannels <= 0) {
             error = rust::String::lossy(
+                OIIO_BIND_INVALID
                 "read native image: the subimage or mip level does not exist");
             return false;
         }
         if (spec.deep) {
             error = rust::String::lossy(
+                OIIO_BIND_UNSUPPORTED
                 "read native image: deep images hold samples, not pixels; use "
                 "the deep reading API");
             return false;
@@ -1563,6 +1574,7 @@ imageinput_read_native_image_bytes(ImageInput& imageinput, int subimage,
             || pixels > std::numeric_limits<uint64_t>::max() / pixel_bytes
             || uint64_t(data.size()) != pixels * pixel_bytes) {
             error = rust::String::lossy(OIIO::Strutil::fmt::format(
+                OIIO_BIND_INVALID
                 "read native image: the buffer holds {} bytes and the image "
                 "needs {}",
                 data.size(), pixels * pixel_bytes));
@@ -1665,13 +1677,15 @@ copy_converted(ImageOutput& out, ImageInput& in)
     const uint64_t values = uint64_t(inspec.image_pixels())
                             * uint64_t(inspec.nchannels);
     if (values == 0 || values > std::numeric_limits<size_t>::max() / wide.size()) {
-        out.errorfmt("copy_image: the image is too large to convert in memory");
+        out.errorfmt(OIIO_BIND_NO_MEMORY
+                     "copy_image: the image is too large to convert in memory");
         return false;
     }
     std::unique_ptr<char[]> pixels(new (std::nothrow)
                                        char[size_t(values) * wide.size()]);
     if (!pixels) {
-        out.errorfmt("copy_image: could not allocate {} bytes to convert the "
+        out.errorfmt(OIIO_BIND_NO_MEMORY
+                     "copy_image: could not allocate {} bytes to convert the "
                      "image",
                      values * wide.size());
         return false;
@@ -1700,13 +1714,15 @@ copy_native_tiles(ImageOutput& out, ImageInput& in)
                                    * OIIO::imagesize_t(tile_d);
     if (bytes > std::numeric_limits<size_t>::max()
         || tile_bytes > std::numeric_limits<size_t>::max()) {
-        out.errorfmt("copy_image: the image is too large to copy in memory");
+        out.errorfmt(OIIO_BIND_NO_MEMORY
+                     "copy_image: the image is too large to copy in memory");
         return false;
     }
     std::unique_ptr<char[]> pixels(new (std::nothrow) char[size_t(bytes)]);
     std::unique_ptr<char[]> tile(new (std::nothrow) char[size_t(tile_bytes)]);
     if (!pixels || !tile) {
-        out.errorfmt("copy_image: could not allocate {} bytes to copy the "
+        out.errorfmt(OIIO_BIND_NO_MEMORY
+                     "copy_image: could not allocate {} bytes to copy the "
                      "image",
                      bytes + tile_bytes);
         return false;
@@ -2133,34 +2149,50 @@ copy_image(int nchannels, int width, int height, int depth,
     });
 }
 
+// OpenImageIO's wrap functions divide by the width and subtract the origin in
+// int. Whether they can.
+static bool
+wrappable(int coord, int origin, int width) noexcept
+{
+    const int64_t offset = int64_t(coord) - int64_t(origin);
+    return width > 0 && offset > std::numeric_limits<int>::min()
+           && offset <= std::numeric_limits<int>::max()
+           && int64_t(origin) + width <= std::numeric_limits<int>::max();
+}
+
 bool
 wrap_black(int& coord, int origin, int width) noexcept
 {
-    return OIIO::wrap_black(coord, origin, width);
+    return wrappable(coord, origin, width)
+           && OIIO::wrap_black(coord, origin, width);
 }
 
 bool
 wrap_clamp(int& coord, int origin, int width) noexcept
 {
-    return OIIO::wrap_clamp(coord, origin, width);
+    return wrappable(coord, origin, width)
+           && OIIO::wrap_clamp(coord, origin, width);
 }
 
 bool
 wrap_periodic(int& coord, int origin, int width) noexcept
 {
-    return OIIO::wrap_periodic(coord, origin, width);
+    return wrappable(coord, origin, width)
+           && OIIO::wrap_periodic(coord, origin, width);
 }
 
 bool
 wrap_periodic_pow2(int& coord, int origin, int width) noexcept
 {
-    return OIIO::wrap_periodic_pow2(coord, origin, width);
+    return wrappable(coord, origin, width) && (width & (width - 1)) == 0
+           && OIIO::wrap_periodic_pow2(coord, origin, width);
 }
 
 bool
 wrap_mirror(int& coord, int origin, int width) noexcept
 {
-    return OIIO::wrap_mirror(coord, origin, width);
+    return wrappable(coord, origin, width)
+           && OIIO::wrap_mirror(coord, origin, width);
 }
 
 void

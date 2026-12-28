@@ -52,12 +52,15 @@
 // allocates with it, so a failure whose reason goes into one still ends the
 // process when not even that much memory is left.
 
+#include "ffi_failure.h"
+
 #include <OpenImageIO/imageio.h>
 #include <OpenImageIO/strutil.h>
 #include <rust/cxx.h>
 
 #include <cstddef>
 #include <exception>
+#include <new>
 #include <type_traits>
 #include <utility>
 
@@ -70,13 +73,15 @@
 
 namespace oiio::detail {
 
-// "operation: reason" in a fixed buffer, cut short if it does not fit. The
+// "operation: reason", after the mark of its kind if it has one, in a fixed buffer, cut short if it does not fit. The
 // handler building it is most often there because memory ran out, so the text
 // is built without allocating. Storing it is up to the channel.
 class FailureText {
 public:
-    FailureText(const char* operation, const char* reason) noexcept
+    FailureText(const char* operation, const char* reason,
+                const char* mark = "") noexcept
     {
+        append(mark);
         append(operation);
         append(": ");
         append(reason != nullptr && *reason != '\0'
@@ -165,9 +170,10 @@ begin_call(const Channel&) noexcept
 
 template<typename Channel>
 OIIO_BIND_COLD void
-report(Channel& channel, const char* operation, const char* reason) noexcept
+report(Channel& channel, const char* operation, const char* reason,
+       const char* mark = "") noexcept
 {
-    record_failure(channel, FailureText(operation, reason));
+    record_failure(channel, FailureText(operation, reason, mark));
 }
 
 // Refuse a lambda whose result does not become a `Result` safely. The
@@ -202,6 +208,8 @@ attempt(Channel& channel, const char* operation, const Otherwise& otherwise,
     begin_call(channel);
     try {
         return body();
+    } catch (const std::bad_alloc& exception) {
+        report(channel, operation, exception.what(), OIIO_BIND_NO_MEMORY);
     } catch (const std::exception& exception) {
         report(channel, operation, exception.what());
     } catch (...) {

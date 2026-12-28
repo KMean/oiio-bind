@@ -193,7 +193,7 @@ fn edited(path: &Path) -> ImageBuf {
     let mut image = ImageBuf::from_path(path).unwrap();
     image.set_orientation(3).unwrap();
     image.set_full_window([1, 2, 0], [100, 90, 1]).unwrap();
-    image.set_origin([5, 6, 0]);
+    image.set_origin([5, 6, 0]).unwrap();
     image
 }
 

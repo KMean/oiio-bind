@@ -53,11 +53,11 @@ pub enum Storage {
 }
 
 impl Storage {
-    fn from_sys(storage: sys::imagebuf::IBStorage) -> Self {
-        match storage {
-            sys::imagebuf::IBStorage::LOCALBUFFER => Self::Local,
-            sys::imagebuf::IBStorage::APPBUFFER => Self::App,
-            sys::imagebuf::IBStorage::IMAGECACHE => Self::Cache,
+    fn from_sys(storage: i32) -> Self {
+        match sys::imagebuf::IBStorage::try_from(storage) {
+            Ok(sys::imagebuf::IBStorage::LOCALBUFFER) => Self::Local,
+            Ok(sys::imagebuf::IBStorage::APPBUFFER) => Self::App,
+            Ok(sys::imagebuf::IBStorage::IMAGECACHE) => Self::Cache,
             _ => Self::Uninitialized,
         }
     }
@@ -163,13 +163,12 @@ fn refuse_shared_cache_mode(operation: &'static str) -> Result<()> {
     if sys::imageio::getattribute_int("imagebuf:use_imagecache", &mut use_imagecache)
         && use_imagecache != 0
     {
-        return Err(Error::operation(
+        return Err(Error::refused(
             operation,
             "OpenImageIO's imagebuf:use_imagecache is on, which would make this \
              buffer a client of OpenImageIO's shared cache; this crate does not \
              offer the shared cache. The OPENIMAGEIO_OPTIONS environment \
-             variable, or code that calls OpenImageIO directly, can set it"
-                .to_owned(),
+             variable, or code that calls OpenImageIO directly, can set it",
         ));
     }
     Ok(())
@@ -185,7 +184,7 @@ impl ImageBuf {
     /// format. Handing those an already-allocated destination makes them write
     /// into it as it is, keeping its size and format.
     pub fn empty() -> Result<Self> {
-        Self::from_inner(sys::imagebuf::imagebuf_default(), "create image buffer")
+        Self::from_inner(sys::imagebuf::imagebuf_default(), "empty")
     }
 
     /// Allocate an image described by `spec`, with every pixel set to zero.
@@ -196,31 +195,26 @@ impl ImageBuf {
     /// out is the zero-fill, which asserts and then divides by zero. The shim
     /// allocates and zeroes in two steps so the failure can be returned.
     pub fn new(spec: &ImageSpec) -> Result<Self> {
-        // A deep image's samples are indexed by an int inside DeepData::init,
-        // so a spec with more pixels than that can hold is refused here rather
-        // than allowed to truncate.
         if spec.is_deep() {
-            let pixels = spec.pixel_count()?;
-            if pixels > i32::MAX as usize {
-                return Err(Error::InvalidImageSpec(format!(
-                    "a deep image is limited to {} pixels, and this spec has {pixels}",
-                    i32::MAX
-                )));
-            }
+            spec.require_deep_storage()?;
         }
 
         let native_spec = spec.to_sys()?;
         let Some(native_spec) = native_spec.as_ref() else {
-            return Err(Error::InvalidImageSpec(
-                "OpenImageIO could not allocate an image specification".to_owned(),
+            return Err(Error::out_of_memory(
+                "ImageBuf::new",
+                "OpenImageIO could not allocate an image specification",
             ));
         };
         let mut error = String::new();
-        let inner = sys::imagebuf::imagebuf_new_from_spec_checked(native_spec, &mut error);
+        // SAFETY: `ImageSpec` keeps its sizes and its channel lists consistent, and
+        // `to_sys` refuses the ones that do not fit OpenImageIO's types.
+        let inner =
+            unsafe { sys::imagebuf::imagebuf_new_from_spec_checked(native_spec, &mut error) };
         if inner.is_null() && !error.is_empty() {
-            return Err(Error::operation("allocate image buffer", error));
+            return Err(Error::operation("ImageBuf::new", error));
         }
-        Self::from_inner(inner, "allocate image buffer")
+        Self::from_inner(inner, "ImageBuf::new")
     }
 
     /// Attach to an image file without reading its pixels.
@@ -244,14 +238,16 @@ impl ImageBuf {
     ///
     /// While OpenImageIO's `imagebuf:use_imagecache` attribute is on, which
     /// the `OPENIMAGEIO_OPTIONS` environment variable can do, this is
-    /// [`Error::Operation`]: the attribute would make the buffer a client of
-    /// OpenImageIO's shared cache, which this crate does not offer.
+    /// [`Error::Operation`], of the kind
+    /// [`Refused`](crate::ErrorKind::Refused): the attribute would make the
+    /// buffer a client of OpenImageIO's shared cache, which this crate does not
+    /// offer.
     pub fn from_path_at(image_path: &Path, subimage: u32, mip_level: u32) -> Result<Self> {
         let filename = readable_path(image_path)?;
         let requested = (subimage, mip_level);
         let subimage = level_index(subimage)?;
         let mip_level = level_index(mip_level)?;
-        refuse_shared_cache_mode("open image buffer")?;
+        refuse_shared_cache_mode("from_path")?;
 
         // SAFETY: a null config and a null ioproxy request the defaults, and
         // a null shared cache asks OpenImageIO to use its own.
@@ -265,7 +261,7 @@ impl ImageBuf {
                 std::ptr::null_mut(),
             )
         };
-        let mut buffer = Self::from_inner(inner, "open image buffer")?;
+        let mut buffer = Self::from_inner(inner, "from_path")?;
 
         // Resolve the specification now so a missing or unreadable file is
         // reported here rather than at the first pixel access. The
@@ -276,10 +272,7 @@ impl ImageBuf {
         if failed_in_constructor
             || !sys::imagebuf::imagebuf_init_spec(buffer.inner_mut(), filename, subimage, mip_level)
         {
-            let error = Error::OpenImage {
-                path: image_path.to_path_buf(),
-                message: buffer.take_error(),
-            };
+            let error = Error::open(image_path, buffer.take_error());
             return Err(level_error(image_path, requested, error));
         }
         buffer.refuse_ripmap_level(subimage, mip_level)?;
@@ -338,14 +331,17 @@ impl ImageBuf {
         let mip_level = level_index(mip_level)?;
         // A buffer with no file never reaches init_spec, so it is not refused.
         if !self.name().is_empty() {
-            refuse_shared_cache_mode("read image buffer")?;
+            refuse_shared_cache_mode("read")?;
         }
         self.refuse_ripmap_level(subimage, mip_level)?;
         let convert = convert_to.unwrap_or(PixelFormat::Other).to_sys();
         let succeeded =
             sys::imagebuf::imagebuf_read(self.inner_mut(), subimage, mip_level, true, convert);
-        self.check("read image buffer", succeeded)
-            .map_err(|error| level_error(Path::new(self.name()), requested, error))
+        if succeeded {
+            return Ok(());
+        }
+        let error = self.reading_error("read");
+        Err(level_error(Path::new(self.name()), requested, error))
     }
 
     /// Read only channels `channels.start..channels.end` of the attached
@@ -389,7 +385,7 @@ impl ImageBuf {
         channels: std::ops::Range<u32>,
         convert_to: Option<PixelFormat>,
     ) -> Result<()> {
-        const OPERATION: &str = "read image buffer channels";
+        const OPERATION: &str = "read_channels";
         let requested = (subimage, mip_level);
         let subimage = level_index(subimage)?;
         let mip_level = level_index(mip_level)?;
@@ -400,19 +396,19 @@ impl ImageBuf {
         // allocates zero channels that the reader then writes one channel
         // of every pixel into.
         if channels.start >= channels.end {
-            return Err(Error::InvalidRoi(format!(
-                "channel range {}..{} is empty or reversed",
-                channels.start, channels.end
-            )));
+            return Err(Error::argument(
+                "channels",
+                format!("{}..{} is empty or reversed", channels.start, channels.end),
+            ));
         }
 
         // A buffer with no attached file reports success having read
         // nothing; say so instead.
         let filename = self.name().to_owned();
         if filename.is_empty() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
-                "this buffer is not attached to a file".to_owned(),
+                "this buffer is not attached to a file",
             ));
         }
         refuse_shared_cache_mode(OPERATION)?;
@@ -424,7 +420,7 @@ impl ImageBuf {
         // Refuse before init_spec moves the buffer to the requested level.
         self.refuse_ripmap_level(subimage, mip_level)?;
         if !sys::imagebuf::imagebuf_init_spec(self.inner_mut(), &filename, subimage, mip_level) {
-            let error = Error::operation(OPERATION, self.take_error());
+            let error = self.reading_error(OPERATION);
             return Err(level_error(Path::new(&filename), requested, error));
         }
         let native = self.native_spec()?;
@@ -433,11 +429,10 @@ impl ImageBuf {
         // are consulted, which would quietly answer this call with every
         // channel in the file's own format.
         if native.is_deep() {
-            return Err(Error::operation(
+            return Err(Error::refused(
                 OPERATION,
                 "this image is deep, and OpenImageIO reads a deep file whole, \
-                 ignoring the channel subset; use ImageBuf::read"
-                    .to_owned(),
+                 ignoring the channel subset; use ImageBuf::read",
             ));
         }
 
@@ -446,14 +441,17 @@ impl ImageBuf {
         // under a success return.
         let count = native.channel_count();
         if channels.end > count {
-            return Err(Error::InvalidRoi(format!(
-                "channel range {}..{} is outside the native channel count {count}",
-                channels.start, channels.end
-            )));
+            return Err(Error::argument(
+                "channels",
+                format!(
+                    "{}..{} is outside the native channel count {count}",
+                    channels.start, channels.end
+                ),
+            ));
         }
         let to_i32 = |value: u32| {
             i32::try_from(value)
-                .map_err(|_| Error::InvalidRoi("channel index exceeds i32::MAX".to_owned()))
+                .map_err(|_| Error::argument("channels", format!("{value} exceeds i32::MAX")))
         };
         let chbegin = to_i32(channels.start)?;
         let chend = to_i32(channels.end)?;
@@ -462,15 +460,18 @@ impl ImageBuf {
         // returns an already-read buffer untouched without looking at the
         // channel range at all.
         let convert = convert_to.unwrap_or(PixelFormat::Other).to_sys();
-        let succeeded = sys::imagebuf::imagebuf_read_subset(
-            self.inner_mut(),
-            subimage,
-            mip_level,
-            chbegin,
-            chend,
-            true,
-            convert,
-        );
+        // SAFETY: the range was checked against the channels of this level above.
+        let succeeded = unsafe {
+            sys::imagebuf::imagebuf_read_subset(
+                self.inner_mut(),
+                subimage,
+                mip_level,
+                chbegin,
+                chend,
+                true,
+                convert,
+            )
+        };
         self.check(OPERATION, succeeded)?;
 
         // The second early-out compares only the channel count: a buffer
@@ -529,10 +530,7 @@ impl ImageBuf {
         if sys::imageio::imagespec_nchannels(spec) == 0
             && sys::imagebuf::imagebuf_has_error(self.inner())
         {
-            return Err(Error::operation(
-                "read image specification",
-                self.take_error(),
-            ));
+            return Err(self.reading_error("spec"));
         }
         ImageSpec::from_sys(spec)
     }
@@ -557,29 +555,28 @@ impl ImageBuf {
         sys::imagebuf::imagebuf_file_format_name(self.inner())
     }
 
-    /// Number of subimages in the attached file, as far as OpenImageIO can
-    /// tell without walking it; **0 means it cannot tell**.
+    /// Number of subimages in the attached file, or `None` when OpenImageIO
+    /// cannot tell without walking it.
     ///
     /// The answer comes from the format reader when the file is opened, and
     /// several readers only learn their count by seeking through the file.
-    /// TIFF (including `.tx`), GIF, ICO and DICOM files answer 0, even ones
-    /// that hold a single image; OpenImageIO documents that 0 for
-    /// `ImageBuf::nsubimages`. A camera raw file opened by the TIFF reader,
-    /// on a build without the raw reader, answers 0 as well. A PSD file
-    /// answers 1 whatever its layer count: its reader does not declare
-    /// itself multi-image, so OpenImageIO treats it as a single-image
-    /// format.
+    /// TIFF (including `.tx`), GIF, ICO and DICOM files answer `None`, even ones
+    /// that hold a single image, and so does a camera raw file opened by the
+    /// TIFF reader on a build without the raw reader. A buffer with no file
+    /// may answer `None` too. A PSD file answers 1 whatever its layer count:
+    /// its reader does not declare itself multi-image, so OpenImageIO treats it
+    /// as a single-image format.
     ///
     /// For a count that is right for those formats too, use
     /// [`ImageCache::subimage_count`](crate::ImageCache::subimage_count), or
     /// step [`ImageInput::image_spec_at`](crate::ImageInput::image_spec_at)
     /// or [`ImageBuf::from_path_at`] until it returns
     /// [`Error::InvalidImageLevel`].
-    pub fn subimage_count(&self) -> i32 {
-        sys::imagebuf::imagebuf_nsubimages(self.inner())
+    pub fn subimage_count(&self) -> Option<u32> {
+        known_count(sys::imagebuf::imagebuf_nsubimages(self.inner()))
     }
 
-    /// Number of mip levels of the attached file, **which is 0 on
+    /// Number of mip levels of the attached file, **which is `None` on
     /// OpenImageIO older than 3.2.2.0**. On those versions use
     /// [`ImageCache::mip_level_count`](crate::ImageCache::mip_level_count),
     /// which answers on every version.
@@ -589,7 +586,7 @@ impl ImageBuf {
     /// takes `ImageBufImpl::init_spec`'s `ImageInput` branch rather than the
     /// cache-backed one. Up to and including 3.2.1.3 that branch set
     /// `m_nsubimages` from `oiio:subimages` and left `m_nmiplevels` at the
-    /// zero it was initialised with, so this answered 0 for every file,
+    /// zero it was initialised with, so OpenImageIO answered 0 for every file,
     /// mipmapped or not, while `subimage_count` from the same function was
     /// filled in. OpenImageIO PR #5437 gave the branch a real value from
     /// `oiio:miplevels`; it reached the 3.2 line as a backport that ships in
@@ -601,8 +598,8 @@ impl ImageBuf {
     /// returns, and [`ImageBuf::from_path_at`] refuses one past the last with
     /// [`Error::InvalidImageLevel`], so
     /// code that reads levels rather than counting them was never affected.
-    pub fn mip_level_count(&self) -> i32 {
-        sys::imagebuf::imagebuf_nmiplevels(self.inner())
+    pub fn mip_level_count(&self) -> Option<u32> {
+        known_count(sys::imagebuf::imagebuf_nmiplevels(self.inner()))
     }
 
     /// Whether the pixels in memory have actually been filled in.
@@ -672,7 +669,7 @@ impl ImageBuf {
     /// # }
     /// ```
     pub fn pixels<T: Pixel>(&self) -> Result<&[T]> {
-        const OPERATION: &str = "borrow image buffer pixels";
+        const OPERATION: &str = "pixels";
         let count = self.borrowable_element_count::<T>(OPERATION)?;
 
         // SAFETY: `borrowable_element_count` has established that the buffer
@@ -690,7 +687,7 @@ impl ImageBuf {
     /// The mutable counterpart of [`pixels`](Self::pixels), with the same
     /// conditions and the same failures.
     pub fn pixels_mut<T: Pixel>(&mut self) -> Result<&mut [T]> {
-        const OPERATION: &str = "borrow image buffer pixels for writing";
+        const OPERATION: &str = "pixels_mut";
         let count = self.borrowable_element_count::<T>(OPERATION)?;
 
         // SAFETY: as for `pixels`, and the `&mut self` borrow additionally
@@ -707,16 +704,16 @@ impl ImageBuf {
         self.require_flat(operation)?;
 
         if !sys::imagebuf::imagebuf_pixels_valid(self.inner()) {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
-                "this buffer has no pixels yet; read it first".to_owned(),
+                "this buffer has no pixels yet; read it first",
             ));
         }
 
         let spec = self.spec()?;
         let actual = spec.format();
         if actual != T::FORMAT {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 format!(
                     "the buffer holds {actual:?} and nothing is converted when \
@@ -731,7 +728,7 @@ impl ImageBuf {
         // by an ImageCache, which serves tiles on demand and owns them, or it
         // has no storage at all.
         if unsafe { sys::imagebuf::imagebuf_localpixels(self.inner()) }.is_null() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 format!(
                     "these pixels are not the buffer's to lend: its storage is \
@@ -746,11 +743,10 @@ impl ImageBuf {
         // with gaps between its rows, so refuse rather than hand back a slice
         // whose indices quietly mean the wrong pixels.
         if !sys::imagebuf::imagebuf_contiguous(self.inner()) {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 "this buffer's rows are not contiguous, so a flat slice would \
-                 not describe it; use get_pixels_into"
-                    .to_owned(),
+                 not describe it; use get_pixels_into",
             ));
         }
 
@@ -763,7 +759,7 @@ impl ImageBuf {
     /// values are converted to `T` if the image holds another format. To
     /// borrow the pixels instead of copying them, see [`pixels`](Self::pixels).
     pub fn get_pixels_into<T: Pixel>(&self, roi: Roi, pixels: &mut [T]) -> Result<()> {
-        self.require_flat("read image buffer pixels")?;
+        self.require_flat("get_pixels_into")?;
         self.require_region_inside(&roi)?;
         validate_buffer_len(roi.element_count()?, pixels.len())?;
         let sys_roi = roi.to_sys();
@@ -779,12 +775,9 @@ impl ImageBuf {
             )
         };
         let result = if succeeded {
-            self.require_filled("read image buffer pixels")
+            self.require_filled("get_pixels_into")
         } else {
-            Err(Error::operation(
-                "read image buffer pixels",
-                self.take_error(),
-            ))
+            Err(self.reading_error("get_pixels_into"))
         };
         if result.is_err() {
             // The copy may have happened, or part of it, so the caller's slice
@@ -800,7 +793,7 @@ impl ImageBuf {
     ///
     /// The source length must exactly equal `roi.element_count()`.
     pub fn set_pixels<T: Pixel>(&mut self, roi: Roi, pixels: &[T]) -> Result<()> {
-        self.require_flat("write image buffer pixels")?;
+        self.require_flat("set_pixels")?;
         self.require_region_inside(&roi)?;
         validate_buffer_len(roi.element_count()?, pixels.len())?;
         let sys_roi = roi.to_sys();
@@ -814,7 +807,7 @@ impl ImageBuf {
                 pixel::as_bytes(pixels),
             )
         };
-        self.check("write image buffer pixels", succeeded)
+        self.check("set_pixels", succeeded)
     }
 
     /// Write the image to a file, keeping its current pixel format.
@@ -842,7 +835,7 @@ impl ImageBuf {
         let filename = path_to_utf8(image_path)?;
         let dtype = format.unwrap_or(PixelFormat::Other).to_sys();
         let succeeded = sys::imagebuf::imagebuf_write(self.inner_mut(), filename, dtype, "");
-        self.check("write image buffer", succeeded)
+        self.check("write_as", succeeded)
     }
 
     /// Write the whole current subimage through an already-open writer.
@@ -862,14 +855,14 @@ impl ImageBuf {
     /// writer is left open: finish it with [`crate::ImageOutput::close`] or
     /// continue with [`crate::ImageOutput::append_subimage`].
     pub fn write_to(&mut self, output: &mut crate::ImageOutput) -> Result<()> {
-        const OPERATION: &str = "write image buffer to output";
+        const OPERATION: &str = "write_to";
         // An uninitialized buffer takes the cache-backed branch upstream,
         // where a temporary sized by the buffer's zero byte count is walked
         // by the writer's window.
         if !self.is_initialized() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
-                "this buffer has no specification yet; nothing to write".to_owned(),
+                "this buffer has no specification yet; nothing to write",
             ));
         }
         let buf_spec = self.spec()?;
@@ -889,17 +882,16 @@ impl ImageBuf {
             self.require_filled(OPERATION)?;
         }
         if self.is_deep() && !out_spec.is_deep() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
                 "the writer was opened for flat pixels but this buffer is deep; \
-                 open it with a spec from ImageSpec::as_deep"
-                    .to_owned(),
+                 open it with a spec from ImageSpec::as_deep",
             ));
         }
         if !self.is_deep() && out_spec.is_deep() {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
-                "the writer was opened for deep samples but this buffer is flat".to_owned(),
+                "the writer was opened for deep samples but this buffer is flat",
             ));
         }
         // ImageBuf::write(ImageOutput*) never compares the two specs: the
@@ -913,24 +905,27 @@ impl ImageBuf {
             || buf_spec.dimensions() != out_spec.dimensions()
             || buf_spec.channel_count() != out_spec.channel_count()
         {
-            return Err(Error::InvalidImageSpec(format!(
-                "the buffer's data window (origin {:?}, size {:?}, {} channels) must \
+            return Err(Error::misuse(
+                OPERATION,
+                format!(
+                    "the buffer's data window (origin {:?}, size {:?}, {} channels) must \
                  exactly equal the writer's (origin {:?}, size {:?}, {} channels); \
                  rebuild the buffer or writer from the other's spec",
-                buf_spec.origin(),
-                buf_spec.dimensions(),
-                buf_spec.channel_count(),
-                out_spec.origin(),
-                out_spec.dimensions(),
-                out_spec.channel_count()
-            )));
+                    buf_spec.origin(),
+                    buf_spec.dimensions(),
+                    buf_spec.channel_count(),
+                    out_spec.origin(),
+                    out_spec.dimensions(),
+                    out_spec.channel_count()
+                ),
+            ));
         }
         // This path writes from the top of the data window at the C++ level,
         // beneath the crate's in-order cursor; EXR's forward-only scanline
         // writer makes a partial rewrite format-dependent.
         let top = out_spec.origin()[1];
         if output.scanline_cursor() != top {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
                 format!(
                     "rows {top}..{} of this subimage were already written through \
@@ -961,7 +956,7 @@ impl ImageBuf {
     /// local is left alone.
     pub fn make_writable(&mut self) -> Result<()> {
         let succeeded = sys::imagebuf::imagebuf_make_writeable(self.inner_mut(), true);
-        self.check("make image buffer writable", succeeded)
+        self.check("make_writable", succeeded)
     }
 
     /// Whether this buffer holds a deep image, where each pixel is a list of
@@ -992,24 +987,23 @@ impl ImageBuf {
     /// here, once the samples are already allocated and this call has to
     /// grow them.
     pub fn set_deep_sample_count(&mut self, x: i32, y: i32, count: u32) -> Result<()> {
-        self.require_deep("set deep sample count")?;
+        self.require_deep("set_deep_sample_count")?;
         // OpenImageIO's setter indexes the pixel without checking the range,
         // so an out-of-range coordinate silently resizes a different pixel —
         // one the reader, which does check, then reports as empty.
-        self.require_inside("set deep sample count", x, y)?;
-        let count = i32::try_from(count).map_err(|_| {
-            Error::InvalidImageSpec("deep sample count exceeds i32::MAX".to_owned())
-        })?;
+        self.require_inside("set_deep_sample_count", x, y)?;
+        let count =
+            i32::try_from(count).map_err(|_| Error::argument("count", "exceeds i32::MAX"))?;
         let mut error = String::new();
         if !sys::imagebuf::imagebuf_set_deep_samples(self.inner_mut(), x, y, 0, count, &mut error) {
-            return Err(Error::operation("set deep sample count", error));
+            return Err(Error::operation("set_deep_sample_count", error));
         }
         Ok(())
     }
 
     /// One sample's value, as a float.
     pub fn deep_value(&self, x: i32, y: i32, channel: u32, sample: u32) -> Result<f32> {
-        let (channel, sample) = self.deep_index("read deep value", x, y, channel, sample)?;
+        let (channel, sample) = self.deep_index("deep_value", x, y, channel, sample)?;
         Ok(sys::imagebuf::imagebuf_deep_value(
             self.inner(),
             x,
@@ -1033,7 +1027,7 @@ impl ImageBuf {
     /// a caller walking every channel with `deep_value` reads most of them
     /// correctly and silently scales the identifiers into nothing.
     pub fn deep_value_uint(&self, x: i32, y: i32, channel: u32, sample: u32) -> Result<u32> {
-        let (channel, sample) = self.deep_index("read deep value", x, y, channel, sample)?;
+        let (channel, sample) = self.deep_index("deep_value_uint", x, y, channel, sample)?;
         Ok(sys::imagebuf::imagebuf_deep_value_uint(
             self.inner(),
             x,
@@ -1053,7 +1047,7 @@ impl ImageBuf {
         sample: u32,
         value: f32,
     ) -> Result<()> {
-        let (channel, sample) = self.deep_index("write deep value", x, y, channel, sample)?;
+        let (channel, sample) = self.deep_index("set_deep_value", x, y, channel, sample)?;
         let mut error = String::new();
         if !sys::imagebuf::imagebuf_set_deep_value(
             self.inner_mut(),
@@ -1065,7 +1059,7 @@ impl ImageBuf {
             value,
             &mut error,
         ) {
-            return Err(Error::operation("write deep value", error));
+            return Err(Error::operation("set_deep_value", error));
         }
         Ok(())
     }
@@ -1079,7 +1073,7 @@ impl ImageBuf {
         sample: u32,
         value: u32,
     ) -> Result<()> {
-        let (channel, sample) = self.deep_index("write deep value", x, y, channel, sample)?;
+        let (channel, sample) = self.deep_index("set_deep_value_uint", x, y, channel, sample)?;
         let mut error = String::new();
         if !sys::imagebuf::imagebuf_set_deep_value_uint(
             self.inner_mut(),
@@ -1091,7 +1085,7 @@ impl ImageBuf {
             value,
             &mut error,
         ) {
-            return Err(Error::operation("write deep value", error));
+            return Err(Error::operation("set_deep_value_uint", error));
         }
         Ok(())
     }
@@ -1111,11 +1105,11 @@ impl ImageBuf {
     /// sort copies the whole pixel through `alloca`, which no error path can
     /// survive.
     pub fn sort_deep_samples(&mut self, x: i32, y: i32) -> Result<()> {
-        const OPERATION: &str = "sort deep samples";
+        const OPERATION: &str = "sort_deep_samples";
         self.require_deep(OPERATION)?;
         let pixel = sys::imagebuf::imagebuf_pixelindex(self.inner(), x, y, 0, true);
         if pixel < 0 {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
                 format!("{x},{y} is outside the data window"),
             ));
@@ -1132,7 +1126,7 @@ impl ImageBuf {
             .filter(|deep| sys::deepdata::deepdata_initialized(deep));
         let Some(deep) = deep else {
             let why = self.take_error();
-            return Err(Error::operation(
+            return Err(self.failed_reading(
                 OPERATION,
                 if why.is_empty() {
                     "the deep pixels could not be read".to_owned()
@@ -1144,15 +1138,13 @@ impl ImageBuf {
         // SAFETY: DeepData is a C++ object that is never moved out of here.
         let mut deep = unsafe { std::pin::Pin::new_unchecked(deep) };
         if sys::deepdata::deepdata_z_channel(&deep) < 0 {
-            return Err(Error::operation(
-                OPERATION,
-                "the image has no Z channel".to_owned(),
-            ));
+            return Err(Error::misuse(OPERATION, "the image has no Z channel"));
         }
         let pixel = i64::from(pixel);
         let samples = sys::deepdata::deepdata_samples(&deep, pixel).max(0) as u64;
         crate::deep::require_stack_scratch(&deep, OPERATION, samples)?;
-        sys::deepdata::deepdata_sort(deep.as_mut(), pixel);
+        // SAFETY: `require_stack_scratch` bounds the samples.
+        unsafe { sys::deepdata::deepdata_sort(deep.as_mut(), pixel) };
         Ok(())
     }
 
@@ -1173,7 +1165,7 @@ impl ImageBuf {
             // The end is reported in i64 for the same reason: an origin near
             // i32::MAX would overflow `origin_x + width` while building the
             // message.
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 format!(
                     "{x},{y} is outside the data window {origin_x},{origin_y} \
@@ -1193,7 +1185,7 @@ impl ImageBuf {
         let [_, _, depth] = spec.dimensions();
         let z_inside = origin_z <= 0 && -i64::from(origin_z) < i64::from(depth);
         if !z_inside {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 format!(
                     "this image's z window is {origin_z} to {}, which does not \
@@ -1245,16 +1237,15 @@ impl ImageBuf {
             message.push_str(recorded.trim_end());
             message.push(')');
         }
-        Err(Error::operation(operation, message))
+        Err(self.failed_reading(operation, message))
     }
 
     fn require_flat(&self, operation: &'static str) -> Result<()> {
         if self.is_deep() {
-            Err(Error::operation(
+            Err(Error::misuse(
                 operation,
                 "this image is deep; use DeepImage or ImageBuf::deep_value \
-                 to reach its samples"
-                    .to_owned(),
+                 to reach its samples",
             ))
         } else {
             Ok(())
@@ -1289,9 +1280,9 @@ impl ImageBuf {
         if self.is_deep() {
             Ok(())
         } else {
-            Err(Error::operation(
+            Err(Error::misuse(
                 operation,
-                "this image is not deep; build it from ImageSpec::as_deep".to_owned(),
+                "this image is not deep; build it from ImageSpec::as_deep",
             ))
         }
     }
@@ -1312,21 +1303,22 @@ impl ImageBuf {
         self.require_deep(operation)?;
         let channels = self.channel_count();
         if channel >= channels {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 format!("channel {channel} is outside the image's {channels}"),
             ));
         }
         let samples = self.deep_sample_count(x, y);
         if sample >= samples {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
                 format!("sample {sample} is outside the {samples} at {x},{y}"),
             ));
         }
         let to_i32 = |value: u32| {
-            i32::try_from(value)
-                .map_err(|_| Error::InvalidImageSpec("deep index exceeds i32::MAX".to_owned()))
+            i32::try_from(value).map_err(|_| {
+                Error::argument("channel", format!("deep index {value} exceeds i32::MAX"))
+            })
         };
         Ok((to_i32(channel)?, to_i32(sample)?))
     }
@@ -1346,6 +1338,21 @@ impl ImageBuf {
 
     pub(crate) fn take_error(&self) -> String {
         sys::imagebuf::imagebuf_geterror(self.inner(), true)
+    }
+
+    /// The error for a read that failed, with what the buffer recorded.
+    fn reading_error(&self, operation: &'static str) -> Error {
+        self.failed_reading(operation, self.take_error())
+    }
+
+    /// The error for a read that failed. A buffer attached to a file reads it
+    /// on first use, so the file may be the reason.
+    fn failed_reading(&self, operation: &'static str, message: String) -> Error {
+        if self.name().is_empty() {
+            Error::operation(operation, message)
+        } else {
+            Error::on_file(operation, Path::new(self.name()), message)
+        }
     }
 
     fn check(&mut self, operation: &'static str, succeeded: bool) -> Result<()> {
@@ -1379,8 +1386,7 @@ impl ImageBuf {
     /// Set the thread count for operations on this buffer; zero restores
     /// OpenImageIO's global default.
     pub fn set_threads(&mut self, count: u32) -> Result<()> {
-        let count = i32::try_from(count)
-            .map_err(|_| Error::InvalidImageSpec("thread count exceeds i32::MAX".to_owned()))?;
+        let count = crate::imageio::thread_count(count)?;
         sys::imagebuf::imagebuf_set_threads(self.inner_mut(), count);
         Ok(())
     }
@@ -1389,16 +1395,20 @@ impl ImageBuf {
     /// the wrap mode. Deep buffers are refused — their pixels are sample
     /// lists, not values.
     pub fn channel_at(&self, x: i32, y: i32, channel: u32, wrap: Wrap) -> Result<f32> {
-        self.require_flat("read a channel")?;
+        self.require_flat("channel_at")?;
         let channel = i32::try_from(channel)
-            .map_err(|_| Error::InvalidRoi("channel exceeds i32::MAX".to_owned()))?;
-        self.require_wrappable(wrap)?;
-        let value =
-            sys::imagebuf::imagebuf_getchannel(self.inner(), x, y, 0, channel, wrap.to_sys());
+            .map_err(|_| Error::argument("channel", format!("{channel} exceeds i32::MAX")))?;
+        self.require_wrappable("channel_at", wrap)?;
+        self.require_point_format("channel_at")?;
+        // SAFETY: the image is flat, and `require_wrappable` refuses an empty
+        // display window.
+        let value = unsafe {
+            sys::imagebuf::imagebuf_getchannel(self.inner(), x, y, 0, channel, wrap.to_sys())
+        };
         // The point read triggers the deferred file read, whose failure
         // OpenImageIO records without telling the iterator, which serves the
         // untouched allocation; checked after the call, as get_pixels does.
-        self.require_filled("read a channel")?;
+        self.require_filled("channel_at")?;
         Ok(value)
     }
 
@@ -1409,10 +1419,11 @@ impl ImageBuf {
     /// writes only the first `channel_count` values and would leave the
     /// rest holding whatever the caller had there.
     pub fn pixel_at_into(&self, x: i32, y: i32, wrap: Wrap, values: &mut [f32]) -> Result<()> {
-        self.require_flat("read a pixel")?;
-        self.require_wrappable(wrap)?;
+        self.require_flat("pixel_at_into")?;
+        self.require_wrappable("pixel_at_into", wrap)?;
+        self.require_point_format("pixel_at_into")?;
         let count = i32::try_from(values.len())
-            .map_err(|_| Error::InvalidRoi("channel count exceeds i32::MAX".to_owned()))?;
+            .map_err(|_| Error::argument("pixel", "holds more than i32::MAX values"))?;
         // SAFETY: the pointer and count describe exactly the caller's slice.
         unsafe {
             sys::imagebuf::imagebuf_getpixel(
@@ -1431,7 +1442,7 @@ impl ImageBuf {
         }
         // Checked after the call: the deferred read happens inside it, and a
         // failure leaves the slice holding the untouched allocation.
-        if let Err(error) = self.require_filled("read a pixel") {
+        if let Err(error) = self.require_filled("pixel_at_into") {
             values.fill(0.0);
             return Err(error);
         }
@@ -1443,12 +1454,13 @@ impl ImageBuf {
     /// The coordinate must lie inside the data window: OpenImageIO skips an
     /// outside write silently, which this crate reports instead.
     pub fn set_pixel_at(&mut self, x: i32, y: i32, values: &[f32]) -> Result<()> {
-        self.require_flat("write a pixel")?;
-        self.require_inside("write a pixel", x, y)?;
-        sys::imagebuf::imagebuf_setpixel(self.inner_mut(), x, y, 0, values);
+        self.require_flat("set_pixel_at")?;
+        self.require_inside("set_pixel_at", x, y)?;
+        // SAFETY: the image is flat and the pixel lies inside it.
+        unsafe { sys::imagebuf::imagebuf_setpixel(self.inner_mut(), x, y, 0, values) };
         // The write triggers the deferred file read, as the point reads do,
         // and its failure is only on the buffer.
-        self.require_filled("write a pixel")
+        self.require_filled("set_pixel_at")
     }
 
     /// A bilinearly interpolated pixel at a continuous coordinate, written
@@ -1460,7 +1472,7 @@ impl ImageBuf {
         wrap: Wrap,
         values: &mut [f32],
     ) -> Result<()> {
-        self.require_interpolatable(wrap, values)?;
+        self.require_interpolatable("interpolated_pixel_into", wrap, values)?;
         // SAFETY: the slice holds exactly the channel count, checked above.
         unsafe {
             sys::imagebuf::imagebuf_interppixel(
@@ -1471,7 +1483,7 @@ impl ImageBuf {
                 wrap.to_sys(),
             );
         }
-        self.finish_point_read(values)
+        self.finish_point_read("interpolated_pixel_into", values)
     }
 
     /// [`ImageBuf::interpolated_pixel_into`] with bicubic interpolation.
@@ -1482,7 +1494,7 @@ impl ImageBuf {
         wrap: Wrap,
         values: &mut [f32],
     ) -> Result<()> {
-        self.require_interpolatable(wrap, values)?;
+        self.require_interpolatable("interpolated_pixel_bicubic_into", wrap, values)?;
         // SAFETY: the slice holds exactly the channel count, checked above.
         unsafe {
             sys::imagebuf::imagebuf_interppixel_bicubic(
@@ -1493,7 +1505,7 @@ impl ImageBuf {
                 wrap.to_sys(),
             );
         }
-        self.finish_point_read(values)
+        self.finish_point_read("interpolated_pixel_bicubic_into", values)
     }
 
     /// A bilinearly interpolated pixel addressed in NDC — `0..1` across the
@@ -1507,8 +1519,8 @@ impl ImageBuf {
         wrap: Wrap,
         values: &mut [f32],
     ) -> Result<()> {
-        self.require_interpolatable(wrap, values)?;
-        self.require_positive_display("interpolate in NDC")?;
+        self.require_interpolatable("interpolated_pixel_ndc_into", wrap, values)?;
+        self.require_positive_display("interpolated_pixel_ndc_into")?;
         // SAFETY: the slice holds exactly the channel count, checked above.
         unsafe {
             sys::imagebuf::imagebuf_interppixel_NDC(
@@ -1519,7 +1531,7 @@ impl ImageBuf {
                 wrap.to_sys(),
             );
         }
-        self.finish_point_read(values)
+        self.finish_point_read("interpolated_pixel_ndc_into", values)
     }
 
     /// [`ImageBuf::interpolated_pixel_ndc_into`] with bicubic interpolation.
@@ -1530,8 +1542,8 @@ impl ImageBuf {
         wrap: Wrap,
         values: &mut [f32],
     ) -> Result<()> {
-        self.require_interpolatable(wrap, values)?;
-        self.require_positive_display("interpolate in NDC")?;
+        self.require_interpolatable("interpolated_pixel_bicubic_ndc_into", wrap, values)?;
+        self.require_positive_display("interpolated_pixel_bicubic_ndc_into")?;
         // SAFETY: the slice holds exactly the channel count, checked above.
         unsafe {
             sys::imagebuf::imagebuf_interppixel_bicubic_NDC(
@@ -1542,14 +1554,14 @@ impl ImageBuf {
                 wrap.to_sys(),
             );
         }
-        self.finish_point_read(values)
+        self.finish_point_read("interpolated_pixel_bicubic_ndc_into", values)
     }
 
     /// The shared epilogue of the point reads: the deferred file read runs
     /// inside the call, and a failure leaves the output holding the
     /// untouched allocation — error and scrub, as `get_pixels_into` does.
-    fn finish_point_read(&self, values: &mut [f32]) -> Result<()> {
-        if let Err(error) = self.require_filled("interpolate a pixel") {
+    fn finish_point_read(&self, operation: &'static str, values: &mut [f32]) -> Result<()> {
+        if let Err(error) = self.require_filled(operation) {
             values.fill(0.0);
             return Err(error);
         }
@@ -1559,9 +1571,15 @@ impl ImageBuf {
     /// The shared preconditions of the interpolators: a flat buffer, a wrap
     /// mode this buffer supports, a slice of exactly the channel count, and
     /// a channel count OpenImageIO's per-call stack scratch can hold.
-    fn require_interpolatable(&self, wrap: Wrap, values: &[f32]) -> Result<()> {
-        self.require_flat("interpolate a pixel")?;
-        self.require_wrappable(wrap)?;
+    fn require_interpolatable(
+        &self,
+        operation: &'static str,
+        wrap: Wrap,
+        values: &[f32],
+    ) -> Result<()> {
+        self.require_flat(operation)?;
+        self.require_wrappable(operation, wrap)?;
+        self.require_point_format(operation)?;
         let channels = self.channel_count() as usize;
         if values.len() != channels {
             return Err(Error::BufferLength {
@@ -1573,8 +1591,8 @@ impl ImageBuf {
         // OpenImageIO's stack frame; a four-figure channel count is fine, an
         // unbounded one is a stack overflow no catch can reach.
         if channels > 1024 {
-            return Err(Error::operation(
-                "interpolate a pixel",
+            return Err(Error::refused(
+                operation,
                 format!("interpolation supports at most 1024 channels, this image has {channels}"),
             ));
         }
@@ -1582,9 +1600,25 @@ impl ImageBuf {
     }
 
     /// Periodic and mirror wraps divide by the display window's size.
-    fn require_wrappable(&self, wrap: Wrap) -> Result<()> {
+    fn require_wrappable(&self, operation: &'static str, wrap: Wrap) -> Result<()> {
         if matches!(wrap, Wrap::Periodic | Wrap::Mirror) {
-            self.require_positive_display("wrap periodically")?;
+            self.require_positive_display(operation)?;
+        }
+        Ok(())
+    }
+
+    /// OpenImageIO's point reads cover every pixel format but the 64-bit
+    /// integers. For those they answer zero, and leave the reason on the
+    /// buffer.
+    fn require_point_format(&self, operation: &'static str) -> Result<()> {
+        let format = PixelFormat::from_sys(&sys::imagebuf::imagebuf_pixeltype(self.inner()));
+        if matches!(format, PixelFormat::U64 | PixelFormat::I64) {
+            return Err(Error::unsupported(
+                operation,
+                format!(
+                    "OpenImageIO does not read single pixels of {format:?}; use get_pixels_into"
+                ),
+            ));
         }
         Ok(())
     }
@@ -1596,10 +1630,9 @@ impl ImageBuf {
         // integer division by zero inside wrap_periodic and wrap_mirror.
         let [width, height, depth] = spec.full_dimensions();
         if width == 0 || height == 0 || depth == 0 {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
-                "the display window has a zero-sized axis, which this operation divides by"
-                    .to_owned(),
+                "the display window has a zero-sized axis, which this operation divides by",
             ));
         }
         Ok(())
@@ -1610,36 +1643,29 @@ impl ImageBuf {
     /// Exclusive because OpenImageIO documents spec mutation as not
     /// thread-safe, as are the other metadata setters here.
     ///
-    /// The data window's end must fit in an `i32` on every axis: an origin
-    /// whose sum with the width, height or depth exceeds `i32::MAX` is
-    /// refused, because OpenImageIO computes that end in `int` and it would
-    /// wrap. This method returns nothing, so a refused call only leaves the
-    /// buffer as it was, which [`spec`](Self::spec) shows, and records the
-    /// reason on the buffer, where it becomes part of the error the next
-    /// failing operation on it returns; if none does, OpenImageIO prints it
-    /// when the buffer is dropped. Use
-    /// [`try_set_origin`](Self::try_set_origin) to get the refusal as an
-    /// error instead. Negative origins, as overscan uses, are accepted.
-    pub fn set_origin(&mut self, origin: [i32; 3]) {
-        sys::imagebuf::imagebuf_set_origin(self.inner_mut(), origin[0], origin[1], origin[2]);
-    }
-
-    /// Move the data window's origin, carrying the pixels with it, or report
-    /// why it cannot be moved.
-    ///
-    /// This is [`set_origin`](Self::set_origin) with the refusal returned:
-    /// an origin whose sum with the width, height or depth exceeds
-    /// `i32::MAX` returns [`Error::InvalidImageSpec`] and leaves the buffer
-    /// unchanged, with nothing recorded on it. An end of exactly `i32::MAX`
-    /// and negative origins are accepted.
-    pub fn try_set_origin(&mut self, origin: [i32; 3]) -> Result<()> {
+    /// The data window's end must fit in an `i32` on every axis, because
+    /// OpenImageIO computes it in `int`. An origin whose sum with the width,
+    /// height or depth exceeds `i32::MAX` returns [`Error::InvalidImageSpec`]
+    /// and leaves the buffer unchanged. An end of exactly `i32::MAX` is
+    /// accepted, and so are negative origins, as overscan uses.
+    pub fn set_origin(&mut self, origin: [i32; 3]) -> Result<()> {
         let dimensions = self.spec()?.dimensions();
         crate::image_spec::window_end("data window", origin, dimensions)?;
-        self.set_origin(origin);
+        sys::imagebuf::imagebuf_set_origin(self.inner_mut(), origin[0], origin[1], origin[2]);
         if self.spec()?.origin() != origin {
-            return Err(Error::operation("set origin", self.take_error()));
+            return Err(Error::operation("set_origin", self.take_error()));
         }
         Ok(())
+    }
+
+    /// The name [`set_origin`](Self::set_origin) had while that one returned
+    /// nothing.
+    #[deprecated(
+        since = "0.5.0",
+        note = "use `set_origin`, which now returns the error"
+    )]
+    pub fn try_set_origin(&mut self, origin: [i32; 3]) -> Result<()> {
+        self.set_origin(origin)
     }
 
     /// Set the display (full) window from an origin and a size.
@@ -1651,15 +1677,16 @@ impl ImageBuf {
         let mut end = [0_i32; 3];
         for axis in 0..3 {
             if size[axis] == 0 {
-                return Err(Error::InvalidImageSpec(
-                    "the display window needs a positive size on every axis".to_owned(),
+                return Err(Error::argument(
+                    "size",
+                    "needs a positive size on every axis",
                 ));
             }
             let extent = i32::try_from(size[axis])
-                .map_err(|_| Error::InvalidImageSpec("display window too large".to_owned()))?;
-            end[axis] = origin[axis].checked_add(extent).ok_or_else(|| {
-                Error::InvalidImageSpec("the display window overflows i32".to_owned())
-            })?;
+                .map_err(|_| Error::argument("size", "exceeds i32::MAX"))?;
+            end[axis] = origin[axis]
+                .checked_add(extent)
+                .ok_or_else(|| Error::argument("size", "the window it gives overflows i32"))?;
         }
         sys::imagebuf::imagebuf_set_full(
             self.inner_mut(),
@@ -1672,7 +1699,7 @@ impl ImageBuf {
         );
         let spec = self.spec()?;
         if spec.full_origin() != origin || spec.full_dimensions() != size {
-            return Err(Error::operation("set display window", self.take_error()));
+            return Err(Error::operation("set_full_window", self.take_error()));
         }
         Ok(())
     }
@@ -1689,13 +1716,14 @@ impl ImageBuf {
     /// Record the EXIF-style orientation, 1 through 8.
     pub fn set_orientation(&mut self, orientation: u32) -> Result<()> {
         if !(1..=8).contains(&orientation) {
-            return Err(Error::InvalidImageSpec(format!(
-                "orientation is EXIF's 1..=8, got {orientation}"
-            )));
+            return Err(Error::argument(
+                "orientation",
+                format!("is one of EXIF's 1..=8, got {orientation}"),
+            ));
         }
         sys::imagebuf::imagebuf_set_orientation(self.inner_mut(), orientation as i32);
         if sys::imagebuf::imagebuf_orientation(self.inner()) != orientation as i32 {
-            return Err(Error::operation("set orientation", self.take_error()));
+            return Err(Error::operation("set_orientation", self.take_error()));
         }
         Ok(())
     }
@@ -1727,7 +1755,7 @@ impl ImageBuf {
             pattern,
             &mut error,
         ) {
-            return Err(Error::operation("merge metadata", error));
+            return Err(Error::operation("merge_metadata", error));
         }
         Ok(())
     }
@@ -1755,7 +1783,7 @@ impl ImageBuf {
         let mut error = String::new();
         let inner = sys::imagebuf::imagebuf_clone_checked(stored, &mut error);
         if inner.is_null() {
-            return Err(Error::operation("copy thumbnail", error));
+            return Err(Error::operation("thumbnail", error));
         }
         Ok(Some(Self { inner }))
     }
@@ -1772,13 +1800,13 @@ impl ImageBuf {
         sys::imagebuf::imagebuf_set_thumbnail(self.inner_mut(), thumbnail.inner());
         let stored = sys::imagebuf::imagebuf_get_thumbnail(self.inner());
         if stored.is_null() && thumbnail.is_initialized() {
-            return Err(Error::operation("set thumbnail", self.take_error()));
+            return Err(Error::operation("set_thumbnail", self.take_error()));
         }
         if let Some(stored) = stored.as_ref() {
             if sys::imagebuf::imagebuf_has_error(stored) {
                 let message = sys::imagebuf::imagebuf_geterror(stored, false);
                 sys::imagebuf::imagebuf_clear_thumbnail(self.inner_mut());
-                return Err(Error::operation("set thumbnail", message));
+                return Err(Error::operation("set_thumbnail", message));
             }
         }
         Ok(())
@@ -1806,7 +1834,7 @@ impl ImageBuf {
         let mut error = String::new();
         let inner = sys::imagebuf::imagebuf_clone_checked(self.inner(), &mut error);
         if inner.is_null() {
-            return Err(Error::operation("copy image buffer", error));
+            return Err(Error::operation("try_clone", error));
         }
         Ok(Self { inner })
     }
@@ -1845,8 +1873,12 @@ impl std::fmt::Debug for ImageBuf {
 }
 
 fn level_index(index: u32) -> Result<i32> {
-    i32::try_from(index)
-        .map_err(|_| Error::InvalidImageSpec("image level index exceeds i32::MAX".to_owned()))
+    i32::try_from(index).map_err(|_| Error::argument("level", format!("{index} exceeds i32::MAX")))
+}
+
+/// OpenImageIO reports a count it does not know as zero.
+fn known_count(count: i32) -> Option<u32> {
+    u32::try_from(count).ok().filter(|&count| count > 0)
 }
 
 /// The error for an attach or read of `requested` (subimage, mip level) that

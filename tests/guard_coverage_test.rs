@@ -305,7 +305,7 @@ fn fillholes_refuses_a_deep_source() {
     assert!(
         error
             .to_string()
-            .contains("fillholes_pushpull: deep images are not supported"),
+            .contains("fillholes_pushpull failed: deep images are not supported"),
         "unexpected message: {error}"
     );
 }
@@ -401,18 +401,24 @@ fn a_colour_region_above_channel_zero_is_refused() {
     );
 }
 
-/// `imagebuf_set_origin`'s window-end check. `set_origin` returns nothing, so
-/// the shim is the only thing between an origin near `i32::MAX` and a data
-/// window whose end OpenImageIO computes in `int` and wraps. Without the
-/// check the origin is stored as given.
+/// `imagebuf_set_origin`'s window-end check, called without `oiio`, which
+/// refuses the same origins before it gets here. OpenImageIO computes the end
+/// in `int`, where it wraps. Without the check the origin is stored as given.
 #[test]
-fn an_origin_whose_window_end_overflows_is_refused_by_set_origin() {
-    let mut image = flat(8, 8, 1);
+fn an_origin_whose_window_end_overflows_is_refused_by_the_shim() {
+    use oiio_sys::imagebuf::{imagebuf_geterror, imagebuf_set_origin, imagebuf_xbegin};
 
-    image.set_origin([i32::MAX, 0, 0]);
+    let spec = oiio_sys::imageio::imagespec_from_resolution(8, 8, 1);
+    // SAFETY: the spec is a plain one whose pixels fit in memory.
+    let mut image = unsafe {
+        oiio_sys::imagebuf::imagebuf_new_from_spec(&spec, oiio_sys::imagebuf::InitializePixels::Yes)
+    };
+
+    imagebuf_set_origin(image.pin_mut(), i32::MAX, 0, 0);
     assert_eq!(
-        image.spec().unwrap().origin(),
-        [0, 0, 0],
+        imagebuf_xbegin(&image),
+        0,
         "the origin was stored and the window's end wraps"
     );
+    assert!(imagebuf_geterror(&image, true).contains("on x"));
 }

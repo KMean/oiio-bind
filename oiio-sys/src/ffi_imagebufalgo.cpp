@@ -121,8 +121,9 @@ reject_deep(const ImageBuf& src, const char* operation, rust::String& error)
 {
     if (!src.deep())
         return false;
-    error = rust::String::lossy(std::string(operation)
-                         + ": deep images have no contiguous pixels to measure");
+    error = rust::String::lossy(
+        std::string(OIIO_BIND_UNSUPPORTED) + operation
+        + ": deep images have no contiguous pixels to measure");
     return true;
 }
 
@@ -166,7 +167,8 @@ refuse_channel_mismatch(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
         return false;
     if (a.nchannels() == b.nchannels())
         return false;
-    dst.errorfmt("{}: the sources have {} and {} channels; OpenImageIO sizes "
+    dst.errorfmt(OIIO_BIND_REFUSED
+                 "{}: the sources have {} and {} channels; OpenImageIO sizes "
                  "the destination from the wider one and does not reliably "
                  "write the channels only that one has",
                  operation, a.nchannels(), b.nchannels());
@@ -212,7 +214,8 @@ refuse_deep(ImageBuf& dst, const ImageBuf& image, const char* operation,
 {
     if (!image.deep())
         return false;
-    dst.errorfmt("{}: the {} is a deep image, and this reads the contiguous "
+    dst.errorfmt(OIIO_BIND_UNSUPPORTED
+                 "{}: the {} is a deep image, and this reads the contiguous "
                  "pixels a deep image does not have",
                  operation, which);
     return true;
@@ -226,7 +229,8 @@ refuse_mixed_deep(ImageBuf& dst, const ImageBuf& src, const char* operation)
 {
     if (!dst.initialized() || dst.deep() == src.deep())
         return false;
-    dst.errorfmt("{}: one of these images is deep and the other is not; "
+    dst.errorfmt(OIIO_BIND_INVALID
+                 "{}: one of these images is deep and the other is not; "
                  "OpenImageIO copies deep to deep or flat to flat, not across",
                  operation);
     return true;
@@ -248,7 +252,8 @@ refuse_narrow_destination(ImageBuf& dst, const ImageBuf& src,
     if (!dst.initialized() || dst.deep()
         || dst.nchannels() == src.nchannels())
         return false;
-    dst.errorfmt("{}: the destination is allocated with {} channels and the "
+    dst.errorfmt(OIIO_BIND_REFUSED
+                 "{}: the destination is allocated with {} channels and the "
                  "source has {}; narrower overruns OpenImageIO's per-pixel "
                  "buffer and wider is returned partly unwritten, so line the "
                  "channel counts up first",
@@ -273,7 +278,8 @@ refuse_empty_region(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     };
 
     if (empty(OIIO::roi_intersection(roi, src.roi()))) {
-        dst.errorfmt("{}: the region {},{} to {},{} does not overlap the "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "{}: the region {},{} to {},{} does not overlap the "
                      "source, whose pixels span {},{} to {},{}",
                      operation, roi.xbegin, roi.ybegin, roi.xend, roi.yend,
                      src.roi().xbegin, src.roi().ybegin, src.roi().xend,
@@ -285,7 +291,8 @@ refuse_empty_region(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     // intersects the region with it, and an empty result leaves the kernel
     // dividing by a zero-width scanline.
     if (dst.initialized() && empty(OIIO::roi_intersection(roi, dst.roi()))) {
-        dst.errorfmt("{}: the region {},{} to {},{} does not overlap the "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "{}: the region {},{} to {},{} does not overlap the "
                      "destination, whose pixels span {},{} to {},{}",
                      operation, roi.xbegin, roi.ybegin, roi.xend, roi.yend,
                      dst.roi().xbegin, dst.roi().ybegin, dst.roi().xend,
@@ -312,7 +319,8 @@ refuse_distant_pair(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
         = OIIO::roi_union(a.roi(), b.roi()).npixels();
     if (spanned <= held * 16 + 1024)
         return false;
-    dst.errorfmt("{}: the two images sit too far apart to combine: one spans "
+    dst.errorfmt(OIIO_BIND_INVALID
+                 "{}: the two images sit too far apart to combine: one spans "
                  "{},{} to {},{} and the other {},{} to {},{}, so the result "
                  "would cover {} pixels for {} of input. Give an explicit "
                  "region, or move them onto the same coordinates",
@@ -403,7 +411,8 @@ refuse_unallocatable(ImageBuf& dst, const ROI& region, int nchannels,
         if (images_fit(region, nchannels, format))
             return false;
     }
-    dst.errorfmt("{}: OpenImageIO could not allocate a result of {}x{}x{} "
+    dst.errorfmt(OIIO_BIND_NO_MEMORY
+                 "{}: OpenImageIO could not allocate a result of {}x{}x{} "
                  "pixels of {} channels",
                  operation, region.width(), region.height(), region.depth(),
                  nchannels);
@@ -426,7 +435,8 @@ refuse_deep_mismatch(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
 {
     if (!a.deep() && !b.deep())
         return false;
-    dst.errorfmt("{}: deep images are not supported here; flatten them first, "
+    dst.errorfmt(OIIO_BIND_UNSUPPORTED
+                 "{}: deep images are not supported here; flatten them first, "
                  "or use deep_merge or deep_holdout",
                  operation);
     return true;
@@ -461,7 +471,8 @@ require_deep(ImageBuf& dst, const ImageBuf& image, const char* operation,
              const char* which)
 {
     if (!image.deep()) {
-        dst.errorfmt("{}: the {} is not a deep image", operation, which);
+        dst.errorfmt(OIIO_BIND_INVALID "{}: the {} is not a deep image",
+                     operation, which);
         return true;
     }
     return refuse_unread_deep(dst, image, operation, which);
@@ -472,7 +483,8 @@ refuse_flat_destination(ImageBuf& dst, const char* operation)
 {
     if (!dst.initialized() || dst.deep())
         return false;
-    dst.errorfmt("{}: the destination is a flat image; pass an empty one or a "
+    dst.errorfmt(OIIO_BIND_INVALID
+                 "{}: the destination is a flat image; pass an empty one or a "
                  "deep one",
                  operation);
     return true;
@@ -488,7 +500,8 @@ refuse_wide_destination(ImageBuf& dst, const ImageBuf& src,
 {
     if (!dst.initialized() || dst.nchannels() <= src.nchannels())
         return false;
-    dst.errorfmt("{}: the destination has {} channels and the source has {}; "
+    dst.errorfmt(OIIO_BIND_REFUSED
+                 "{}: the destination has {} channels and the source has {}; "
                  "OpenImageIO reads past the source pixel when the "
                  "destination is wider",
                  operation, dst.nchannels(), src.nchannels());
@@ -531,7 +544,8 @@ refuse_wide_region(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     if (!roi.defined() || !src.initialized()
         || roi.chend <= src.nchannels())
         return false;
-    dst.errorfmt("{}: the region asks for channels up to {} and the source has "
+    dst.errorfmt(OIIO_BIND_REFUSED
+                 "{}: the region asks for channels up to {} and the source has "
                  "{}; OpenImageIO reads past the source pixel rather than "
                  "clipping the region to it",
                  operation, roi.chend, src.nchannels());
@@ -550,7 +564,8 @@ refuse_region_past_channels(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     if (!roi.defined() || !src.initialized()
         || roi.chbegin < src.nchannels())
         return false;
-    dst.errorfmt("{}: the region starts at channel {} and the source has {}",
+    dst.errorfmt(OIIO_BIND_INVALID
+                 "{}: the region starts at channel {} and the source has {}",
                  operation, roi.chbegin, src.nchannels());
     return true;
 }
@@ -574,7 +589,8 @@ color_region(ImageBuf& dst, const ImageBuf& src, const ROI& roi, ROI& bounded,
         return false;
     bounded = bounded_to_source(src, roi);
     if (bounded.chbegin != 0) {
-        dst.errorfmt("{}: the region must begin at channel zero; OpenImageIO "
+        dst.errorfmt(OIIO_BIND_REFUSED
+                     "{}: the region must begin at channel zero; OpenImageIO "
                      "transforms the wrong channels otherwise",
                      operation);
         return false;
@@ -592,7 +608,8 @@ pixel_stats_checked(const ImageBuf& src, const ROI& roi, int nthreads)
 
     if (src.deep()) {
         result.error = rust::String::lossy(
-            "pixel statistics: deep images are measured per sample, which this "
+            OIIO_BIND_UNSUPPORTED
+            "pixel_stats: deep images are measured per sample, which this "
             "call does not report");
         return result;
     }
@@ -643,14 +660,13 @@ PixelStatistics
 imagebufalgo_pixel_stats(const ImageBuf& src, const ROI& roi, int nthreads)
 {
     return detail::guarded<PixelStatistics>(
-        detail::no_channel, "pixel statistics", [&] {
+        detail::no_channel, "pixel_stats", [&] {
             rust::String reason;
-            PixelStatistics result = detail::guarded<PixelStatistics>(
-                reason, "pixel statistics",
-                [&] {
-                    const detail::ReadFirst reads(src);
-                    return pixel_stats_checked(src, roi, nthreads);
-                });
+            PixelStatistics result
+                = detail::guarded<PixelStatistics>(reason, "pixel_stats", [&] {
+                      const detail::ReadFirst reads(src);
+                      return pixel_stats_checked(src, roi, nthreads);
+                  });
             if (!reason.empty())
                 result.error = std::move(reason);
             return result;
@@ -677,6 +693,7 @@ histogram_checked(const ImageBuf& src, int channel, int bins, float min,
     if (!std::isfinite(min) || !std::isfinite(max) || !std::isfinite(span)
         || !std::isfinite(ratio)) {
         error = rust::String::lossy(OIIO::Strutil::fmt::format(
+            OIIO_BIND_INVALID
             "histogram: the range {} to {} must be finite, and so must its "
             "span and {} bins divided by it",
             min, max, bins));
@@ -728,6 +745,7 @@ is_constant_color_checked(const ImageBuf& src, float threshold,
         // channel count but indexes it with absolute channel numbers, so a
         // region starting above channel zero writes past its end.
         error = rust::String::lossy(
+            OIIO_BIND_REFUSED
             "is_constant_color: the region must begin at channel zero; "
             "OpenImageIO writes past its own buffer otherwise");
         return false;
@@ -773,9 +791,9 @@ imagebufalgo_is_constant_channel(const ImageBuf& src, int channel, float value,
             // OpenImageIO returns false here and records nothing, which is
             // indistinguishable from "the channel is not constant".
             error = rust::String::lossy(
-                "is_constant_channel: channel " + std::to_string(channel)
-                + " is outside the " + std::to_string(src.nchannels())
-                + " the image has");
+                OIIO_BIND_INVALID "is_constant_channel: channel "
+                + std::to_string(channel) + " is outside the "
+                + std::to_string(src.nchannels()) + " the image has");
             return false;
         }
 
@@ -825,6 +843,7 @@ imagebufalgo_nonzero_region(const ImageBuf& src, const ROI& roi, int nthreads,
             // that function's out-of-bounds write for a region above channel
             // zero.
             error = rust::String::lossy(
+                OIIO_BIND_REFUSED
                 "nonzero_region: the region must begin at channel zero; "
                 "OpenImageIO writes past its own buffer otherwise");
             return ROI();
@@ -848,6 +867,7 @@ pixel_hash_sha1_checked(const ImageBuf& src, const rust::Str extrainfo,
         // integer division by zero. That includes a region clamped to nothing
         // because it never overlapped the image.
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "pixel_hash_sha1: the region holds no pixels to hash");
         return rust::String();
     }
@@ -860,6 +880,7 @@ pixel_hash_sha1_checked(const ImageBuf& src, const rust::Str extrainfo,
     // would be answered with a digest of the ones the caller left out.
     if (hashed.chbegin != 0 || hashed.chend != src.nchannels()) {
         error = rust::String::lossy(OIIO::Strutil::fmt::format(
+            OIIO_BIND_REFUSED
             "pixel_hash_sha1: the region names channels {}..{} of {}, and "
             "OpenImageIO hashes every channel of each pixel; copy the channels "
             "wanted into an image of their own with channels() and hash that",
@@ -1072,6 +1093,15 @@ copy_checked(ImageBuf& dst, const ImageBuf& src, TypeDesc convert,
         return false;
     if (refuse_mixed_deep(dst, src, "copy"))
         return false;
+    // DeepData cannot store a value in a channel of doubles, so the copy would
+    // report success and hold only zeros. See deep_channel_type in
+    // ffi_deepdata.cpp.
+    if (src.deep() && convert.basetype == TypeDesc::DOUBLE) {
+        dst.errorfmt(
+            OIIO_BIND_INVALID
+            "copy: a deep image cannot hold doubles; convert to float");
+        return false;
+    }
     // A destination that is already allocated keeps its own shape, and the
     // clamp that looks like it protects the extra channels does not. `copy`
     // runs `roi.chend = std::min(roi.chend, src.nchannels())`
@@ -1098,7 +1128,8 @@ copy_checked(ImageBuf& dst, const ImageBuf& src, TypeDesc convert,
     if (dst.initialized() && !dst.deep()) {
         if (dst.nchannels() != src.nchannels()
             && !detail::library_clamps_mutual_channel_range()) {
-            dst.errorfmt("copy: the destination is allocated with {} channels "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "copy: the destination is allocated with {} channels "
                          "and the source has {}; line them up with channels "
                          "first, or copy into an empty destination",
                          dst.nchannels(), src.nchannels());
@@ -1107,6 +1138,7 @@ copy_checked(ImageBuf& dst, const ImageBuf& src, TypeDesc convert,
         const OIIO::ROI overlap = OIIO::roi_intersection(dst.roi(), src.roi());
         if (overlap.xend <= overlap.xbegin || overlap.yend <= overlap.ybegin) {
             dst.errorfmt(
+                OIIO_BIND_INVALID
                 "copy: the source's data window does not reach the allocated "
                 "destination, so nothing would be copied and the destination "
                 "would come back unchanged under a success return");
@@ -1230,7 +1262,8 @@ imagebufalgo_colormatrixtransform(ImageBuf& dst, const ImageBuf& src,
     return detail::guarded<bool>(dst, "colour matrix transform", [&] {
         const detail::ReadFirst reads(dst, src);
         if (matrix.size() != 16) {
-            dst.errorfmt("colour matrix transform: the matrix needs sixteen "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "color_matrix_transform: the matrix needs sixteen "
                          "values, got {}",
                          matrix.size());
             return false;
@@ -1322,7 +1355,8 @@ imagebufalgo_ociofiletransform(ImageBuf& dst, const ImageBuf& src,
         // &str never is, so it becomes a std::string here first.
         const std::string transform(to_string_view(name));
         if (transform.empty()) {
-            dst.errorfmt("colour file transform: no transform file was named");
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "color_file_transform: no transform file was named");
             return false;
         }
         ROI bounded;
@@ -1374,8 +1408,8 @@ refuse_nonfinite_extent(ImageBuf& dst, float extent, const char* parameter,
 {
     if (std::isfinite(extent))
         return false;
-    dst.errorfmt("{}: {} must be finite, got {}", operation, parameter,
-                 extent);
+    dst.errorfmt(OIIO_BIND_INVALID "{}: {} must be finite, got {}", operation,
+                 parameter, extent);
     return true;
 }
 
@@ -1415,6 +1449,7 @@ refuse_resize_taps(ImageBuf& dst, float filterwidth, float filterrad,
         && ytaps <= kFilterTapBudget && xtaps * columns <= int_max)
         return false;
     dst.errorfmt(
+        OIIO_BIND_REFUSED
         "{}: a filter {} wide, scaling by {} across and {} down, spans {} by "
         "{} source pixels. OpenImageIO keeps one float per vertical tap on "
         "the thread's stack, at most {} here, and sizes a buffer of "
@@ -1508,6 +1543,7 @@ refuse_misfiltered_resize(ImageBuf& dst, const ImageSpec& srcspec,
     const int radj        = (int)ceilf(filterrad / yratio);
     if (!separable && radi != radj) {
         dst.errorfmt(
+            OIIO_BIND_REFUSED
             "{}: the \"{}\" filter does not separate, and scaling {}x{} to "
             "{}x{} gives it a radius of {} source pixels across and {} down; "
             "OpenImageIO's non-separable resize then reads the wrong rows, "
@@ -1618,6 +1654,7 @@ refuse_misfiltered_resize(ImageBuf& dst, const ImageSpec& srcspec,
         }
     }
     dst.errorfmt(
+        OIIO_BIND_REFUSED
         "{}: the \"{}\" filter at width {}, scaling {}x{} to {}x{}, reaches "
         "no source pixel from some output pixels, and OpenImageIO's resize "
         "writes those pixels as 0 while reporting success. {}",
@@ -1837,7 +1874,8 @@ refuse_phantom_channel(ImageBuf& dst, const ImageBuf& image,
     for (const auto& [index, role] : designations) {
         if (index < 0 || designated_channel(index, spec.nchannels) >= 0)
             continue;
-        dst.errorfmt("{}: the {} designates channel {} as {} but has {} "
+        dst.errorfmt(OIIO_BIND_REFUSED
+                     "{}: the {} designates channel {} as {} but has {} "
                      "channels, and OpenImageIO would index each pixel past "
                      "its last channel. Copy it into an image whose "
                      "specification designates one of its own channels",
@@ -1993,7 +2031,8 @@ imagebufalgo_repremult(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
         // An image with no alpha cannot be re-premultiplied; say so. As for
         // premult, an alpha designation past the last channel is none.
         if (designated_channel(src.spec().alpha_channel, src.nchannels()) < 0) {
-            dst.errorfmt("repremult: the source has no alpha channel to "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "repremult: the source has no alpha channel to "
                          "re-premultiply by");
             return false;
         }
@@ -2034,7 +2073,8 @@ imagebufalgo_scale(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
         // the wide operand unchecked. Same class the mad and copy guards close.
         const int wide = std::max(a.nchannels(), b.nchannels());
         if (dst.initialized() && !dst.deep() && dst.nchannels() != wide) {
-            dst.errorfmt("scale: the destination is allocated with {} channels "
+            dst.errorfmt(OIIO_BIND_REFUSED
+                         "scale: the destination is allocated with {} channels "
                          "and the wider source has {}; use an empty destination "
                          "or matching channel counts",
                          dst.nchannels(), wide);
@@ -2066,6 +2106,7 @@ imagebufalgo_fix_non_finite(ImageBuf& dst, const ImageBuf& src, int mode,
         if (dst.initialized() && !dst.deep()
             && dst.spec().format != src.spec().format) {
             dst.errorfmt(
+                OIIO_BIND_INVALID
                 "fix_non_finite: the destination is allocated as {} and "
                 "the source is {}; use an empty destination or matching "
                 "formats",
@@ -2122,11 +2163,13 @@ imagebufalgo_channel_append(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
         // storage shared across threads. Refuse both; the caller-supplied
         // region is not forwarded because upstream disregards it.
         if (a.deep() || b.deep() || dst.deep()) {
-            dst.errorfmt("channel_append: deep images are not supported");
+            dst.errorfmt(OIIO_BIND_UNSUPPORTED
+                         "channel_append: deep images are not supported");
             return false;
         }
         if (dst.initialized()) {
-            dst.errorfmt("channel_append: use an empty destination; a "
+            dst.errorfmt(OIIO_BIND_REFUSED
+                         "channel_append: use an empty destination; a "
                          "pre-allocated one keeps its shape while the kernel "
                          "writes the union of the sources");
             return false;
@@ -2151,18 +2194,21 @@ refuse_bad_chan_reduce(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                        const char* operation)
 {
     if (src.deep()) {
-        dst.errorfmt("{}: deep images are not supported", operation);
+        dst.errorfmt(OIIO_BIND_UNSUPPORTED "{}: deep images are not supported",
+                     operation);
         return true;
     }
     if (roi.defined()
         && (roi.chbegin >= src.nchannels() || roi.chend <= roi.chbegin)) {
-        dst.errorfmt("{}: the channel range {}..{} names no channel of a "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "{}: the channel range {}..{} names no channel of a "
                      "{}-channel image",
                      operation, roi.chbegin, roi.chend, src.nchannels());
         return true;
     }
     if (dst.initialized() && !dst.deep() && dst.nchannels() != 1) {
-        dst.errorfmt("{}: the result has one channel and the destination is "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "{}: the result has one channel and the destination is "
                      "allocated with {}; use an empty destination",
                      operation, dst.nchannels());
         return true;
@@ -2200,7 +2246,8 @@ clip_reduction_to_destination(ImageBuf& dst, const ImageBuf& src, ROI& roi,
     walked.zend      = std::min(walked.zend, window.zend);
     if (walked.xend <= walked.xbegin || walked.yend <= walked.ybegin
         || walked.zend <= walked.zbegin) {
-        dst.errorfmt("{}: the region does not overlap the allocated "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "{}: the region does not overlap the allocated "
                      "destination, whose pixels span {},{},{} to {},{},{}; "
                      "use an empty destination, or one that covers the source",
                      operation, window.xbegin, window.ybegin, window.zbegin,
@@ -2246,7 +2293,8 @@ demosaic_checked(ImageBuf& dst, const ImageBuf& src, rust::Str pattern,
                  rust::String& error)
 {
     if (src.deep()) {
-        error = rust::String::lossy("demosaic: deep images are not supported");
+        error = rust::String::lossy(OIIO_BIND_UNSUPPORTED
+                                    "demosaic: deep images are not supported");
         return false;
     }
     // The decoders fold the pixel coordinate into a channel-map cell with
@@ -2257,6 +2305,7 @@ demosaic_checked(ImageBuf& dst, const ImageBuf& src, rust::Str pattern,
     if ((src.spec().x < 0 || src.spec().y < 0)
         && !detail::library_demosaics_negative_origins()) {
         error = rust::String::lossy(
+            OIIO_BIND_REFUSED
             "demosaic: the source's data window must not start at negative "
             "coordinates");
         return false;
@@ -2266,6 +2315,7 @@ demosaic_checked(ImageBuf& dst, const ImageBuf& src, rust::Str pattern,
     // an empty destination sidesteps both.
     if (dst.initialized()) {
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "demosaic: use an empty destination; the result is shaped by the "
             "decode");
         return false;
@@ -2327,7 +2377,8 @@ normalize_checked(ImageBuf& dst, const ImageBuf& src, float in_center,
     // source at the wrong stride.
     if (dst.initialized() && !dst.deep()
         && dst.spec().format != src.spec().format) {
-        dst.errorfmt("normalize: the destination is allocated as {} and the "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "normalize: the destination is allocated as {} and the "
                      "source is {}; use an empty destination or matching "
                      "formats",
                      dst.spec().format, src.spec().format);
@@ -2340,7 +2391,8 @@ normalize_checked(ImageBuf& dst, const ImageBuf& src, float in_center,
     // channel counts must match exactly.
     if (dst.initialized() && !dst.deep()
         && dst.nchannels() != src.nchannels()) {
-        dst.errorfmt("normalize: the destination is allocated with {} "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "normalize: the destination is allocated with {} "
                      "channels and the source has {}; the kernel writes "
                      "three channels regardless, so use an empty destination "
                      "or matching counts",
@@ -2399,7 +2451,8 @@ refuse_fillholes_without_room(ImageBuf& dst, const ImageBuf& src)
     }
     if (working_images_fit(sizes))
         return false;
-    dst.errorfmt("fillholes_pushpull: OpenImageIO could not allocate its "
+    dst.errorfmt(OIIO_BIND_NO_MEMORY
+                 "fillholes_pushpull: OpenImageIO could not allocate its "
                  "working images");
     return true;
 }
@@ -2416,7 +2469,8 @@ fillholes_pushpull_checked(ImageBuf& dst, const ImageBuf& src,
     // not. The pyramid's own float allocations, roughly twice the image again,
     // can throw as well, which the guard reports.
     if (src.deep() || dst.deep()) {
-        dst.errorfmt("fillholes_pushpull: deep images are not supported");
+        dst.errorfmt(OIIO_BIND_UNSUPPORTED
+                     "fillholes_pushpull: deep images are not supported");
         return false;
     }
     if (refuse_phantom_channel(dst, src, "fillholes_pushpull", "source")
@@ -2451,6 +2505,7 @@ color_range_check_checked(const ImageBuf& src,
     // measurement is never IBAprep'd against one.
     if (src.deep()) {
         error = rust::String::lossy(
+            OIIO_BIND_UNSUPPORTED
             "color_range_check: deep images are not supported");
         return false;
     }
@@ -2460,6 +2515,7 @@ color_range_check_checked(const ImageBuf& src,
     if (roi.defined()
         && (roi.chbegin >= src.nchannels() || roi.chend <= roi.chbegin)) {
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "color_range_check: the channel range names no channel of the "
             "source");
         return false;
@@ -2502,7 +2558,8 @@ color_map_checked(ImageBuf& dst, const ImageBuf& src, int srcchannel,
                   const ROI& roi, int nthreads)
 {
     if (src.deep()) {
-        dst.errorfmt("color_map: deep images are not supported");
+        dst.errorfmt(OIIO_BIND_UNSUPPORTED
+                     "color_map: deep images are not supported");
         return false;
     }
     // The room check upstream multiplies nknots * channels as int, so a pair
@@ -2510,20 +2567,23 @@ color_map_checked(ImageBuf& dst, const ImageBuf& src, int srcchannel,
     // span far out of bounds. Do the multiply wide and against the actual
     // slice length here.
     if (nknots < 2 || channels < 1) {
-        dst.errorfmt("color_map: at least two knots and one channel are "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "color_map: at least two knots and one channel are "
                      "needed, got {} and {}",
                      nknots, channels);
         return false;
     }
     const uint64_t needed = uint64_t(nknots) * uint64_t(channels);
     if (needed != uint64_t(knots.size())) {
-        dst.errorfmt("color_map: {} knots of {} channels need {} values, got "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "color_map: {} knots of {} channels need {} values, got "
                      "{}",
                      nknots, channels, needed, knots.size());
         return false;
     }
     if (srcchannel < -1 || srcchannel >= src.nchannels()) {
-        dst.errorfmt("color_map: source channel {} is not -1 (luminance) or "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "color_map: source channel {} is not -1 (luminance) or "
                      "a channel of a {}-channel image",
                      srcchannel, src.nchannels());
         return false;
@@ -2553,11 +2613,13 @@ imagebufalgo_color_map_named(ImageBuf& dst, const ImageBuf& src,
     return detail::guarded<bool>(dst, "color_map", [&] {
         const detail::ReadFirst reads(dst, src);
         if (src.deep()) {
-            dst.errorfmt("color_map: deep images are not supported");
+            dst.errorfmt(OIIO_BIND_UNSUPPORTED
+                         "color_map: deep images are not supported");
             return false;
         }
         if (srcchannel < -1 || srcchannel >= src.nchannels()) {
-            dst.errorfmt("color_map: source channel {} is not -1 (luminance) or "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "color_map: source channel {} is not -1 (luminance) or "
                          "a channel of a {}-channel image",
                          srcchannel, src.nchannels());
             return false;
@@ -2582,7 +2644,8 @@ channel_sum_checked(ImageBuf& dst, const ImageBuf& src,
     // is one, and then indexes them across the SOURCE's channels. A shorter
     // slice than the source has channels is read past its end.
     if (std::ptrdiff_t(weights.size()) != std::ptrdiff_t(src.nchannels())) {
-        dst.errorfmt("channel_sum: expected one weight per source channel, "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "channel_sum: expected one weight per source channel, "
                      "got {} for {} channels",
                      weights.size(), src.nchannels());
         return false;
@@ -2595,7 +2658,8 @@ channel_sum_checked(ImageBuf& dst, const ImageBuf& src,
     // the kernel indexes `weights[c]` across the source's range (`:513-514`).
     // A source wider than the destination reads past that padded buffer.
     if (dst.initialized() && !dst.deep() && dst.nchannels() != 1) {
-        dst.errorfmt("channel_sum: the result has one channel and the "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "channel_sum: the result has one channel and the "
                      "destination is allocated with {}; use an empty "
                      "destination",
                      dst.nchannels());
@@ -2673,11 +2737,13 @@ compare_checked(const ImageBuf& a, const ImageBuf& b, float failthresh,
         // returns, leaving every measurement indeterminate — so there is
         // nothing here worth handing back.
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "compare: one image is deep and the other is not");
         return refused;
     }
     if (!a.initialized() || !b.initialized()) {
-        error = rust::String::lossy("compare: both images must hold pixels");
+        error = rust::String::lossy(OIIO_BIND_INVALID
+                                    "compare: both images must hold pixels");
         return refused;
     }
 
@@ -2731,12 +2797,12 @@ compare_yee_checked(const ImageBuf& a, const ImageBuf& b, float luminance,
     CompareSummary refused {};
     if (a.deep() || b.deep()) {
         error = rust::String::lossy(
-            "compare_yee: deep images are not supported");
+            OIIO_BIND_UNSUPPORTED "compare_yee: deep images are not supported");
         return refused;
     }
     if (!a.initialized() || !b.initialized()) {
         error = rust::String::lossy(
-            "compare_yee: both images must hold pixels");
+            OIIO_BIND_INVALID "compare_yee: both images must hold pixels");
         return refused;
     }
     // The comparison allocates three float working copies shaped by the
@@ -2751,6 +2817,7 @@ compare_yee_checked(const ImageBuf& a, const ImageBuf& b, float luminance,
                || region.ybegin < reach.ybegin || region.yend > reach.yend
                || region.zbegin < reach.zbegin || region.zend > reach.zend) {
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "compare_yee: the region must lie inside the images");
         return refused;
     }
@@ -2760,6 +2827,7 @@ compare_yee_checked(const ImageBuf& a, const ImageBuf& b, float luminance,
     // measured.
     if (region.zend - region.zbegin > 1) {
         error = rust::String::lossy(
+            OIIO_BIND_REFUSED
             "compare_yee: two-dimensional images only; OpenImageIO's "
             "comparison drops every slice past the first");
         return refused;
@@ -2771,6 +2839,7 @@ compare_yee_checked(const ImageBuf& a, const ImageBuf& b, float luminance,
     if (!working_images_fit(std::vector<OIIO::imagesize_t>(
             2 * (3 + 8), image_bytes(region, 1, OIIO::TypeFloat)))) {
         error = rust::String::lossy(
+            OIIO_BIND_NO_MEMORY
             "compare_yee: OpenImageIO could not allocate its working images");
         return refused;
     }
@@ -2809,7 +2878,7 @@ color_count_checked(const ImageBuf& src, rust::Slice<uint64_t> count,
 {
     if (src.deep()) {
         error = rust::String::lossy(
-            "color_count: deep images are not supported");
+            OIIO_BIND_UNSUPPORTED "color_count: deep images are not supported");
         return false;
     }
     // Each worker counts into an OIIO_ALLOCA scratch of one long long per
@@ -2818,6 +2887,7 @@ color_count_checked(const ImageBuf& src, rust::Slice<uint64_t> count,
     constexpr size_t max_colors = 32768;
     if (count.empty() || count.size() > max_colors) {
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "color_count: between 1 and 32768 colors, which is the bound on "
             "OpenImageIO's per-thread stack scratch");
         return false;
@@ -2826,6 +2896,7 @@ color_count_checked(const ImageBuf& src, rust::Slice<uint64_t> count,
         // OpenImageIO checks this too, but by recording an error on `src`;
         // saying it here keeps the source's error state untouched.
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "color_count: the color array must hold one value per channel "
             "for every counted color");
         return false;
@@ -2871,6 +2942,7 @@ circular_shift_checked(ImageBuf& dst, const ImageBuf& src, int xshift,
 {
     if (src.deep()) {
         error = rust::String::lossy(
+            OIIO_BIND_UNSUPPORTED
             "circular_shift: deep images are not supported");
         return false;
     }
@@ -2880,6 +2952,7 @@ circular_shift_checked(ImageBuf& dst, const ImageBuf& src, int xshift,
     // wrapped writes never land.
     if (dst.initialized()) {
         error = rust::String::lossy(
+            OIIO_BIND_INVALID
             "circular_shift: use an empty destination; the result is shaped "
             "by the region");
         return false;
@@ -2951,6 +3024,7 @@ imagebufalgo_checker(ImageBuf& dst, int width, int height, int depth,
         if (width < 1 || height < 1 || depth < 1) {
             // These divide the coordinate, and nothing upstream checks them.
             dst.errorfmt(
+                OIIO_BIND_INVALID
                 "checker: every square dimension must be at least 1, got "
                 "{}x{}x{}",
                 width, height, depth);
@@ -3010,7 +3084,8 @@ imagebufalgo_render_box(ImageBuf& dst, int x1, int y1, int x2, int y2,
             // The filled path intersects an empty region and draws nothing,
             // while reporting success. The outline path accepts either corner
             // order, so only this one needs saying.
-            dst.errorfmt("render_box: a filled box needs its first corner above "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "render_box: a filled box needs its first corner above "
                          "and left of its second, got {},{} to {},{}",
                          x1, y1, x2, y2);
             return false;
@@ -3048,13 +3123,15 @@ imagebufalgo_render_text(ImageBuf& dst, int x, int y, const rust::Str text,
     return detail::guarded<bool>(dst, "render_text", [&] {
         const detail::ReadFirst reads(dst);
         if (!text_renders_something(text)) {
-            dst.errorfmt("render_text: there is nothing to draw; OpenImageIO "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "render_text: there is nothing to draw; OpenImageIO "
                          "measures an inverted box for text with no glyphs and "
                          "builds an image from it");
             return false;
         }
         if (fontsize < 1) {
-            dst.errorfmt("render_text: the font size must be at least 1, got {}",
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "render_text: the font size must be at least 1, got {}",
                          fontsize);
             return false;
         }
@@ -3127,7 +3204,8 @@ refuse_unallocated_deep(ImageBuf& dst, const ImageBuf& image,
     std::string allocation;
     if (deep_guard::materialise(image.deepdata(), allocation))
         return false;
-    dst.errorfmt("{}: the {}'s deep samples could not be allocated: {}",
+    dst.errorfmt(OIIO_BIND_NO_MEMORY
+                 "{}: the {}'s deep samples could not be allocated: {}",
                  operation, which, allocation);
     return true;
 }
@@ -3145,7 +3223,8 @@ flatten_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
         // then writes up to roi.chend, which IBAprep clamps only to the larger
         // of the two buffers. A wider destination reads stack past the end of
         // that allocation.
-        dst.errorfmt("flatten: the destination has {} channels and the source "
+        dst.errorfmt(OIIO_BIND_REFUSED
+                     "flatten: the destination has {} channels and the source "
                      "has {}; OpenImageIO reads past its own accumulator when "
                      "the destination is wider",
                      dst.nchannels(), src.nchannels());
@@ -3194,7 +3273,8 @@ flatten_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
                 return false;
             });
         if (unsorted) {
-            dst.errorfmt("flatten: the samples at {},{} are not sorted by "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "flatten: the samples at {},{} are not sorted by "
                          "depth, and flattening composites them in the order "
                          "they are stored; sort them first with "
                          "ImageBuf::sort_deep_samples",
@@ -3238,6 +3318,7 @@ imagebufalgo_deepen(ImageBuf& dst, const ImageBuf& src, float zvalue,
             // specification deepen builds. Into a pre-allocated one, writes to
             // channels it does not have are dropped without a word.
             dst.errorfmt(
+                OIIO_BIND_INVALID
                 "deepen: the destination must be empty, so it can take "
                 "the deep specification this builds");
             return false;
@@ -3327,11 +3408,13 @@ deep_merge_checked(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
                                        && visit(x, y, z);
                             }));
         if (!conflict.empty()) {
-            dst.errorfmt("deep_merge: at {},{}: {}", at_x, at_y, conflict);
+            dst.errorfmt(OIIO_BIND_INVALID "deep_merge: at {},{}: {}", at_x,
+                         at_y, conflict);
             return false;
         }
         if (unsorted) {
-            dst.errorfmt("deep_merge: the samples at {},{} are not sorted by "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "deep_merge: the samples at {},{} are not sorted by "
                          "depth, and the occlusion cull keeps different ones "
                          "depending on their order; sort them first with "
                          "ImageBuf::sort_deep_samples, or merge without "
@@ -3376,7 +3459,8 @@ deep_holdout_checked(ImageBuf& dst, const ImageBuf& src,
     // has no pixel copied and is left alone, as OpenImageIO leaves it.
     if (dst.initialized() && dst.nchannels() != src.nchannels()
         && !empty(OIIO::roi_intersection(region, src.roi()))) {
-        dst.errorfmt("deep_holdout: the destination is allocated with {} "
+        dst.errorfmt(OIIO_BIND_REFUSED
+                     "deep_holdout: the destination is allocated with {} "
                      "channels and the source has {}; deep_holdout copies "
                      "whole source pixels, so pass an empty destination or "
                      "one with the source's channels",
@@ -3426,7 +3510,8 @@ deep_holdout_checked(ImageBuf& dst, const ImageBuf& src,
             return !conflict.empty();
         });
         if (unsorted) {
-            dst.errorfmt("deep_holdout: the {}'s samples at {},{} are not "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "deep_holdout: the {}'s samples at {},{} are not "
                          "sorted by depth, and holding out depends on their "
                          "order; sort them first with "
                          "ImageBuf::sort_deep_samples",
@@ -3434,7 +3519,8 @@ deep_holdout_checked(ImageBuf& dst, const ImageBuf& src,
             return false;
         }
         if (!conflict.empty()) {
-            dst.errorfmt("deep_holdout: at {},{}: {}", at_x, at_y, conflict);
+            dst.errorfmt(OIIO_BIND_INVALID "deep_holdout: at {},{}: {}", at_x,
+                         at_y, conflict);
             return false;
         }
     }
@@ -3579,6 +3665,7 @@ refuse_unsafe_binomial_kernel(ImageBuf& dst, const rust::Str name, float width,
         || (binomial_extent_is_safe(width) && binomial_extent_is_safe(height)))
         return false;
     dst.errorfmt(
+        OIIO_BIND_REFUSED
         "make_kernel: a binomial kernel needs odd whole width and height, "
         "and was asked for {} by {}; OpenImageIO sizes the taps from the "
         "extent given and then indexes them over the next odd size, so an "
@@ -3615,6 +3702,7 @@ refuse_overflowing_binomial_extent(ImageBuf& dst, const rust::Str name,
             && height <= kLargestFiniteBinomialExtent))
         return false;
     dst.errorfmt(
+        OIIO_BIND_REFUSED
         "make_kernel: a binomial kernel of {} by {} has more than {} taps "
         "on an axis, and its centre tap is beyond the range of float, so "
         "OpenImageIO would return infinities or NaN. Use {} or less, or a "
@@ -3640,6 +3728,7 @@ refuse_overflowed_binomial_kernel(ImageBuf& dst, const rust::Str name,
         return false;
     dst.clear();
     dst.errorfmt(
+        OIIO_BIND_REFUSED
         "make_kernel: a binomial kernel of {} by {} has taps, or a tap sum, "
         "beyond the range of float, which OpenImageIO computes them in, so it "
         "{}. Use smaller extents, or a gaussian kernel for a wider blur",
@@ -3667,7 +3756,8 @@ refuse_kernel_without_room(ImageBuf& dst, const rust::Str name, float width,
     const ROI kernel(0, taps(width), 0, taps(height), 0, taps(depth));
     if (images_fit(kernel, 1, OIIO::TypeFloat))
         return false;
-    dst.errorfmt("make_kernel: OpenImageIO could not allocate a kernel of "
+    dst.errorfmt(OIIO_BIND_NO_MEMORY
+                 "make_kernel: OpenImageIO could not allocate a kernel of "
                  "{}x{}x{} taps",
                  kernel.width(), kernel.height(), kernel.depth());
     return true;
@@ -3711,7 +3801,7 @@ convolve_checked(ImageBuf& dst, const ImageBuf& src,
         || kernel.nchannels() < 1) {
         // Otherwise the kernel sum stays zero, normalising divides by it, and
         // every pixel comes back NaN with the call reporting success.
-        dst.errorfmt("convolve: the kernel is empty");
+        dst.errorfmt(OIIO_BIND_INVALID "convolve: the kernel is empty");
         return false;
     }
     // The kernel is a third image, so IBAprep never sees it.
@@ -3742,6 +3832,7 @@ convolve_checked(ImageBuf& dst, const ImageBuf& src,
         const float scale = 1.0f / sum;
         if (!std::isfinite(scale) || scale == 0.0f) {
             dst.errorfmt(
+                OIIO_BIND_REFUSED
                 "convolve: the kernel's taps sum to {} in float, which "
                 "normalising cannot divide by; OpenImageIO would return {}. "
                 "Convolve without normalising, or with a kernel whose taps "
@@ -3803,6 +3894,7 @@ refuse_median_window_on_the_stack(ImageBuf& dst, const ImageBuf& src,
     if (width * height * channels <= kMedianStackFloats)
         return false;
     dst.errorfmt(
+        OIIO_BIND_REFUSED
         "{}: a {} by {} median window over {} channels is {} floats, which "
         "OpenImageIO keeps on the thread's stack and would overflow it; the "
         "largest it takes here is {} floats. Use a smaller window, or "
@@ -3831,6 +3923,7 @@ unsharp_mask_checked(ImageBuf& dst, const ImageBuf& src,
     if (is_binomial(kernel) && !binomial_extent_is_safe(width)
         && !detail::library_handles_even_binomial_kernels()) {
         dst.errorfmt(
+            OIIO_BIND_REFUSED
             "unsharp_mask: a binomial kernel needs an odd whole width, and "
             "was asked for {}; OpenImageIO sizes the taps from the width "
             "given and then indexes them over the next odd size, so an even "
@@ -3848,6 +3941,7 @@ unsharp_mask_checked(ImageBuf& dst, const ImageBuf& src,
     // sum is certain to fit. The positive comparison refuses NaN too.
     if (is_binomial(kernel) && !(width <= 127.0f)) {
         dst.errorfmt(
+            OIIO_BIND_REFUSED
             "unsharp_mask: a binomial blur of width {} has a tap sum beyond "
             "the range of float, so OpenImageIO would blur with a kernel of "
             "zeros or NaN and return the image unsharpened. Use a width of "
@@ -3865,6 +3959,7 @@ unsharp_mask_checked(ImageBuf& dst, const ImageBuf& src,
     if (to_string_view(kernel) == "median") {
         if (!(width > 1.0f)) {
             dst.errorfmt(
+                OIIO_BIND_REFUSED
                 "unsharp_mask: a median blur needs a width above 1, got {}; "
                 "OpenImageIO's one-pixel median is the pixel up and to the "
                 "left, which would sharpen against a shifted image",
@@ -3881,7 +3976,8 @@ unsharp_mask_checked(ImageBuf& dst, const ImageBuf& src,
         // the source through an iterator of that same type. ImageBuf iterators
         // reinterpret the buffer rather than converting, so a mismatch misreads
         // the source, and reads past its end when the destination is wider.
-        dst.errorfmt("unsharp_mask: the destination is {} and the source is "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "unsharp_mask: the destination is {} and the source is "
                      "{}; OpenImageIO reads the source as the destination's "
                      "type, so they must match, or pass an empty destination",
                      dst.spec().format, src.spec().format);
@@ -3898,7 +3994,8 @@ unsharp_mask_checked(ImageBuf& dst, const ImageBuf& src,
             sizes.push_back(image_bytes(roi.defined() ? roi : src.roi(),
                                         src.nchannels(), src.spec().format));
         if (!blocks_fit(sizes)) {
-            dst.errorfmt("unsharp_mask: OpenImageIO could not allocate its "
+            dst.errorfmt(OIIO_BIND_NO_MEMORY
+                         "unsharp_mask: OpenImageIO could not allocate its "
                          "working images");
             return false;
         }
@@ -3929,13 +4026,15 @@ bool
 check_window(ImageBuf& dst, const char* operation, int width, int height)
 {
     if (width < 2) {
-        dst.errorfmt("{}: the window must be at least 2 wide, got {}; "
+        dst.errorfmt(OIIO_BIND_REFUSED
+                     "{}: the window must be at least 2 wide, got {}; "
                      "OpenImageIO translates the image by one pixel for 1",
                      operation, width);
         return false;
     }
     if (height > 0 && height < 2) {
-        dst.errorfmt("{}: the window must be at least 2 high, got {}; "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "{}: the window must be at least 2 high, got {}; "
                      "pass 0 or -1 to match the width",
                      operation, height);
         return false;
@@ -4025,7 +4124,8 @@ refuse_fft_without_room(ImageBuf& dst, ROI region, bool moved)
         if (working_images_fit(sizes))
             return false;
     }
-    dst.errorfmt("fft: OpenImageIO could not allocate its working images");
+    dst.errorfmt(OIIO_BIND_NO_MEMORY
+                 "fft: OpenImageIO could not allocate its working images");
     return true;
 }
 
@@ -4039,7 +4139,8 @@ fft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     if (refuse_deep(dst, src, "fft", "source"))
         return false;
     if (!src.initialized() || src.roi().npixels() == 0) {
-        dst.errorfmt("fft: the source holds no pixels to transform");
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "fft: the source holds no pixels to transform");
         return false;
     }
 
@@ -4061,6 +4162,7 @@ fft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     const OIIO::imagesize_t requested = transformed.npixels();
     if (!roi.defined() && requested > held * 16 + 1024) {
         dst.errorfmt(
+            OIIO_BIND_INVALID
             "fft: the source's pixels span {},{} to {},{} but its display "
             "window spans {},{} to {},{}, so the transform would cover {} "
             "pixels for an image holding {}. Crop the source, or give it a "
@@ -4110,7 +4212,8 @@ fft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     // pixels behind it, and zero() and paste() would write through that.
     ImageBuf at_origin(spec);
     if (!at_origin.localpixels()) {
-        dst.errorfmt("fft: could not allocate {} x {} floats for the region: "
+        dst.errorfmt(OIIO_BIND_NO_MEMORY
+                     "fft: could not allocate {} x {} floats for the region: "
                      "{}",
                      spec.width, spec.height, at_origin.geterror());
         return false;
@@ -4147,7 +4250,8 @@ refuse_ifft_without_room(ImageBuf& dst, const ROI& region)
     if (working_images_fit(
             { pair, pair, image_bytes(region, 1, OIIO::TypeFloat) }))
         return false;
-    dst.errorfmt("ifft: OpenImageIO could not allocate its working images");
+    dst.errorfmt(OIIO_BIND_NO_MEMORY
+                 "ifft: OpenImageIO could not allocate its working images");
     return true;
 }
 
@@ -4158,14 +4262,16 @@ ifft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     if (refuse_deep(dst, src, "ifft", "source"))
         return false;
     if (!src.initialized() || src.roi().npixels() == 0) {
-        dst.errorfmt("ifft: the source holds no pixels to transform");
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "ifft: the source holds no pixels to transform");
         return false;
     }
     if (!src.localpixels()) {
         // hfft_ casts src.pixeladdr(...) to a complex pointer behind an
         // assertion that a release build compiles out. A cache-backed buffer
         // answers that address with null.
-        dst.errorfmt("ifft: the source's pixels are not in memory; read the "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "ifft: the source's pixels are not in memory; read the "
                      "image before transforming it");
         return false;
     }
@@ -4182,6 +4288,7 @@ ifft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
     if (src.spec().x != 0 || src.spec().y != 0 || src.spec().z != 0
         || !src.roi().contains(transformed)) {
         dst.errorfmt(
+            OIIO_BIND_REFUSED
             "ifft: the source's pixels must start at the origin and cover its "
             "display window. This one holds {},{} to {},{} with a display "
             "window of {},{} to {},{}; OpenImageIO would read outside it",
@@ -4212,6 +4319,7 @@ ifft_checked(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
         if (roi.xbegin < held.xbegin || roi.ybegin < held.ybegin
             || roi.xend > held.xend || roi.yend > held.yend) {
             dst.errorfmt(
+                OIIO_BIND_REFUSED
                 "ifft: the region {},{} to {},{} reaches outside the source, "
                 "which holds {},{} to {},{}; OpenImageIO would read pixels "
                 "that are not there. Name a region inside the source",
@@ -4296,6 +4404,7 @@ refuse_quarter_turn_off_origin(ImageBuf& dst, const ImageBuf& src,
     if (full.xbegin == 0 && full.ybegin == 0)
         return false;
     dst.errorfmt(
+        OIIO_BIND_REFUSED
         "{}: the source's display window starts at {},{}; OpenImageIO turns "
         "it as though it started at 0,0 and misplaces every pixel. Move the "
         "display window and the pixels to the origin first (set_full_window "
@@ -4346,6 +4455,7 @@ refuse_disagreeing_turn_destination(ImageBuf& dst, const ImageBuf& src,
     if (edge == wanted)
         return false;
     dst.errorfmt(
+        OIIO_BIND_REFUSED
         "{}: the destination's display window has its {} edge at {}, where "
         "the turned source's has it at {}; OpenImageIO maps the pixels from "
         "the destination's window and would fill it from the wrong ones. "
@@ -4447,7 +4557,8 @@ reorient_checked(ImageBuf& dst, const ImageBuf& src, int nthreads)
         // reorient's switch has no default arm, so an Orientation outside 1..8
         // leaves dst untouched and records nothing. Say what happened rather
         // than returning an empty error.
-        dst.errorfmt("reorient: the source's Orientation is {}, which is not "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "reorient: the source's Orientation is {}, which is not "
                      "one of the eight EXIF orientations",
                      src.orientation());
     }
@@ -4511,7 +4622,8 @@ warp_checked(ImageBuf& dst, const ImageBuf& src,
     if (refuse_nonfinite_extent(dst, filterwidth, "filter_width", "warp"))
         return false;
     if (matrix.size() != 9) {
-        dst.errorfmt("warp: the transform needs nine values, got {}",
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "warp: the transform needs nine values, got {}",
                      matrix.size());
         return false;
     }
@@ -4566,7 +4678,8 @@ imagebufalgo_st_warp(ImageBuf& dst, const ImageBuf& src, const ImageBuf& stbuf,
         // against zero, and a negative index reads out of bounds. The safe
         // wrapper takes them as unsigned, so this is the belt to that braces.
         if (chan_s < 0 || chan_t < 0) {
-            dst.errorfmt("st_warp: channel indices must not be negative, got "
+            dst.errorfmt(OIIO_BIND_INVALID
+                         "st_warp: channel indices must not be negative, got "
                          "{} and {}",
                          chan_s, chan_t);
             return false;
@@ -4763,6 +4876,7 @@ max_images_checked(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
     // channel range so the widening is a no-op. min needs none of this.
     if (a.nchannels() != b.nchannels()) {
         dst.errorfmt(
+            OIIO_BIND_REFUSED
             "max: the two images must have the same number of channels, got "
             "{} and {} (OpenImageIO's max reads out of bounds otherwise)",
             a.nchannels(), b.nchannels());
@@ -4770,6 +4884,7 @@ max_images_checked(ImageBuf& dst, const ImageBuf& a, const ImageBuf& b,
     }
     if (dst.initialized() && dst.nchannels() < a.nchannels()) {
         dst.errorfmt(
+            OIIO_BIND_REFUSED
             "max: the destination has {} channels but the sources have {} "
             "(OpenImageIO's max writes out of bounds otherwise)",
             dst.nchannels(), a.nchannels());
@@ -4863,7 +4978,8 @@ paste_checked(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
     // std::terminate, with nothing printed.
     const ROI source = srcroi.defined() ? srcroi : src.roi();
     if (chbegin + source.chend <= 0) {
-        dst.errorfmt("paste: a first channel of {} leaves the source's {} "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "paste: a first channel of {} leaves the source's {} "
                      "channels entirely outside the destination",
                      chbegin, source.nchannels());
         return false;
@@ -4888,7 +5004,8 @@ paste_checked(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
             const int64_t landed_end   = end[i] + position[i];
             if (landed_begin < std::numeric_limits<int>::min()
                 || landed_end > std::numeric_limits<int>::max()) {
-                dst.errorfmt("paste: a position of {} on {} puts the source's "
+                dst.errorfmt(OIIO_BIND_INVALID
+                             "paste: a position of {} on {} puts the source's "
                              "{}..{} at {}..{}, outside the range of i32",
                              position[i], axis[i], begin[i], end[i],
                              landed_begin, landed_end);
@@ -4924,7 +5041,8 @@ paste_checked(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
         // says it worked. There is nothing to pass on here, so this refuses.
         if (srcroi.defined()
             && (srcroi.chbegin != 0 || srcroi.chend < src.nchannels())) {
-            dst.errorfmt("paste: OpenImageIO's deep path copies whole pixels, "
+            dst.errorfmt(OIIO_BIND_REFUSED
+                         "paste: OpenImageIO's deep path copies whole pixels, "
                          "so a source channel range of {}..{} out of {} "
                          "cannot be honored; paste every channel and select "
                          "afterwards with channels",
@@ -4933,7 +5051,8 @@ paste_checked(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
         }
 
         if (chbegin != 0) {
-            dst.errorfmt("paste: OpenImageIO's deep path ignores the first "
+            dst.errorfmt(OIIO_BIND_REFUSED
+                         "paste: OpenImageIO's deep path ignores the first "
                          "channel, so a value of {} would be dropped without "
                          "being reported; paste at channel zero and move the "
                          "channels afterwards with channels or channel_append",
@@ -5018,7 +5137,8 @@ paste_checked(ImageBuf& dst, int xbegin, int ybegin, int zbegin,
         // OpenImageIO can leave the destination unallocated and still report
         // success, having recorded its complaint through an assertion rather
         // than an error.
-        dst.errorfmt("paste: the destination could not be sized from a first "
+        dst.errorfmt(OIIO_BIND_INVALID
+                     "paste: the destination could not be sized from a first "
                      "channel of {}",
                      chbegin);
         return false;
@@ -5062,7 +5182,8 @@ imagebufalgo_make_texture_from_buffer(int32_t mode, const ImageBuf& input,
         const detail::ReadFirst reads(input);
         OIIO::ImageBufAlgo::MakeTextureMode texture_mode;
         if (!to_texture_mode(mode, texture_mode)) {
-            error = rust::String::lossy("unknown make_texture mode");
+            error = rust::String::lossy(OIIO_BIND_INVALID
+                                        "unknown make_texture mode");
             return false;
         }
 
@@ -5084,7 +5205,8 @@ make_texture_from_file_checked(int32_t mode, const rust::Str filename,
 {
     OIIO::ImageBufAlgo::MakeTextureMode texture_mode;
     if (!to_texture_mode(mode, texture_mode)) {
-        error = rust::String::lossy("unknown make_texture mode");
+        error = rust::String::lossy(OIIO_BIND_INVALID
+                                    "unknown make_texture mode");
         return false;
     }
 

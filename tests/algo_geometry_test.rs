@@ -382,7 +382,10 @@ fn channels_rejects_a_mismatched_name_list() {
 
     assert!(matches!(
         algo::channels(&mut result, &rgb, &[], None),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::InvalidArgument {
+            name: "sources",
+            ..
+        })
     ));
     assert!(matches!(
         algo::channels(
@@ -391,7 +394,7 @@ fn channels_rejects_a_mismatched_name_list() {
             &[ChannelSource::Channel(0), ChannelSource::Channel(1)],
             Some(&["only-one"]),
         ),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::InvalidArgument { name: "names", .. })
     ));
 }
 

@@ -452,7 +452,7 @@ fn child_image_write() {
     drop(pixels);
     let error = result.expect_err("an image with no room to be tiled was written");
     assert!(
-        error.to_string().contains("write image: "),
+        error.to_string().contains("write_image failed: "),
         "the exception's reason is missing: {error}"
     );
 

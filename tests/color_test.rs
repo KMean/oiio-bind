@@ -161,11 +161,11 @@ fn rejects_an_empty_space_name() {
 
     assert!(matches!(
         algo::color_convert(&mut result, &source, "", "linear", false, None),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::InvalidArgument { name: "from", .. })
     ));
     assert!(matches!(
         algo::color_convert(&mut result, &source, "linear", "", false, None),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::InvalidArgument { name: "from", .. })
     ));
 }
 

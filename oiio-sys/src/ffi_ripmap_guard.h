@@ -24,6 +24,8 @@
 // behaviour probe rather than a version gate: once a library computes RIPMAP
 // level sizes, the sizes differ and the guard stands down by itself.
 
+#include "ffi_failure.h"
+
 #include <OpenImageIO/imageio.h>
 #include <OpenImageIO/strutil.h>
 
@@ -47,6 +49,7 @@ inline std::string
 refusal(int miplevel)
 {
     return OIIO::Strutil::fmt::format(
+        OIIO_BIND_REFUSED
         "mip level {} is refused: this OpenEXR file stores RIPMAP levels, "
         "which OpenImageIO reports at the size of level 0 and does not read "
         "correctly; use mip level 0",

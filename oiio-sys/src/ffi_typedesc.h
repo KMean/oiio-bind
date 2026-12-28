@@ -35,14 +35,11 @@ typedesc_clone(const TypeDesc& typedesc) noexcept;
 rust::Str
 typedesc_to_str(const TypeDesc& typedesc);
 
-BaseType
-typedesc_basetype(const TypeDesc& typedesc) noexcept;
+uint8_t typedesc_basetype(const TypeDesc& typedesc) noexcept;
 
-Aggregate
-typedesc_aggregate(const TypeDesc& typedesc) noexcept;
+uint8_t typedesc_aggregate(const TypeDesc& typedesc) noexcept;
 
-VecSemantics
-typedesc_vecsemantics(const TypeDesc& typedesc) noexcept;
+uint8_t typedesc_vecsemantics(const TypeDesc& typedesc) noexcept;
 
 int
 typedesc_arraylen(const TypeDesc& typedesc) noexcept;

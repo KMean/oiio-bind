@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <exception>
+#include <limits>
 #include <numeric>
 #include <string>
 #include <utility>
@@ -56,6 +57,36 @@ materialise(const DeepData* deep, std::string& error)
             error = "out of memory";
         return false;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Sample positions
+// ---------------------------------------------------------------------------
+
+// DeepData::insert_samples and erase_samples use the position and the count
+// they are given to compute addresses, with no check of either.
+
+// Why n samples cannot be inserted at a position. Empty when they can.
+inline std::string
+unusable_insert(int samples, int position, int n)
+{
+    if (position < 0 || position > samples)
+        return OIIO::Strutil::fmt::format(
+            "position {} is outside a pixel of {} samples", position, samples);
+    if (n < 0)
+        return "a sample count cannot be negative";
+    if (n > std::numeric_limits<int>::max() - samples)
+        return "the pixel would hold more than i32::MAX samples";
+    return {};
+}
+
+// How many of n samples from a position on there are to erase.
+inline int
+erasable(int samples, int position, int n) noexcept
+{
+    if (position < 0 || position >= samples)
+        return 0;
+    return std::clamp(n, 0, samples - position);
 }
 
 // ---------------------------------------------------------------------------

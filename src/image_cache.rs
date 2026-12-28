@@ -63,7 +63,7 @@ impl ImageCache {
                 cache, filename, 0, &mut error,
             )
         });
-        Self::convert_spec(spec, error, "query image specification")
+        Self::convert_spec(spec, error, "image_spec", image_path)
     }
 
     /// Return the dimensions used by the cache for a subimage and mip level.
@@ -93,7 +93,7 @@ impl ImageCache {
                 cache, filename, subimage, mip_level, &mut error,
             )
         });
-        Self::convert_spec(spec, error, "query cached image dimensions")
+        Self::convert_spec(spec, error, "image_spec", image_path)
             .map_err(|error| self.level_error(image_path, requested, error))
     }
 
@@ -183,7 +183,7 @@ impl ImageCache {
         if succeeded {
             Ok(())
         } else {
-            Err(Error::operation("read cached pixels", error))
+            Err(Error::on_file("get_pixels_into", image_path, error))
         }
     }
 
@@ -214,19 +214,19 @@ impl ImageCache {
             (inner, error)
         });
         if inner.is_null() {
-            return Err(Error::OpenImage {
-                path: image_path.to_path_buf(),
-                message: with_reason("the image cache could not resolve the file", &error),
-            });
+            return Err(Error::open(
+                image_path,
+                with_reason("the image cache could not resolve the file", &error),
+            ));
         }
 
         let handle = ImageHandle { cache: self, inner };
         if !handle.is_good() {
             let error = self.with_cache(|cache| sys::imagecache::imagecache_geterror(cache, true));
-            return Err(Error::OpenImage {
-                path: image_path.to_path_buf(),
-                message: with_reason("the image cache could not open or read the file", &error),
-            });
+            return Err(Error::open(
+                image_path,
+                with_reason("the image cache could not open or read the file", &error),
+            ));
         }
         Ok(handle)
     }
@@ -243,7 +243,8 @@ impl ImageCache {
         });
         if inner.is_null() {
             return Err(self.null_error(
-                "create per-thread cache state",
+                "thread_state",
+                None,
                 "OpenImageIO returned no per-thread record",
             ));
         }
@@ -283,22 +284,28 @@ impl ImageCache {
         let subimage_index = level_index(subimage)?;
         let mip_level_index = level_index(mip_level)?;
         if channels.start >= channels.end {
-            return Err(Error::InvalidRoi(format!(
-                "channel range must be non-empty and increasing, got {}..{}",
-                channels.start, channels.end
-            )));
+            return Err(Error::argument(
+                "channels",
+                format!(
+                    "must be non-empty and increasing, got {}..{}",
+                    channels.start, channels.end
+                ),
+            ));
         }
         let channel_begin = level_index(channels.start)?;
         let channel_end = level_index(channels.end)?;
 
         let spec = self.image_spec_at(image_path, subimage, mip_level)?;
         if channels.end > spec.channel_count() {
-            return Err(Error::InvalidRoi(format!(
-                "channel range {}..{} extends outside the image's {} channels",
-                channels.start,
-                channels.end,
-                spec.channel_count()
-            )));
+            return Err(Error::argument(
+                "channels",
+                format!(
+                    "{}..{} extends outside the image's {} channels",
+                    channels.start,
+                    channels.end,
+                    spec.channel_count()
+                ),
+            ));
         }
         let window_origin = spec.origin();
         let dimensions = spec.dimensions();
@@ -337,7 +344,8 @@ impl ImageCache {
         });
         if inner.is_null() {
             return Err(self.null_error(
-                "borrow cached tile",
+                "tile",
+                Some(image_path),
                 "OpenImageIO returned no tile for that coordinate",
             ));
         }
@@ -390,8 +398,8 @@ impl ImageCache {
         if guard.data.is_null() {
             // Dropping the guard releases the tile.
             return Err(Error::operation(
-                "borrow cached tile",
-                "OpenImageIO returned no pixel data for the tile".to_owned(),
+                "tile",
+                "OpenImageIO returned no pixel data for the tile",
             ));
         }
         Ok(guard)
@@ -415,7 +423,7 @@ impl ImageCache {
         if error.is_empty() {
             Ok(())
         } else {
-            Err(Error::operation("invalidate cached image", error))
+            Err(Error::operation("invalidate", error))
         }
     }
 
@@ -466,12 +474,11 @@ impl ImageCache {
 
     fn refuse_stat(name: &str) -> Result<()> {
         if name.starts_with("stat:") {
-            return Err(Error::InvalidCacheSetting {
-                name: "stat:*",
-                value: "statistics are read through ImageCache::stats, which is \
-                        exclusive for the reason its documentation gives"
-                    .to_owned(),
-            });
+            return Err(Error::argument(
+                "name",
+                "statistics are read through ImageCache::stats, which is \
+                        exclusive for the reason its documentation gives",
+            ));
         }
         Ok(())
     }
@@ -486,7 +493,7 @@ impl ImageCache {
     /// the process; that is an error on every query.
     pub fn exists(&self, image_path: &Path) -> Result<bool> {
         Ok(self
-            .info_int(image_path, 0, 0, "exists", "query existence")?
+            .info_int(image_path, 0, 0, "exists", "exists")?
             .unwrap_or(0)
             != 0)
     }
@@ -502,7 +509,7 @@ impl ImageCache {
     /// file.
     pub fn is_udim(&self, image_path: &Path) -> Result<bool> {
         Ok(self
-            .info_int(image_path, 0, 0, "UDIM", "query UDIM")?
+            .info_int(image_path, 0, 0, "UDIM", "is_udim")?
             .unwrap_or(0)
             != 0)
     }
@@ -514,7 +521,7 @@ impl ImageCache {
     /// OpenImageIO aggregates per-tile answers and declines, without a
     /// message, when they differ.
     pub fn subimage_count(&self, image_path: &Path) -> Result<u32> {
-        const OPERATION: &str = "count subimages";
+        const OPERATION: &str = "subimage_count";
         let count = self.info_int(image_path, 0, 0, "subimages", OPERATION)?;
         Self::answered(OPERATION, count)
     }
@@ -523,7 +530,7 @@ impl ImageCache {
     /// [`ImageCache::subimage_count`], a file that cannot answer is an
     /// error, not a zero.
     pub fn mip_level_count(&self, image_path: &Path, subimage: u32) -> Result<u32> {
-        const OPERATION: &str = "count mip levels";
+        const OPERATION: &str = "mip_level_count";
         let count = self.info_int(image_path, subimage, 0, "miplevels", OPERATION)?;
         Self::answered(OPERATION, count)
     }
@@ -535,15 +542,14 @@ impl ImageCache {
             None => Err(Error::operation(
                 operation,
                 "the file did not answer; a UDIM pattern answers only when \
-                 every tile agrees"
-                    .to_owned(),
+                 every tile agrees",
             )),
         }
     }
 
     /// The name of the format reading the file, such as `"openexr"`.
     pub fn file_format(&self, image_path: &Path) -> Result<String> {
-        self.info_string(image_path, 0, 0, "fileformat", "query file format")
+        self.info_string(image_path, 0, 0, "fileformat", "file_format")
     }
 
     /// What kind of texture the file is, in OpenImageIO's words: `"Plain
@@ -551,14 +557,14 @@ impl ImageCache {
     /// images answer `"Plain Texture"` too; this describes how a texture
     /// system would use the file, not whether `maketx` made it.
     pub fn texture_type(&self, image_path: &Path) -> Result<String> {
-        self.info_string(image_path, 0, 0, "texturetype", "query texture type")
+        self.info_string(image_path, 0, 0, "texturetype", "texture_type")
     }
 
     /// The texture format, a finer-grained sibling of
     /// [`ImageCache::texture_type`] that distinguishes, for example,
     /// `"CubeFace Environment"` from `"LatLong Environment"`.
     pub fn texture_format(&self, image_path: &Path) -> Result<String> {
-        self.info_string(image_path, 0, 0, "textureformat", "query texture format")
+        self.info_string(image_path, 0, 0, "textureformat", "texture_format")
     }
 
     /// The average color of a subimage, one value per channel.
@@ -575,20 +581,14 @@ impl ImageCache {
             subimage,
             spec.channel_count(),
             "averagecolor",
-            "query average color",
+            "average_color",
         )
     }
 
     /// The average of the alpha channel; `None` when the image has no alpha
     /// channel or no 1×1 mip level to derive it from.
     pub fn average_alpha(&self, image_path: &Path, subimage: u32) -> Result<Option<f32>> {
-        let alpha = self.info_floats(
-            image_path,
-            subimage,
-            1,
-            "averagealpha",
-            "query average alpha",
-        )?;
+        let alpha = self.info_floats(image_path, subimage, 1, "averagealpha", "average_alpha")?;
         Ok(alpha.map(|values| values[0]))
     }
 
@@ -606,20 +606,14 @@ impl ImageCache {
             subimage,
             spec.channel_count(),
             "constantcolor",
-            "query constant color",
+            "constant_color",
         )
     }
 
     /// The single alpha value every pixel holds; `None` when the image is not
     /// constant or has no alpha channel.
     pub fn constant_alpha(&self, image_path: &Path, subimage: u32) -> Result<Option<f32>> {
-        let alpha = self.info_floats(
-            image_path,
-            subimage,
-            1,
-            "constantalpha",
-            "query constant alpha",
-        )?;
+        let alpha = self.info_floats(image_path, subimage, 1, "constantalpha", "constant_alpha")?;
         Ok(alpha.map(|values| values[0]))
     }
 
@@ -633,18 +627,17 @@ impl ImageCache {
     /// An unreadable file is an error, not `None` — OpenImageIO reports the
     /// brokenness only on the first touch, so it is asked directly here.
     pub fn thumbnail(&self, image_path: &Path, subimage: u32) -> Result<Option<ImageBuf>> {
-        const OPERATION: &str = "read thumbnail";
+        const OPERATION: &str = "thumbnail";
         if self
             .info_int(image_path, 0, 0, "UDIM", OPERATION)?
             .unwrap_or(0)
             != 0
         {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 OPERATION,
                 "a UDIM pattern names many files; resolve a concrete tile first \
                  (OpenImageIO would try to open the pattern itself, and the \
-                 failure poisons its cache record)"
-                    .to_owned(),
+                 failure poisons its cache record)",
             ));
         }
         let filename = readable_path(image_path)?;
@@ -685,14 +678,15 @@ impl ImageCache {
                     .unwrap_or(0)
                     != 0
                 {
-                    return Err(Error::operation(
+                    return Err(Error::on_file(
                         OPERATION,
-                        "the file cannot be read".to_owned(),
+                        image_path,
+                        "the file cannot be read",
                     ));
                 }
                 Ok(None)
             }
-            (false, error) => Err(Error::operation(OPERATION, error)),
+            (false, error) => Err(Error::on_file(OPERATION, image_path, error)),
         }
     }
 
@@ -785,9 +779,9 @@ impl ImageCache {
             .unwrap_or(0)
             != 0
         {
-            return Err(Error::operation(
+            return Err(Error::misuse(
                 operation,
-                "a UDIM pattern names many files; query a concrete tile instead".to_owned(),
+                "a UDIM pattern names many files; query a concrete tile instead",
             ));
         }
         let mut pointer: *const std::os::raw::c_char = std::ptr::null();
@@ -811,7 +805,7 @@ impl ImageCache {
         if !filled || pointer.is_null() {
             return Err(Error::operation(
                 operation,
-                "OpenImageIO did not answer the query".to_owned(),
+                "OpenImageIO did not answer the query",
             ));
         }
         // SAFETY: the pointer is non-null and points at a nul-terminated
@@ -867,7 +861,7 @@ impl ImageCache {
         match (filled, error) {
             (true, _) => Ok(true),
             (false, error) if error.is_empty() => Ok(false),
-            (false, error) => Err(Error::operation(operation, error)),
+            (false, error) => Err(Error::on_file(operation, image_path, error)),
         }
     }
 
@@ -896,19 +890,29 @@ impl ImageCache {
 
     /// The error for a null pointer from the cache: `message`, with the reason
     /// when there is one.
-    fn null_error(&self, operation: &'static str, message: &str) -> Error {
+    fn null_error(
+        &self,
+        operation: &'static str,
+        image_path: Option<&Path>,
+        message: &str,
+    ) -> Error {
         let error = self.with_cache(|cache| sys::imagecache::imagecache_geterror(cache, true));
-        Error::operation(operation, with_reason(message, &error))
+        let message = with_reason(message, &error);
+        match image_path {
+            Some(image_path) => Error::on_file(operation, image_path, message),
+            None => Error::operation(operation, message),
+        }
     }
 
     fn convert_spec(
         spec: cxx::UniquePtr<sys::imageio::ImageSpec>,
         error: String,
         operation: &'static str,
+        image_path: &Path,
     ) -> Result<ImageSpec> {
         match spec.as_ref() {
             Some(spec) if sys::imageio::imagespec_valid(spec) => ImageSpec::from_sys(spec),
-            _ => Err(Error::operation(operation, error)),
+            _ => Err(Error::on_file(operation, image_path, error)),
         }
     }
 
@@ -1026,9 +1030,9 @@ impl<'cache> ImageHandle<'cache> {
         // teardown the record still holds a tile reference into a cache that is
         // gone.
         if !std::ptr::eq(self.cache, thread_state.cache) {
-            return Err(Error::operation(
-                "read cached pixels",
-                "the per-thread state belongs to a different image cache".to_owned(),
+            return Err(Error::misuse(
+                "get_pixels_into_with",
+                "the per-thread state belongs to a different image cache",
             ));
         }
         self.read(Some(thread_state), subimage, mip_level, roi, pixels)
@@ -1090,8 +1094,8 @@ impl<'cache> ImageHandle<'cache> {
         if succeeded {
             Ok(())
         } else {
-            let error = Error::operation("read cached pixels", error);
             let filename = self.filename();
+            let error = Error::on_file("get_pixels_into", Path::new(&filename), error);
             Err(self
                 .cache
                 .level_error(Path::new(&filename), (subimage, mip_level), error))
@@ -1180,12 +1184,11 @@ impl TileGuard<'_> {
             });
         }
         if self.past_window {
-            return Err(Error::operation(
-                "borrow tile pixels",
+            return Err(Error::misuse(
+                "TileGuard::pixels",
                 "the tile reaches past the image's data window, where its padding is \
                  uninitialised; read the region with ImageCache::get_pixels_into, which \
-                 zero-fills it"
-                    .to_owned(),
+                 zero-fills it",
             ));
         }
 
@@ -1269,7 +1272,7 @@ impl ImageCacheBuilder {
         };
         if cache.inner.is_null() {
             return Err(Error::operation(
-                "create image cache",
+                "ImageCacheBuilder::build",
                 crate::imageio::null_reason("OpenImageIO returned a null cache"),
             ));
         }
@@ -1300,7 +1303,7 @@ impl ImageCache {
         if succeeded {
             Ok(())
         } else {
-            Err(Error::operation("configure image cache", error))
+            Err(Error::operation("ImageCacheBuilder::build", error))
         }
     }
 
@@ -1312,7 +1315,7 @@ impl ImageCache {
         if succeeded {
             Ok(())
         } else {
-            Err(Error::operation("configure image cache", error))
+            Err(Error::operation("ImageCacheBuilder::build", error))
         }
     }
 }
@@ -1322,15 +1325,11 @@ fn setting_i32(name: &'static str, value: u32) -> Result<i32> {
 }
 
 fn invalid_setting(name: &'static str, value: impl ToString) -> Error {
-    Error::InvalidCacheSetting {
-        name,
-        value: value.to_string(),
-    }
+    Error::argument(name, format!("{} is out of range", value.to_string()))
 }
 
 fn level_index(index: u32) -> Result<i32> {
-    i32::try_from(index)
-        .map_err(|_| Error::InvalidImageSpec("image level index exceeds i32::MAX".to_owned()))
+    i32::try_from(index).map_err(|_| Error::argument("level", format!("{index} exceeds i32::MAX")))
 }
 
 /// `message`, followed by the reason when there is one.

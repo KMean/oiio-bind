@@ -24,6 +24,8 @@
 // exactly as wide as the abort: a value with text and then blanks, such as
 // "abc ", is one token for the null reader and is not refused.
 
+#include "ffi_failure.h"
+
 #include <OpenImageIO/filesystem.h>
 #include <OpenImageIO/imageio.h>
 #include <OpenImageIO/strutil.h>
@@ -140,6 +142,7 @@ null_reader_refusal(const std::string& name, const OIIO::ImageSpec* config)
         const int64_t count = int64_t(type.numelements()) * type.aggregate;
         if (parse_reaches_a_blank(value, count, true))
             return OIIO::Strutil::fmt::format(
+                OIIO_BIND_REFUSED
                 "the null reader would parse the blank value of query "
                 "parameter \"{}\" with Strutil::parse_string, which ends the "
                 "process on this OpenImageIO; drop the parameter, give it a "
@@ -199,6 +202,7 @@ update_mode_refusal(const std::string& input, std::string output,
     if (!blank)
         return {};
     return OIIO::Strutil::fmt::format(
+        OIIO_BIND_REFUSED
         "update mode would compare command lines by tokenising {}, and "
         "Strutil::parse_string ends the process on this OpenImageIO when "
         "blanks outside a quote end the text; trim them, or turn "

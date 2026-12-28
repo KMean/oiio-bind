@@ -9,6 +9,13 @@ all-features = true
 # unmaintained matters when this repository depends on it directly.
 yanked = "deny"
 unmaintained = "workspace"
+# Temporary, since 2026-12-28. Only the viewer has zbus, on Linux, where another
+# program on the same D-Bus can cut its connection. zbus 6 has the fix, and the
+# toolkit still asks for zbus 5: accesskit_unix, up to eframe 0.38.1. ROADMAP.md
+# has the task. Remove this when viewer/Cargo.lock no longer has zbus 5.
+ignore = [
+    { id = "RUSTSEC-2026-0724", reason = "viewer only; eframe does not accept zbus 6 yet" },
+]
 
 [licenses]
 # Some of these only occur in the viewer.

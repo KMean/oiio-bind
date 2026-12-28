@@ -4,7 +4,8 @@ mod common;
 
 use common::{f16_ramp, f32_ramp, write_image, ScratchDir};
 use oiio::{
-    f16, AttributeValue, DeepImage, Error, ImageBuf, ImageOutput, ImageSpec, PixelFormat, Storage,
+    f16, AttributeValue, DeepImage, Error, ErrorKind, ImageBuf, ImageOutput, ImageSpec,
+    PixelFormat, Storage,
 };
 
 fn fixture(scratch: &ScratchDir, name: &str) -> (std::path::PathBuf, ImageSpec, Vec<f32>) {
@@ -205,7 +206,7 @@ fn a_level_past_the_last_is_invalid_image_level_on_every_path() {
         let is_level_error = |error: &Error| {
             matches!(
                 error,
-                Error::InvalidImageLevel { subimage: s, mip_level: m }
+                Error::InvalidImageLevel { subimage: s, mip_level: m, .. }
                     if *s == subimage && *m == mip_level
             )
         };
@@ -435,7 +436,10 @@ fn write_to_round_trips_and_guards_every_mismatch() {
     let mut output = ImageOutput::create(&scratch.file("big.exr"), &big).unwrap();
     assert!(matches!(
         buffer.write_to(&mut output),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::Operation {
+            kind: ErrorKind::InvalidArgument,
+            ..
+        })
     ));
     output.write_image(&vec![0.0_f32; 16 * 16 * 3]).unwrap();
     output.close().unwrap();
@@ -445,7 +449,10 @@ fn write_to_round_trips_and_guards_every_mismatch() {
     let mut output = ImageOutput::create(&scratch.file("wide.exr"), &wide).unwrap();
     assert!(matches!(
         buffer.write_to(&mut output),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::Operation {
+            kind: ErrorKind::InvalidArgument,
+            ..
+        })
     ));
 
     // A shifted data window would silently shift the pixels; refused, and
@@ -563,11 +570,20 @@ fn refuses_an_empty_or_reversed_channel_range() {
     // reversed one is a negative resize that terminates the process.
     assert!(matches!(
         image.read_channels(2..2),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidArgument {
+            name: "channels",
+            ..
+        })
     ));
     #[allow(clippy::reversed_empty_ranges)]
     let reversed = image.read_channels(3..1);
-    assert!(matches!(reversed, Err(Error::InvalidRoi(_))));
+    assert!(matches!(
+        reversed,
+        Err(Error::InvalidArgument {
+            name: "channels",
+            ..
+        })
+    ));
     // The buffer still holds every channel, untouched by the refused calls.
     assert_eq!(image.channel_count(), 3);
 }
@@ -582,11 +598,17 @@ fn refuses_a_channel_range_past_the_native_count() {
     // report success with fewer channels than asked for.
     assert!(matches!(
         image.read_channels(1..4),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidArgument {
+            name: "channels",
+            ..
+        })
     ));
     assert!(matches!(
         image.read_channels(0..4),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidArgument {
+            name: "channels",
+            ..
+        })
     ));
     // The buffer still holds every channel, untouched by the refused calls.
     assert_eq!(image.channel_count(), 3);
@@ -606,7 +628,7 @@ fn a_same_size_subset_swap_is_reported_not_silently_kept() {
     match image.read_channels(0..2) {
         Ok(()) => assert_eq!(image.spec().unwrap().channel_names(), ["R", "G"]),
         Err(Error::Operation { operation, .. }) => {
-            assert_eq!(operation, "read image buffer channels")
+            assert_eq!(operation, "read_channels")
         }
         Err(other) => panic!("unexpected error kind: {other:?}"),
     }
@@ -708,7 +730,7 @@ fn metadata_setters_move_windows_and_merge_attributes() {
     let mut buffer = ImageBuf::new(&spec).unwrap();
 
     // Move the data window; the display window follows the setter.
-    buffer.set_origin([10, 20, 0]);
+    buffer.set_origin([10, 20, 0]).unwrap();
     assert_eq!(buffer.spec().unwrap().origin(), [10, 20, 0]);
 
     buffer.set_full_window([0, 0, 0], [64, 32, 1]).unwrap();
@@ -902,7 +924,7 @@ fn a_window_that_ends_past_i32_max_is_refused() {
             .clone()
             .with_full_window(origin, [64, 4, 2])
             .expect_err("an end past i32::MAX");
-        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+        assert!(matches!(error, Error::InvalidImageSpec { .. }), "{error}");
         assert!(error.to_string().contains("past i32::MAX"), "{error}");
     }
     let overflowing = [
@@ -913,7 +935,7 @@ fn a_window_that_ends_past_i32_max_is_refused() {
     let scratch = ScratchDir::new("window-end");
     for spec in &overflowing {
         let error = ImageBuf::new(spec).expect_err("an end past i32::MAX");
-        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+        assert!(matches!(error, Error::InvalidImageSpec { .. }), "{error}");
         assert!(error.to_string().contains("past i32::MAX"), "{error}");
 
         let error = DeepImage::new(&spec.clone().as_deep()).expect_err("an end past i32::MAX");
@@ -921,7 +943,7 @@ fn a_window_that_ends_past_i32_max_is_refused() {
 
         let path = scratch.file("refused.exr");
         let error = ImageOutput::create(&path, spec).expect_err("an end past i32::MAX");
-        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+        assert!(matches!(error, Error::InvalidImageSpec { .. }), "{error}");
         assert!(
             !path.exists(),
             "the refusal comes before the file is opened"
@@ -964,47 +986,10 @@ fn windows_at_the_i32_boundaries_are_accepted() {
     );
 }
 
-/// `set_origin` returns nothing in this release, so the shim refuses an origin
-/// that would make an end wrap, leaves the buffer as it was, and records the
-/// reason on the buffer for the next failing operation to report.
+/// An origin that would make an end wrap is an error, which leaves the buffer
+/// unchanged and nothing recorded on it.
 #[test]
 fn set_origin_refuses_an_origin_whose_window_end_overflows() {
-    let spec = ImageSpec::new(64, 4, 1, PixelFormat::F32).unwrap();
-    let mut buffer = ImageBuf::new(&spec).unwrap();
-
-    buffer.set_origin([i32::MAX, 0, 0]);
-    buffer.set_origin([0, i32::MAX - 3, 0]);
-    buffer.set_origin([0, 0, i32::MAX]);
-    assert_eq!(buffer.spec().unwrap().origin(), [0, 0, 0]);
-
-    let scratch = ScratchDir::new("set-origin");
-    let error = buffer
-        .write(&scratch.file("missing/out.tif"))
-        .expect_err("the directory does not exist");
-    let message = error.to_string();
-    for axis in ["on x", "on y", "on z"] {
-        assert!(message.contains(axis), "{message}");
-    }
-
-    // The boundaries themselves are accepted.
-    buffer.set_origin([i32::MAX - 64, i32::MAX - 4, i32::MAX - 1]);
-    assert_eq!(
-        buffer.spec().unwrap().origin(),
-        [i32::MAX - 64, i32::MAX - 4, i32::MAX - 1]
-    );
-    buffer.set_origin([i32::MIN, i32::MIN, i32::MIN]);
-    assert_eq!(
-        buffer.spec().unwrap().origin(),
-        [i32::MIN, i32::MIN, i32::MIN]
-    );
-    buffer.set_origin([-8, -8, 0]);
-    assert_eq!(buffer.spec().unwrap().origin(), [-8, -8, 0]);
-}
-
-/// `try_set_origin` makes the same check in Rust and returns the refusal,
-/// leaving the buffer unchanged and nothing recorded on it.
-#[test]
-fn try_set_origin_returns_the_refusal() {
     let spec = ImageSpec::new(64, 4, 1, PixelFormat::F32).unwrap();
     let mut buffer = ImageBuf::new(&spec).unwrap();
     oiio::algo::fill(&mut buffer, &[0.25], None).unwrap();
@@ -1014,17 +999,15 @@ fn try_set_origin_returns_the_refusal() {
         ([0, i32::MAX - 3, 0], "on y"),
         ([0, 0, i32::MAX], "on z"),
     ] {
-        let error = buffer
-            .try_set_origin(origin)
-            .expect_err("an end past i32::MAX");
-        assert!(matches!(error, Error::InvalidImageSpec(_)), "{error}");
+        let error = buffer.set_origin(origin).expect_err("an end past i32::MAX");
+        assert!(matches!(error, Error::InvalidImageSpec { .. }), "{error}");
         assert!(error.to_string().contains(axis), "{error}");
         assert_eq!(buffer.spec().unwrap().origin(), [0, 0, 0]);
     }
 
     // Nothing was recorded on the buffer, so an unrelated failure reports
     // only its own reason.
-    let scratch = ScratchDir::new("try-set-origin");
+    let scratch = ScratchDir::new("set-origin");
     let error = buffer
         .write(&scratch.file("missing/out.tif"))
         .expect_err("the directory does not exist");
@@ -1035,8 +1018,62 @@ fn try_set_origin_returns_the_refusal() {
         [i32::MIN, i32::MIN, i32::MIN],
         [-8, -8, 0],
     ] {
-        buffer.try_set_origin(origin).unwrap();
+        buffer.set_origin(origin).unwrap();
         assert_eq!(buffer.spec().unwrap().origin(), origin);
         assert_eq!(buffer.pixels::<f32>().unwrap(), [0.25; 256]);
+    }
+}
+
+/// OpenImageIO answers zero for a point read of a 64-bit integer image, and
+/// says why only on the buffer.
+#[test]
+fn point_reads_of_64_bit_integers_are_unsupported() {
+    use oiio::Wrap;
+
+    for format in [PixelFormat::U64, PixelFormat::I64] {
+        let mut image = ImageBuf::new(&ImageSpec::new(2, 2, 1, format).unwrap()).unwrap();
+        image.set_pixel_at(0, 0, &[0.25]).unwrap();
+        let mut value = [7.0];
+        for (method, error) in [
+            ("channel_at", image.channel_at(0, 0, 0, Wrap::Black).err()),
+            (
+                "pixel_at_into",
+                image.pixel_at_into(0, 0, Wrap::Black, &mut value).err(),
+            ),
+            (
+                "interpolated_pixel_into",
+                image
+                    .interpolated_pixel_into(0.5, 0.5, Wrap::Black, &mut value)
+                    .err(),
+            ),
+            (
+                "interpolated_pixel_bicubic_into",
+                image
+                    .interpolated_pixel_bicubic_into(0.5, 0.5, Wrap::Black, &mut value)
+                    .err(),
+            ),
+            (
+                "interpolated_pixel_ndc_into",
+                image
+                    .interpolated_pixel_ndc_into(0.5, 0.5, Wrap::Black, &mut value)
+                    .err(),
+            ),
+            (
+                "interpolated_pixel_bicubic_ndc_into",
+                image
+                    .interpolated_pixel_bicubic_ndc_into(0.5, 0.5, Wrap::Black, &mut value)
+                    .err(),
+            ),
+        ] {
+            let error = error.unwrap_or_else(|| panic!("{method} read a {format:?} image"));
+            assert_eq!(error.kind(), ErrorKind::Unsupported, "{error}");
+            assert!(error.to_string().starts_with(method), "{error}");
+        }
+
+        // The way the message points to.
+        let mut pixels = [0.0_f32; 4];
+        let window = image.spec().unwrap().data_window().unwrap();
+        image.get_pixels_into(window, &mut pixels).unwrap();
+        assert!((pixels[0] - 0.25).abs() < 1e-6, "{pixels:?}");
     }
 }

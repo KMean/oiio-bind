@@ -45,6 +45,13 @@ aside. A `#` pattern names a sequence directly, matching frame digits of
 any width. Frame numbers order numerically whether zero-padded or not, and
 a folder with no numbering at all stays browsable whole.
 
+## Known issue
+
+On Linux, another program on the same D-Bus can cut the viewer's connection
+(RUSTSEC-2026-0724, in `zbus` 5), which its file dialogs and screen-reader
+support use. The fix is in `zbus` 6, which the viewer's toolkit does not accept
+yet.
+
 ## Keys
 
 | Key           | Action                                     |

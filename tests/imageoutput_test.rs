@@ -4,7 +4,8 @@ use std::path::Path;
 
 use common::{f16_ramp, f32_ramp, ScratchDir};
 use oiio::{
-    f16, AttributeValue, Error, ImageInput, ImageOutput, ImageSpec, Pixel, PixelFormat, Result,
+    f16, AttributeValue, Error, ErrorKind, ImageInput, ImageOutput, ImageSpec, Pixel, PixelFormat,
+    Result,
 };
 
 /// A deterministic ramp, distinct per channel and per pixel.
@@ -523,7 +524,8 @@ fn rejects_a_buffer_whose_length_does_not_match_the_specification() {
         output.write_image(&short),
         Err(Error::BufferLength {
             expected: 48,
-            actual: 47
+            actual: 47,
+            ..
         })
     ));
 
@@ -602,7 +604,10 @@ fn rejects_tile_writes_to_a_scanline_image() {
     let pixels = vec![f16::ZERO; 64];
     assert!(matches!(
         output.write_tiles(0..8, 0..8, 0..1, &pixels),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::Operation {
+            kind: ErrorKind::InvalidArgument,
+            ..
+        })
     ));
 }
 

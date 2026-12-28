@@ -350,16 +350,17 @@ fn errors_are_matchable_from_outside() {
         image.get_pixels_into(roi, &mut short),
         Err(Error::BufferLength {
             expected: 48,
-            actual: 47
+            actual: 47,
+            ..
         })
     ));
 
     assert!(matches!(
         ImageSpec::new(0, 4, 3, PixelFormat::F32),
-        Err(Error::InvalidImageSpec(_))
+        Err(Error::InvalidImageSpec { .. })
     ));
     assert!(matches!(
         Roi::new(4..4, 0..1, 0..1, 0..1),
-        Err(Error::InvalidRoi(_))
+        Err(Error::InvalidRoi { .. })
     ));
 }
