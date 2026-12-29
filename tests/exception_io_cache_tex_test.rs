@@ -443,7 +443,7 @@ fn child_image_write() {
     let spec = ImageSpec::new(4096, 4096, 4, PixelFormat::U8)
         .and_then(|spec| spec.with_tile_size([4112, 4112, 1]))
         .unwrap();
-    let mut output = ImageOutput::create(&scratch.file("large.tif"), &spec).unwrap();
+    let mut output = ImageOutput::create(scratch.file("large.tif"), &spec).unwrap();
     let pixels = vec![200_u8; 64 * MIB];
     if !limit_memory(16 * MIB) {
         return;
@@ -480,7 +480,7 @@ fn child_thumbnail_write() {
     let tiled = spec.clone().with_tile_size([4096, 4096, 1]).unwrap();
     common::write_image(&path, &tiled, &pixels).unwrap();
     let thumbnail = ImageBuf::from_path(&path).unwrap();
-    let mut output = ImageOutput::create(&scratch.file("image.tga"), &spec).unwrap();
+    let mut output = ImageOutput::create(scratch.file("image.tga"), &spec).unwrap();
     if !limit_memory(12 * MIB) {
         return;
     }

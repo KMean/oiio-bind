@@ -26,6 +26,10 @@ pub use ffi::*;
 // must begin at channel zero.
 //
 // `oiio::algo::region_in` is the implementation of that contract.
+//
+// The colour operations take a configuration as well. It must be null, which
+// means the active one, or point to a `ColorConfig` that no other thread is
+// using: a configuration can load itself on first use.
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::missing_safety_doc)]
 #[cxx::bridge(namespace = oiio)]
@@ -75,6 +79,7 @@ mod ffi {
         include!("oiio-sys/src/ffi_imagebufalgo.h");
 
         type ImageBuf = crate::imagebuf::ImageBuf;
+        type ColorConfig = crate::color::ColorConfig;
         type ImageSpec = crate::imageio::ImageSpec;
         type ROI = crate::imageio::ROI;
         type TypeDesc = crate::typedesc::TypeDesc;
@@ -254,6 +259,9 @@ mod ffi {
             fromspace: &str,
             tospace: &str,
             unpremult: bool,
+            context_key: &str,
+            context_value: &str,
+            config: *const ColorConfig,
             roi: &ROI,
             nthreads: i32,
         ) -> bool;
@@ -277,6 +285,7 @@ mod ffi {
             inverse: bool,
             context_key: &str,
             context_value: &str,
+            config: *const ColorConfig,
             roi: &ROI,
             nthreads: i32,
         ) -> bool;
@@ -292,6 +301,7 @@ mod ffi {
             inverse: bool,
             context_key: &str,
             context_value: &str,
+            config: *const ColorConfig,
             roi: &ROI,
             nthreads: i32,
         ) -> bool;
@@ -302,6 +312,7 @@ mod ffi {
             name: &str,
             unpremult: bool,
             inverse: bool,
+            config: *const ColorConfig,
             roi: &ROI,
             nthreads: i32,
         ) -> bool;
@@ -314,6 +325,7 @@ mod ffi {
             inverse: bool,
             context_key: &str,
             context_value: &str,
+            config: *const ColorConfig,
             roi: &ROI,
             nthreads: i32,
         ) -> bool;

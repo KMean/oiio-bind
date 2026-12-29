@@ -17,7 +17,7 @@ use oiio::algo::{
 };
 use oiio::{
     make_texture, make_texture_from_buffer, ErrorKind, ImageBuf, ImageSpec, PixelFormat, Result,
-    Roi, TextureConfig, TextureMode, Wrap,
+    Roi, TextureConfig, TextureMode, WrapMode,
 };
 
 const MIB: usize = 1 << 20;
@@ -75,7 +75,10 @@ fn child_result_without_room() {
         assert!(call(&mut result, &small, &large, roi).is_err(), "{name}");
         assert!(!result.is_initialized(), "{name}");
         let mut pixel = [1.0; 4];
-        if result.pixel_at_into(3, 3, Wrap::Black, &mut pixel).is_ok() {
+        if result
+            .pixel_at_into(3, 3, WrapMode::Black, &mut pixel)
+            .is_ok()
+        {
             assert_eq!(pixel, [0.0; 4], "{name}");
         }
         assert!(result.set_pixel_at(3, 3, &[1.0; 4]).is_err(), "{name}");
@@ -152,7 +155,7 @@ fn child_unchecked_result_without_room() {
     let [source, result] = &mut with_alpha;
     for (name, call) in given {
         assert_caught(call(result, &one, source), "could not allocate");
-        let kept = result.channel_at(3, 3, 0, Wrap::Black).unwrap();
+        let kept = result.channel_at(3, 3, 0, WrapMode::Black).unwrap();
         assert_eq!(kept, 0.25, "{name}");
     }
     for (name, call) in calls {
@@ -169,7 +172,7 @@ fn child_unchecked_result_without_room() {
     );
     let small = image(16, 16, 1, 0.75);
     algo::channels(&mut replaced, &small, &first, None).unwrap();
-    assert_eq!(replaced.channel_at(3, 3, 0, Wrap::Black).unwrap(), 0.75);
+    assert_eq!(replaced.channel_at(3, 3, 0, WrapMode::Black).unwrap(), 0.75);
 }
 
 #[test]
@@ -222,7 +225,7 @@ fn child_resize() {
         "resize failed: ",
     );
     algo::fill(&mut narrow, &[0.25], None).unwrap();
-    assert_eq!(narrow.channel_at(3, 0, 0, Wrap::Black).unwrap(), 0.25);
+    assert_eq!(narrow.channel_at(3, 0, 0, WrapMode::Black).unwrap(), 0.25);
 }
 
 #[test]
@@ -319,7 +322,7 @@ const READING: &[Reading] = &[
     (4, "color_map", |d, s, _| algo::color_map(d, s, Some(0), 2, 1, &[0.0, 1.0], None)),
     (4, "color_map_named", |d, s, _| algo::color_map_named(d, s, Some(0), "inferno", None)),
     (4, "color_matrix_transform", |d, s, _| algo::color_matrix_transform(d, s, &[1.0; 16], false, None)),
-    (4, "color_convert", |d, s, _| algo::color_convert(d, s, "sRGB", "linear", false, None)),
+    (4, "color_convert", |d, s, _| algo::color_convert(d, s, "sRGB", "linear", &algo::OcioOptions::default().with_unpremult(false), None)),
     (4, "convolve", |d, s, f| algo::convolve(d, f, s, true, None)),
     (4, "laplacian", |d, s, _| algo::laplacian(d, s, None)),
     (4, "unsharp_mask", |d, s, _| algo::unsharp_mask(d, s, "gaussian", 3.0, 1.0, 0.0, None)),
@@ -415,7 +418,7 @@ fn child_unreadable_file() {
 
     let mut result = ImageBuf::empty().unwrap();
     algo::flip(&mut result, &floats[3], None).unwrap();
-    assert_eq!(result.channel_at(0, 0, 0, Wrap::Black).unwrap(), 0.5);
+    assert_eq!(result.channel_at(0, 0, 0, WrapMode::Black).unwrap(), 0.5);
 }
 
 #[test]
@@ -477,7 +480,14 @@ fn child_long_names() {
     let results = [
         (
             "colorconvert: ",
-            algo::color_convert(&mut result, &small, &name, "linear", false, None),
+            algo::color_convert(
+                &mut result,
+                &small,
+                &name,
+                "linear",
+                &algo::OcioOptions::default().with_unpremult(false),
+                None,
+            ),
         ),
         (
             "ociolook: ",

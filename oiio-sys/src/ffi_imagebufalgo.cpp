@@ -107,10 +107,10 @@ repair_leftover_channels(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
 // asking for the source's own colour space crashes on the default
 // configuration. Every colour shim here passes a real ColorConfig, which side
 // steps it entirely.
-const OIIO::ColorConfig&
-default_color_config()
+const OIIO::ColorConfig*
+config_or_default(const OIIO::ColorConfig* config)
 {
-    return OIIO::ColorConfig::default_colorconfig();
+    return config ? config : &OIIO::ColorConfig::default_colorconfig();
 }
 
 // None of the statistics guards against a deep image, and a deep ImageBuf's
@@ -1236,7 +1236,10 @@ imagebufalgo_transpose(ImageBuf& dst, const ImageBuf& src, const ROI& roi,
 bool
 imagebufalgo_colorconvert(ImageBuf& dst, const ImageBuf& src,
                           const rust::Str fromspace, const rust::Str tospace,
-                          bool unpremult, const ROI& roi, int nthreads)
+                          bool unpremult, const rust::Str context_key,
+                          const rust::Str context_value,
+                          const ColorConfig* config, const ROI& roi,
+                          int nthreads)
 {
     return detail::guarded<bool>(dst, "colorconvert", [&] {
         const detail::ReadFirst reads(dst, src);
@@ -1246,8 +1249,11 @@ imagebufalgo_colorconvert(ImageBuf& dst, const ImageBuf& src,
 
         const std::string from(to_string_view(fromspace));
         const std::string to(to_string_view(tospace));
-        if (!OIIO::ImageBufAlgo::colorconvert(dst, src, from, to, unpremult, "",
-                                              "", &default_color_config(),
+        const std::string key(to_string_view(context_key));
+        const std::string value(to_string_view(context_value));
+        if (!OIIO::ImageBufAlgo::colorconvert(dst, src, from, to, unpremult,
+                                              key, value,
+                                              config_or_default(config),
                                               bounded, nthreads))
             return false;
         return repair_leftover_channels(dst, src, bounded, nthreads);
@@ -1285,12 +1291,11 @@ imagebufalgo_colormatrixtransform(ImageBuf& dst, const ImageBuf& src,
 }
 
 bool
-imagebufalgo_ociolook(ImageBuf& dst, const ImageBuf& src,
-                      const rust::Str looks, const rust::Str fromspace,
-                      const rust::Str tospace, bool unpremult, bool inverse,
-                      const rust::Str context_key,
-                      const rust::Str context_value, const ROI& roi,
-                      int nthreads)
+imagebufalgo_ociolook(ImageBuf& dst, const ImageBuf& src, const rust::Str looks,
+                      const rust::Str fromspace, const rust::Str tospace,
+                      bool unpremult, bool inverse, const rust::Str context_key,
+                      const rust::Str context_value, const ColorConfig* config,
+                      const ROI& roi, int nthreads)
 {
     return detail::guarded<bool>(dst, "ociolook", [&] {
         const detail::ReadFirst reads(dst, src);
@@ -1305,7 +1310,7 @@ imagebufalgo_ociolook(ImageBuf& dst, const ImageBuf& src,
             return false;
         if (!OIIO::ImageBufAlgo::ociolook(dst, src, look_list, from, to,
                                           unpremult, inverse, key, value,
-                                          &default_color_config(), bounded,
+                                          config_or_default(config), bounded,
                                           nthreads))
             return false;
         return repair_leftover_channels(dst, src, bounded, nthreads);
@@ -1318,7 +1323,8 @@ imagebufalgo_ociodisplay(ImageBuf& dst, const ImageBuf& src,
                          const rust::Str fromspace, const rust::Str looks,
                          bool unpremult, bool inverse,
                          const rust::Str context_key,
-                         const rust::Str context_value, const ROI& roi,
+                         const rust::Str context_value,
+                         const ColorConfig* config, const ROI& roi,
                          int nthreads)
 {
     return detail::guarded<bool>(dst, "ociodisplay", [&] {
@@ -1336,7 +1342,7 @@ imagebufalgo_ociodisplay(ImageBuf& dst, const ImageBuf& src,
         if (!OIIO::ImageBufAlgo::ociodisplay(dst, src, display_name, view_name,
                                              from, look_list, unpremult,
                                              inverse, key, value,
-                                             &default_color_config(), bounded,
+                                             config_or_default(config), bounded,
                                              nthreads))
             return false;
         return repair_leftover_channels(dst, src, bounded, nthreads);
@@ -1346,7 +1352,8 @@ imagebufalgo_ociodisplay(ImageBuf& dst, const ImageBuf& src,
 bool
 imagebufalgo_ociofiletransform(ImageBuf& dst, const ImageBuf& src,
                                const rust::Str name, bool unpremult,
-                               bool inverse, const ROI& roi, int nthreads)
+                               bool inverse, const ColorConfig* config,
+                               const ROI& roi, int nthreads)
 {
     return detail::guarded<bool>(dst, "ociofiletransform", [&] {
         const detail::ReadFirst reads(dst, src);
@@ -1364,7 +1371,7 @@ imagebufalgo_ociofiletransform(ImageBuf& dst, const ImageBuf& src,
             return false;
         if (!OIIO::ImageBufAlgo::ociofiletransform(dst, src, transform,
                                                    unpremult, inverse,
-                                                   &default_color_config(),
+                                                   config_or_default(config),
                                                    bounded, nthreads))
             return false;
         return repair_leftover_channels(dst, src, bounded, nthreads);
@@ -1375,7 +1382,8 @@ bool
 imagebufalgo_ocionamedtransform(ImageBuf& dst, const ImageBuf& src,
                                 const rust::Str name, bool unpremult,
                                 bool inverse, const rust::Str context_key,
-                                const rust::Str context_value, const ROI& roi,
+                                const rust::Str context_value,
+                                const ColorConfig* config, const ROI& roi,
                                 int nthreads)
 {
     return detail::guarded<bool>(dst, "ocionamedtransform", [&] {
@@ -1389,7 +1397,7 @@ imagebufalgo_ocionamedtransform(ImageBuf& dst, const ImageBuf& src,
             return false;
         if (!OIIO::ImageBufAlgo::ocionamedtransform(
                 dst, src, transform, unpremult, inverse, key, value,
-                &default_color_config(), bounded, nthreads))
+                config_or_default(config), bounded, nthreads))
             return false;
         return repair_leftover_channels(dst, src, bounded, nthreads);
     });

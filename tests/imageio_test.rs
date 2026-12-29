@@ -62,7 +62,7 @@ fn test_imageinput_open_without_config() -> Result<()> {
 
 #[test]
 fn test_safe_imageinput_opens_png() -> Result<()> {
-    let mut input = oiio::ImageInput::from_path(&fixture_path("test16.png"))?;
+    let mut input = oiio::ImageInput::from_path(fixture_path("test16.png"))?;
 
     assert_eq!(input.format_name(), "png");
     let spec = input.image_spec()?;
@@ -80,13 +80,13 @@ fn test_safe_imageinput_opens_png() -> Result<()> {
 
 #[test]
 fn test_safe_imageinput_reports_missing_file() {
-    let result = oiio::ImageInput::from_path(&fixture_path("does-not-exist.png"));
+    let result = oiio::ImageInput::from_path(fixture_path("does-not-exist.png"));
     assert!(result.is_err());
 }
 
 #[test]
 fn safe_imageinput_decodes_exact_u16_pixels() -> Result<()> {
-    let mut input = oiio::ImageInput::from_path(&fixture_path("test16.png"))?;
+    let mut input = oiio::ImageInput::from_path(fixture_path("test16.png"))?;
     let spec = input.image_spec_at(0, 0)?;
     let mut pixels = vec![0_u16; spec.element_count()?];
 
@@ -104,7 +104,7 @@ fn safe_imageinput_decodes_exact_u16_pixels() -> Result<()> {
 
 #[test]
 fn safe_imageinput_rejects_wrong_buffer_without_writing() -> Result<()> {
-    let mut input = oiio::ImageInput::from_path(&fixture_path("test16.png"))?;
+    let mut input = oiio::ImageInput::from_path(fixture_path("test16.png"))?;
     let sentinel = 0xA55A_u16;
     let mut storage = vec![sentinel; 1_040];
 

@@ -322,8 +322,8 @@ fn reports_a_missing_input() {
     let scratch = ScratchDir::new("maketxmissing");
     let error = make_texture(
         TextureMode::Texture,
-        &scratch.file("no-such-image.exr"),
-        &scratch.file("out.tx"),
+        scratch.file("no-such-image.exr"),
+        scratch.file("out.tx"),
         &TextureConfig::new(),
     )
     .unwrap_err();
@@ -361,7 +361,7 @@ fn an_unknown_output_format_is_refused() {
     let error = make_texture_from_buffer(
         TextureMode::Texture,
         &checkerboard(16),
-        &scratch.file("unknown.tx"),
+        scratch.file("unknown.tx"),
         &TextureConfig::new().with_format(PixelFormat::Other),
     )
     .unwrap_err();

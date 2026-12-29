@@ -291,10 +291,10 @@ fn a_display_window_that_reaches_one_pixel_of_data_is_allowed() {
     );
 
     let mut source_pixel = vec![0.0_f32; src.channel_count() as usize];
-    src.pixel_at_into(0, 0, oiio::Wrap::Black, &mut source_pixel)
+    src.pixel_at_into(0, 0, oiio::WrapMode::Black, &mut source_pixel)
         .unwrap();
     let mut copied = vec![0.0_f32; dst.channel_count() as usize];
-    dst.pixel_at_into(0, 0, oiio::Wrap::Black, &mut copied)
+    dst.pixel_at_into(0, 0, oiio::WrapMode::Black, &mut copied)
         .unwrap();
     assert_eq!(
         copied[..source_pixel.len()],
@@ -308,7 +308,7 @@ fn a_display_window_that_reaches_one_pixel_of_data_is_allowed() {
     );
 
     let mut outside = vec![0.0_f32; dst.channel_count() as usize];
-    dst.pixel_at_into(-50, -50, oiio::Wrap::Black, &mut outside)
+    dst.pixel_at_into(-50, -50, oiio::WrapMode::Black, &mut outside)
         .unwrap();
     assert!(
         outside.iter().all(|value| *value == 0.0),
@@ -1524,7 +1524,7 @@ fn every_mip_level_of_a_colour_coded_pyramid_reads_as_itself() {
             .pixel_at_into(
                 (announced[0] / 2) as i32,
                 (announced[1] / 2) as i32,
-                oiio::Wrap::Black,
+                oiio::WrapMode::Black,
                 &mut pixel,
             )
             .unwrap();

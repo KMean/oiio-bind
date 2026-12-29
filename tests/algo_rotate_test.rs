@@ -7,7 +7,7 @@
 mod common;
 
 use oiio::algo::WarpOptions;
-use oiio::{algo, ImageBuf, ImageSpec, PixelFormat, Roi};
+use oiio::{algo, ImageBuf, ImageSpec, PixelFormat, Roi, WrapMode};
 use std::f32::consts::PI;
 
 /// A single-channel image whose pixel values encode their own position, so a
@@ -350,13 +350,13 @@ fn warp_honours_the_wrap_mode() {
     algo::fill(&mut source, &[1.0], None).unwrap();
 
     let shift = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 4.0, 0.0, 1.0];
-    let warped = |wrap: &str| -> f32 {
+    let warped = |wrap: WrapMode| -> f32 {
         let mut result = ImageBuf::empty().unwrap();
         algo::warp(
             &mut result,
             &source,
             &shift,
-            &box_filter().with_wrap(Some(wrap)),
+            &box_filter().with_wrap(wrap),
             None,
         )
         .unwrap();
@@ -365,8 +365,8 @@ fn warp_honours_the_wrap_mode() {
         value(&result, 1, 4)
     };
 
-    let black = warped("black");
-    let periodic = warped("periodic");
+    let black = warped(WrapMode::Black);
+    let periodic = warped(WrapMode::Periodic);
     println!("vacated pixel: black {black}, periodic {periodic}");
     assert_eq!(black, 0.0, "black wrapping should leave nothing behind");
     assert_eq!(

@@ -6,7 +6,7 @@
 //! match in every caller.
 
 use oiio::algo::{FitMode, MosaicPattern, NonFiniteFix, TextAlignX, TextAlignY};
-use oiio::{InterpolationMode, MipMode, PixelFormat, Storage, TextureMode, Wrap, WrapMode};
+use oiio::{InterpolationMode, MipMode, PixelFormat, Storage, TextureMode, WrapMode};
 use std::str::FromStr;
 
 /// Name, print, parse, and get the same value back, for every variant.
@@ -120,18 +120,6 @@ round_trip!(
         TextureMode::LatLongEnvironment,
         TextureMode::LightProbe,
         TextureMode::BumpWithSlopes,
-    ]
-);
-
-round_trip!(
-    wrap_round_trips,
-    Wrap,
-    [
-        Wrap::Default,
-        Wrap::Black,
-        Wrap::Clamp,
-        Wrap::Periodic,
-        Wrap::Mirror,
     ]
 );
 

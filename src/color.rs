@@ -60,7 +60,8 @@ impl ColorConfig {
     }
 
     /// A configuration read from a file.
-    pub fn from_path(config_path: &Path) -> Result<Self> {
+    pub fn from_path(config_path: impl AsRef<Path>) -> Result<Self> {
+        let config_path = config_path.as_ref();
         let filename = path_to_utf8(config_path)?;
         Self::from_inner(sys::color::colorconfig_from_file(filename))
     }
@@ -127,7 +128,7 @@ impl ColorConfig {
         Ok(config)
     }
 
-    fn inner(&self) -> &sys::color::ColorConfig {
+    pub(crate) fn inner(&self) -> &sys::color::ColorConfig {
         self.inner
             .as_ref()
             .expect("ColorConfig invariant violated: null native pointer")

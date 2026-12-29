@@ -84,7 +84,9 @@ fn assert_bit_identical(operation: &str, safe: &ImageBuf, raw: &cxx::UniquePtr<s
     for y in window.y() {
         for x in window.x() {
             for channel in 0..spec.channel_count() {
-                let ours = safe.channel_at(x, y, channel, oiio::Wrap::Black).unwrap();
+                let ours = safe
+                    .channel_at(x, y, channel, oiio::WrapMode::Black)
+                    .unwrap();
                 // SAFETY: the image is flat and holds numbers.
                 let theirs = unsafe {
                     sysbuf::imagebuf_getchannel(

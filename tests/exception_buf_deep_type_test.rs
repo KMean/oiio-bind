@@ -11,7 +11,7 @@ use common::child::{is_alone, limit_memory, run_alone};
 use common::ScratchDir;
 use oiio::{
     algo, config, DeepImage, ImageBuf, ImageInput, ImageOutput, ImageSpec, PixelFormat, Result,
-    Wrap,
+    WrapMode,
 };
 
 const MIB: usize = 1 << 20;
@@ -37,7 +37,7 @@ fn child_explicit_read() {
         return;
     }
     let scratch = ScratchDir::new("exceptionread");
-    let mut image = ImageBuf::from_path(&one_tile_image(&scratch)).unwrap();
+    let mut image = ImageBuf::from_path(one_tile_image(&scratch)).unwrap();
     if !limit_memory(96 * MIB) {
         return;
     }
@@ -70,14 +70,14 @@ fn child_deferred_read() {
         return;
     }
     let scratch = ScratchDir::new("exceptiondeferred");
-    let image = ImageBuf::from_path(&one_tile_image(&scratch)).unwrap();
+    let image = ImageBuf::from_path(one_tile_image(&scratch)).unwrap();
     if !limit_memory(96 * MIB) {
         return;
     }
     // Twice, because the second finds what the first left behind.
     for _ in 0..2 {
         let error = image
-            .channel_at(5, 5, 1, Wrap::Black)
+            .channel_at(5, 5, 1, WrapMode::Black)
             .expect_err("a value came out of pixels that were never read");
         assert!(
             error.to_string().contains("read pixel: "),
@@ -99,7 +99,7 @@ fn a_deferred_read_that_fails_leaves_no_pixels() {
 /// 128 MiB, of which the old ones give back 64.
 fn read_again_with(headroom: usize) {
     let scratch = ScratchDir::new("exceptionreread");
-    let mut image = ImageBuf::from_path(&one_tile_image(&scratch)).unwrap();
+    let mut image = ImageBuf::from_path(one_tile_image(&scratch)).unwrap();
     image.read().unwrap();
     assert_eq!(image.pixels::<u8>().unwrap()[0], 200);
     if !limit_memory(headroom) {
@@ -116,7 +116,7 @@ fn read_again_with(headroom: usize) {
     assert!(!image.pixels_valid());
     assert!(image.pixels::<u16>().is_err());
     // It reads the file again, in the file's own format, if there is room.
-    if let Ok(value) = image.channel_at(5, 5, 1, Wrap::Black) {
+    if let Ok(value) = image.channel_at(5, 5, 1, WrapMode::Black) {
         assert_eq!(value, 200.0 / 255.0);
     }
 }
@@ -348,7 +348,7 @@ fn child_long_strings() {
         assert!(error.to_string().contains(reason), "{reason}: {error}");
     }
     assert!(input.is_valid_file(&path).unwrap());
-    assert!(!input.is_valid_file(&scratch.file("none.tif")).unwrap());
+    assert!(!input.is_valid_file(scratch.file("none.tif")).unwrap());
 }
 
 #[test]

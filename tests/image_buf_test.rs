@@ -433,7 +433,7 @@ fn write_to_round_trips_and_guards_every_mismatch() {
     // A larger writer window would read past the buffer; refused before the
     // native call, and the writer still works afterwards.
     let big = ImageSpec::new(16, 16, 3, PixelFormat::F32).unwrap();
-    let mut output = ImageOutput::create(&scratch.file("big.exr"), &big).unwrap();
+    let mut output = ImageOutput::create(scratch.file("big.exr"), &big).unwrap();
     assert!(matches!(
         buffer.write_to(&mut output),
         Err(Error::Operation {
@@ -446,7 +446,7 @@ fn write_to_round_trips_and_guards_every_mismatch() {
 
     // A channel-count mismatch is the per-pixel overrun; refused.
     let wide = ImageSpec::new(8, 6, 4, PixelFormat::F32).unwrap();
-    let mut output = ImageOutput::create(&scratch.file("wide.exr"), &wide).unwrap();
+    let mut output = ImageOutput::create(scratch.file("wide.exr"), &wide).unwrap();
     assert!(matches!(
         buffer.write_to(&mut output),
         Err(Error::Operation {
@@ -461,7 +461,7 @@ fn write_to_round_trips_and_guards_every_mismatch() {
         .unwrap()
         .with_origin([4, 4, 0]);
     let mut shifted = ImageBuf::new(&shifted_spec).unwrap();
-    let mut output = ImageOutput::create(&scratch.file("shifted.exr"), &spec).unwrap();
+    let mut output = ImageOutput::create(scratch.file("shifted.exr"), &spec).unwrap();
     let error = shifted.write_to(&mut output).unwrap_err();
     assert!(error.to_string().contains("origin"), "{error}");
 
@@ -471,11 +471,11 @@ fn write_to_round_trips_and_guards_every_mismatch() {
         .with_channel_names(["R", "G", "Z"])
         .unwrap()
         .as_deep();
-    let mut deep_writer = ImageOutput::create(&scratch.file("deep.exr"), &deep_spec).unwrap();
+    let mut deep_writer = ImageOutput::create(scratch.file("deep.exr"), &deep_spec).unwrap();
     let error = buffer.write_to(&mut deep_writer).unwrap_err();
     assert!(error.to_string().contains("deep"), "{error}");
     let mut deep_buffer = ImageBuf::new(&deep_spec).unwrap();
-    let mut flat_writer = ImageOutput::create(&scratch.file("flat.exr"), &spec).unwrap();
+    let mut flat_writer = ImageOutput::create(scratch.file("flat.exr"), &spec).unwrap();
     let error = deep_buffer.write_to(&mut flat_writer).unwrap_err();
     assert!(error.to_string().contains("flat"), "{error}");
 
@@ -495,14 +495,14 @@ fn write_to_round_trips_and_guards_every_mismatch() {
     );
 
     // A partially written subimage cannot take a whole-image write.
-    let mut output = ImageOutput::create(&scratch.file("partial.exr"), &spec).unwrap();
+    let mut output = ImageOutput::create(scratch.file("partial.exr"), &spec).unwrap();
     output.write_scanlines(0..2, &f32_ramp(8 * 2 * 3)).unwrap();
     let error = buffer.write_to(&mut output).unwrap_err();
     assert!(error.to_string().contains("already written"), "{error}");
 
     // An uninitialized buffer has nothing to write.
     let mut nothing = ImageBuf::empty().unwrap();
-    let mut output = ImageOutput::create(&scratch.file("none.exr"), &spec).unwrap();
+    let mut output = ImageOutput::create(scratch.file("none.exr"), &spec).unwrap();
     let error = nothing.write_to(&mut output).unwrap_err();
     assert!(error.to_string().contains("no specification"), "{error}");
 }
@@ -640,7 +640,7 @@ fn a_same_size_subset_swap_is_reported_not_silently_kept() {
 /// the pixel-space interpolators, so every NDC lookup sampled the corner.
 #[test]
 fn ndc_interpolation_addresses_the_display_window() {
-    use oiio::Wrap;
+    use oiio::WrapMode;
     let spec = ImageSpec::new(64, 1, 1, PixelFormat::F32).unwrap();
     let mut buffer = ImageBuf::new(&spec).unwrap();
     let roi = spec.data_window().unwrap();
@@ -649,11 +649,11 @@ fn ndc_interpolation_addresses_the_display_window() {
 
     let mut ndc = [0.0_f32];
     buffer
-        .interpolated_pixel_ndc_into(0.5, 0.5, Wrap::Clamp, &mut ndc)
+        .interpolated_pixel_ndc_into(0.5, 0.5, WrapMode::Clamp, &mut ndc)
         .unwrap();
     let mut pixel_space = [0.0_f32];
     buffer
-        .interpolated_pixel_into(32.0, 0.5, Wrap::Clamp, &mut pixel_space)
+        .interpolated_pixel_into(32.0, 0.5, WrapMode::Clamp, &mut pixel_space)
         .unwrap();
     assert_eq!(
         ndc[0], pixel_space[0],
@@ -667,29 +667,31 @@ fn ndc_interpolation_addresses_the_display_window() {
     // An oversized slice's tail is zeroed by the crate, as documented.
     let mut wide = [9.0_f32; 4];
     buffer
-        .pixel_at_into(1, 0, Wrap::Default, &mut wide)
+        .pixel_at_into(1, 0, WrapMode::Default, &mut wide)
         .unwrap();
     assert_eq!(&wide[1..], &[0.0; 3], "the tail is zeroed: {wide:?}");
 }
 
 #[test]
 fn point_access_reads_writes_and_interpolates() {
-    use oiio::Wrap;
+    use oiio::WrapMode;
 
     let spec = ImageSpec::new(4, 4, 3, PixelFormat::F32).unwrap();
     let mut buffer = ImageBuf::new(&spec).unwrap();
     buffer.set_pixel_at(1, 1, &[0.25, 0.5, 0.75]).unwrap();
 
     // Point reads, inside and outside the window.
-    assert_eq!(buffer.channel_at(1, 1, 1, Wrap::Default).unwrap(), 0.5);
+    assert_eq!(buffer.channel_at(1, 1, 1, WrapMode::Default).unwrap(), 0.5);
     assert_eq!(
-        buffer.channel_at(100, 100, 1, Wrap::Black).unwrap(),
+        buffer.channel_at(100, 100, 1, WrapMode::Black).unwrap(),
         0.0,
         "outside with black wrap is zero"
     );
 
     let mut pixel = [0.0_f32; 3];
-    buffer.pixel_at_into(1, 1, Wrap::Clamp, &mut pixel).unwrap();
+    buffer
+        .pixel_at_into(1, 1, WrapMode::Clamp, &mut pixel)
+        .unwrap();
     assert_eq!(pixel, [0.25, 0.5, 0.75]);
 
     // A write outside the window is an error, not a silent no-op.
@@ -698,7 +700,7 @@ fn point_access_reads_writes_and_interpolates() {
     // Interpolation midway between the written pixel and its zero neighbour.
     let mut mid = [0.0_f32; 3];
     buffer
-        .interpolated_pixel_into(2.0, 1.5, Wrap::Black, &mut mid)
+        .interpolated_pixel_into(2.0, 1.5, WrapMode::Black, &mut mid)
         .unwrap();
     assert!(
         mid[1] > 0.0 && mid[1] < 0.5,
@@ -708,20 +710,20 @@ fn point_access_reads_writes_and_interpolates() {
     // The slice must measure the channel count exactly.
     let mut short = [0.0_f32; 2];
     assert!(buffer
-        .interpolated_pixel_into(2.0, 1.5, Wrap::Black, &mut short)
+        .interpolated_pixel_into(2.0, 1.5, WrapMode::Black, &mut short)
         .is_err());
 
     // NDC addressing spans the display window.
     let mut centre = [0.0_f32; 3];
     buffer
-        .interpolated_pixel_ndc_into(0.375, 0.375, Wrap::Black, &mut centre)
+        .interpolated_pixel_ndc_into(0.375, 0.375, WrapMode::Black, &mut centre)
         .unwrap();
 
     // Periodic wrap needs a real display window; a deep buffer is refused
     // outright.
     let deep_spec = ImageSpec::new(2, 2, 1, PixelFormat::F32).unwrap().as_deep();
     let deep = ImageBuf::new(&deep_spec).unwrap();
-    assert!(deep.channel_at(0, 0, 0, Wrap::Black).is_err());
+    assert!(deep.channel_at(0, 0, 0, WrapMode::Black).is_err());
 }
 
 #[test]
@@ -1009,7 +1011,7 @@ fn set_origin_refuses_an_origin_whose_window_end_overflows() {
     // only its own reason.
     let scratch = ScratchDir::new("set-origin");
     let error = buffer
-        .write(&scratch.file("missing/out.tif"))
+        .write(scratch.file("missing/out.tif"))
         .expect_err("the directory does not exist");
     assert!(!error.to_string().contains("i32::MAX"), "{error}");
 
@@ -1028,40 +1030,43 @@ fn set_origin_refuses_an_origin_whose_window_end_overflows() {
 /// says why only on the buffer.
 #[test]
 fn point_reads_of_64_bit_integers_are_unsupported() {
-    use oiio::Wrap;
+    use oiio::WrapMode;
 
     for format in [PixelFormat::U64, PixelFormat::I64] {
         let mut image = ImageBuf::new(&ImageSpec::new(2, 2, 1, format).unwrap()).unwrap();
         image.set_pixel_at(0, 0, &[0.25]).unwrap();
         let mut value = [7.0];
         for (method, error) in [
-            ("channel_at", image.channel_at(0, 0, 0, Wrap::Black).err()),
+            (
+                "channel_at",
+                image.channel_at(0, 0, 0, WrapMode::Black).err(),
+            ),
             (
                 "pixel_at_into",
-                image.pixel_at_into(0, 0, Wrap::Black, &mut value).err(),
+                image.pixel_at_into(0, 0, WrapMode::Black, &mut value).err(),
             ),
             (
                 "interpolated_pixel_into",
                 image
-                    .interpolated_pixel_into(0.5, 0.5, Wrap::Black, &mut value)
+                    .interpolated_pixel_into(0.5, 0.5, WrapMode::Black, &mut value)
                     .err(),
             ),
             (
                 "interpolated_pixel_bicubic_into",
                 image
-                    .interpolated_pixel_bicubic_into(0.5, 0.5, Wrap::Black, &mut value)
+                    .interpolated_pixel_bicubic_into(0.5, 0.5, WrapMode::Black, &mut value)
                     .err(),
             ),
             (
                 "interpolated_pixel_ndc_into",
                 image
-                    .interpolated_pixel_ndc_into(0.5, 0.5, Wrap::Black, &mut value)
+                    .interpolated_pixel_ndc_into(0.5, 0.5, WrapMode::Black, &mut value)
                     .err(),
             ),
             (
                 "interpolated_pixel_bicubic_ndc_into",
                 image
-                    .interpolated_pixel_bicubic_ndc_into(0.5, 0.5, Wrap::Black, &mut value)
+                    .interpolated_pixel_bicubic_ndc_into(0.5, 0.5, WrapMode::Black, &mut value)
                     .err(),
             ),
         ] {

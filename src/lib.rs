@@ -9,10 +9,9 @@
 //!
 //! ```no_run
 //! use oiio::ImageInput;
-//! use std::path::Path;
 //!
 //! # fn main() -> oiio::Result<()> {
-//! let mut input = ImageInput::from_path(Path::new("image.exr"))?;
+//! let mut input = ImageInput::from_path("image.exr")?;
 //! let spec = input.image_spec()?;
 //! let mut pixels = vec![0.0_f32; spec.element_count()?];
 //! input.read_image_into(&mut pixels)?;
@@ -26,9 +25,8 @@
 //!
 //! ```no_run
 //! # use oiio::ImageInput;
-//! # use std::path::Path;
 //! # fn main() -> oiio::Result<()> {
-//! # let mut input = ImageInput::from_path(Path::new("image.exr"))?;
+//! # let mut input = ImageInput::from_path("image.exr")?;
 //! # let spec = input.image_spec()?;
 //! let roi = spec.data_window()?.with_y(0..64)?.with_channels(0..3)?;
 //! let mut pixels = vec![0.0_f32; roi.element_count()?];
@@ -144,7 +142,9 @@ pub use half::f16;
 #[doc = include_str!("../README.md")]
 pub struct ReadmeSamples;
 
-pub use image_buf::{ImageBuf, Storage, Wrap};
+#[allow(deprecated)]
+pub use image_buf::Wrap;
+pub use image_buf::{ImageBuf, Storage};
 pub use image_cache::{ImageCache, ImageCacheBuilder, ImageHandle, Perthread, TileGuard};
 pub use image_spec::ImageSpec;
 pub use imageio::{ImageInput, ImageOutput};

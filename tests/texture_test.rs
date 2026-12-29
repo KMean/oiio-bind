@@ -132,7 +132,7 @@ fn environment_looks_up_a_latlong_map() {
     let mut nothing = [0.0_f32; 3];
     assert!(textures
         .environment(
-            &scratch.file("missing.tx"),
+            scratch.file("missing.tx"),
             &options,
             [0.0, 0.0, 1.0],
             [0.0; 3],
@@ -674,7 +674,7 @@ fn udim_patterns_resolve_and_inventory() {
         oiio::make_texture_from_buffer(
             oiio::TextureMode::Texture,
             &tile,
-            &scratch.file(&format!("tile.{id}.tx")),
+            scratch.file(&format!("tile.{id}.tx")),
             &oiio::TextureConfig::new(),
         )
         .unwrap();
@@ -684,7 +684,7 @@ fn udim_patterns_resolve_and_inventory() {
     let textures = TextureSystem::new().unwrap();
 
     assert!(textures.is_udim(&pattern).unwrap());
-    assert!(!textures.is_udim(&scratch.file("tile.1001.tx")).unwrap());
+    assert!(!textures.is_udim(scratch.file("tile.1001.tx")).unwrap());
 
     // Resolution walks the UDIM numbering: the integer part of s selects
     // the column.
@@ -848,7 +848,7 @@ fn a_partly_readable_udim_set_answers_from_its_readable_tile() {
     oiio::make_texture_from_buffer(
         oiio::TextureMode::Texture,
         &tile,
-        &scratch.file("half.1001.tx"),
+        scratch.file("half.1001.tx"),
         &oiio::TextureConfig::new().with_format(PixelFormat::F32),
     )
     .unwrap();
@@ -893,7 +893,7 @@ fn sparse_udim_set(scratch: &ScratchDir, stem: &str, channels: u32, value: f32) 
     make_texture_from_buffer(
         TextureMode::Texture,
         &tile,
-        &scratch.file(&format!("{stem}.1001.tx")),
+        scratch.file(&format!("{stem}.1001.tx")),
         &TextureConfig::new().with_format(PixelFormat::F32),
     )
     .unwrap();
@@ -1097,7 +1097,7 @@ fn handle_lookups_match_by_name_lookups() {
     );
 
     // A missing file is refused at handle creation, not on every lookup.
-    assert!(textures.handle(&scratch.file("never-made.tx")).is_err());
+    assert!(textures.handle(scratch.file("never-made.tx")).is_err());
 }
 
 /// A UDIM pattern is a valid handle whose lookups resolve concrete tiles per
@@ -1112,7 +1112,7 @@ fn handles_resolve_udim_patterns() {
         oiio::make_texture_from_buffer(
             oiio::TextureMode::Texture,
             &tile,
-            &scratch.file(&format!("tile.{id}.tx")),
+            scratch.file(&format!("tile.{id}.tx")),
             &oiio::TextureConfig::new().with_format(PixelFormat::F32),
         )
         .unwrap();
@@ -1180,7 +1180,7 @@ fn missing_fills_are_exact_and_regex_hostile_names_answer() {
     let mut wide = [0.0_f32; 6];
     textures
         .texture(
-            &scratch.file("never-made.tx"),
+            scratch.file("never-made.tx"),
             &options,
             0.5,
             0.5,

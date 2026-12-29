@@ -3,40 +3,12 @@ use std::path::Path;
 use crate::imageio::validate_buffer_len;
 use crate::{
     path_to_utf8, pixel, readable_path, sys, Error, ImageSpec, Pixel, PixelFormat, Result, Roi,
+    WrapMode,
 };
 
-/// What a point read outside the data window answers with.
-///
-/// A closed set on purpose: OpenImageIO's iterator dispatches on the wrap
-/// mode through a table whose out-of-range entries are unchecked in release
-/// builds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Wrap {
-    /// Black, which is OpenImageIO's default.
-    Default,
-    /// Zero for every channel.
-    Black,
-    /// The nearest edge pixel.
-    Clamp,
-    /// The image tiled over the plane. Needs a display window with positive
-    /// size, whose dimensions the coordinate is folded by.
-    Periodic,
-    /// The image reflected at each edge. Needs a positive display window
-    /// too.
-    Mirror,
-}
-
-impl Wrap {
-    fn to_sys(self) -> sys::imagebuf::WrapMode {
-        match self {
-            Self::Default => sys::imagebuf::WrapMode::WrapDefault,
-            Self::Black => sys::imagebuf::WrapMode::WrapBlack,
-            Self::Clamp => sys::imagebuf::WrapMode::WrapClamp,
-            Self::Periodic => sys::imagebuf::WrapMode::WrapPeriodic,
-            Self::Mirror => sys::imagebuf::WrapMode::WrapMirror,
-        }
-    }
-}
+/// The old name of [`WrapMode`].
+#[deprecated(since = "0.5.0", note = "use WrapMode")]
+pub type Wrap = WrapMode;
 
 /// Where an [`ImageBuf`]'s pixels live.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,10 +43,9 @@ impl Storage {
 ///
 /// ```no_run
 /// use oiio::ImageBuf;
-/// use std::path::Path;
 ///
 /// # fn main() -> oiio::Result<()> {
-/// let mut image = ImageBuf::from_path(Path::new("image.exr"))?;
+/// let mut image = ImageBuf::from_path("image.exr")?;
 /// let spec = image.spec()?;          // metadata only, no pixels yet
 /// image.read()?;                     // now the pixels
 ///
@@ -221,7 +192,8 @@ impl ImageBuf {
     ///
     /// The specification becomes available immediately;
     /// [`ImageBuf::read`] fetches the pixels.
-    pub fn from_path(image_path: &Path) -> Result<Self> {
+    pub fn from_path(image_path: impl AsRef<Path>) -> Result<Self> {
+        let image_path = image_path.as_ref();
         Self::from_path_at(image_path, 0, 0)
     }
 
@@ -242,7 +214,12 @@ impl ImageBuf {
     /// [`Refused`](crate::ErrorKind::Refused): the attribute would make the
     /// buffer a client of OpenImageIO's shared cache, which this crate does not
     /// offer.
-    pub fn from_path_at(image_path: &Path, subimage: u32, mip_level: u32) -> Result<Self> {
+    pub fn from_path_at(
+        image_path: impl AsRef<Path>,
+        subimage: u32,
+        mip_level: u32,
+    ) -> Result<Self> {
+        let image_path = image_path.as_ref();
         let filename = readable_path(image_path)?;
         let requested = (subimage, mip_level);
         let subimage = level_index(subimage)?;
@@ -662,7 +639,7 @@ impl ImageBuf {
     ///
     /// ```no_run
     /// # fn main() -> oiio::Result<()> {
-    /// let mut image = oiio::ImageBuf::from_path("frame.exr".as_ref())?;
+    /// let mut image = oiio::ImageBuf::from_path("frame.exr")?;
     /// image.read()?;
     /// let pixels: &[oiio::f16] = image.pixels()?;
     /// # Ok(())
@@ -811,7 +788,8 @@ impl ImageBuf {
     }
 
     /// Write the image to a file, keeping its current pixel format.
-    pub fn write(&mut self, image_path: &Path) -> Result<()> {
+    pub fn write(&mut self, image_path: impl AsRef<Path>) -> Result<()> {
+        let image_path = image_path.as_ref();
         self.write_as(image_path, None)
     }
 
@@ -831,7 +809,12 @@ impl ImageBuf {
     /// 32 pixels on a side) are refused, but an encode that fails for another
     /// reason still reports success. Open an [`ImageOutput`](crate::ImageOutput)
     /// and use [`ImageBuf::write_to`] where that error matters.
-    pub fn write_as(&mut self, image_path: &Path, format: Option<PixelFormat>) -> Result<()> {
+    pub fn write_as(
+        &mut self,
+        image_path: impl AsRef<Path>,
+        format: Option<PixelFormat>,
+    ) -> Result<()> {
+        let image_path = image_path.as_ref();
         let filename = path_to_utf8(image_path)?;
         let dtype = format.unwrap_or(PixelFormat::Other).to_sys();
         let succeeded = sys::imagebuf::imagebuf_write(self.inner_mut(), filename, dtype, "");
@@ -1394,7 +1377,7 @@ impl ImageBuf {
     /// One channel of one pixel, with out-of-window coordinates answered by
     /// the wrap mode. Deep buffers are refused — their pixels are sample
     /// lists, not values.
-    pub fn channel_at(&self, x: i32, y: i32, channel: u32, wrap: Wrap) -> Result<f32> {
+    pub fn channel_at(&self, x: i32, y: i32, channel: u32, wrap: WrapMode) -> Result<f32> {
         self.require_flat("channel_at")?;
         let channel = i32::try_from(channel)
             .map_err(|_| Error::argument("channel", format!("{channel} exceeds i32::MAX")))?;
@@ -1418,7 +1401,7 @@ impl ImageBuf {
     /// longer one has its tail zeroed — by this crate, since OpenImageIO
     /// writes only the first `channel_count` values and would leave the
     /// rest holding whatever the caller had there.
-    pub fn pixel_at_into(&self, x: i32, y: i32, wrap: Wrap, values: &mut [f32]) -> Result<()> {
+    pub fn pixel_at_into(&self, x: i32, y: i32, wrap: WrapMode, values: &mut [f32]) -> Result<()> {
         self.require_flat("pixel_at_into")?;
         self.require_wrappable("pixel_at_into", wrap)?;
         self.require_point_format("pixel_at_into")?;
@@ -1469,7 +1452,7 @@ impl ImageBuf {
         &self,
         x: f32,
         y: f32,
-        wrap: Wrap,
+        wrap: WrapMode,
         values: &mut [f32],
     ) -> Result<()> {
         self.require_interpolatable("interpolated_pixel_into", wrap, values)?;
@@ -1491,7 +1474,7 @@ impl ImageBuf {
         &self,
         x: f32,
         y: f32,
-        wrap: Wrap,
+        wrap: WrapMode,
         values: &mut [f32],
     ) -> Result<()> {
         self.require_interpolatable("interpolated_pixel_bicubic_into", wrap, values)?;
@@ -1516,7 +1499,7 @@ impl ImageBuf {
         &self,
         s: f32,
         t: f32,
-        wrap: Wrap,
+        wrap: WrapMode,
         values: &mut [f32],
     ) -> Result<()> {
         self.require_interpolatable("interpolated_pixel_ndc_into", wrap, values)?;
@@ -1539,7 +1522,7 @@ impl ImageBuf {
         &self,
         s: f32,
         t: f32,
-        wrap: Wrap,
+        wrap: WrapMode,
         values: &mut [f32],
     ) -> Result<()> {
         self.require_interpolatable("interpolated_pixel_bicubic_ndc_into", wrap, values)?;
@@ -1574,7 +1557,7 @@ impl ImageBuf {
     fn require_interpolatable(
         &self,
         operation: &'static str,
-        wrap: Wrap,
+        wrap: WrapMode,
         values: &[f32],
     ) -> Result<()> {
         self.require_flat(operation)?;
@@ -1600,8 +1583,8 @@ impl ImageBuf {
     }
 
     /// Periodic and mirror wraps divide by the display window's size.
-    fn require_wrappable(&self, operation: &'static str, wrap: Wrap) -> Result<()> {
-        if matches!(wrap, Wrap::Periodic | Wrap::Mirror) {
+    fn require_wrappable(&self, operation: &'static str, wrap: WrapMode) -> Result<()> {
+        if matches!(wrap, WrapMode::Periodic | WrapMode::Mirror) {
             self.require_positive_display(operation)?;
         }
         Ok(())
@@ -1904,14 +1887,6 @@ fn level_error(image_path: &Path, requested: (u32, u32), error: Error) -> Error 
         Err(_) => error,
     }
 }
-
-enum_names!("wrap mode", Wrap {
-    Default => "default",
-    Black => "black",
-    Clamp => "clamp",
-    Periodic => "periodic",
-    Mirror => "mirror",
-});
 
 enum_names!("storage kind", Storage {
     Uninitialized => "uninitialized",

@@ -43,6 +43,26 @@ For `oiio` 0.5.0 and `oiio-sys` 0.6.0.
 - `algo::CompareSummary` and `algo::RangeCheckCounts` are types of this crate.
   They were re-exported from `oiio-sys`.
 
+### Options
+
+- `algo::with_threads` runs a closure with a thread count for the `algo`
+  functions it calls. The only choice was one setting for the whole process.
+  `TextureConfig::with_threads` is the same for `make_texture`.
+- `OcioOptions::config` chooses the `ColorConfig` for a colour operation. They
+  all used the active configuration. `TextureConfig::with_color_config` chooses
+  one for `make_texture`.
+- `algo::color_convert` takes an `OcioOptions` where it took `unpremult`, and so
+  accepts a context and a configuration. `OcioOptions::default` has `unpremult`
+  on: a call that passed `false` needs `with_unpremult(false)`.
+- `OcioOptions` is no longer `Send` or `Sync`, because it can hold a reference to
+  a `ColorConfig`.
+- `WrapMode` is the one type for what lies outside an image. `Wrap` is a
+  deprecated name for it, and `WarpOptions::wrap` was a string, where a misspelt
+  name meant black.
+- Every function that takes a path takes `impl AsRef<Path>`, so a string will do:
+  `ImageBuf::from_path("image.exr")`. A call that converted the string itself,
+  with `"image.exr".as_ref()`, no longer compiles, and needs only the string.
+
 ### Fixes
 
 - `ImageBuf::channel_at`, `pixel_at_into` and the interpolated reads return an
@@ -72,6 +92,9 @@ For `oiio` 0.5.0 and `oiio-sys` 0.6.0.
   origin too far from the coordinate. They divided by zero or overflowed.
 - The `imagebuf_iterator_*` functions are gone. Nothing could create the iterator
   they take.
+- `imagebufalgo_colorconvert` and the `imagebufalgo_ocio*` functions take a
+  pointer to a `ColorConfig`, null for the active one. The first also takes a
+  context key and value.
 - The messages the bindings write start with a mark from the new `failure`
   module, from which `oiio` works out the kind of an error.
 

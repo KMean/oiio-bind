@@ -46,10 +46,9 @@ Read an image through a private, thread-safe cache:
 
 ```rust,no_run
 use oiio::ImageCache;
-use std::path::Path;
 
 let cache = ImageCache::new()?;
-let path = Path::new("image.exr");
+let path = "image.exr";
 let spec = cache.image_spec(path)?;
 let roi = spec.data_window()?;
 let mut pixels = vec![0.0_f32; roi.element_count()?];
@@ -62,9 +61,8 @@ window:
 
 ```rust,no_run
 use oiio::ImageInput;
-use std::path::Path;
 
-let mut input = ImageInput::from_path(Path::new("image.exr"))?;
+let mut input = ImageInput::from_path("image.exr")?;
 let spec = input.image_spec()?;
 
 // The first three channels of the top 64 scanlines.
@@ -84,14 +82,13 @@ Write one:
 
 ```rust,no_run
 use oiio::{f16, ImageOutput, ImageSpec, PixelFormat};
-use std::path::Path;
 
 let spec = ImageSpec::new(1920, 1080, 4, PixelFormat::F16)?
     .with_channel_names(["R", "G", "B", "A"])?
     .with_attribute("Artist", "oiio-bind");
 let pixels = vec![f16::ZERO; spec.element_count()?];
 
-let mut output = ImageOutput::create(Path::new("out.exr"), &spec)?;
+let mut output = ImageOutput::create("out.exr", &spec)?;
 output.write_image(&pixels)?;
 output.close()?;
 # Ok::<(), oiio::Error>(())
@@ -139,9 +136,8 @@ takes:
 
 ```rust,no_run
 use oiio::ImageInput;
-use std::path::Path;
 
-let mut input = ImageInput::from_path(Path::new("deep.exr"))?;
+let mut input = ImageInput::from_path("deep.exr")?;
 let deep = input.read_deep_image()?;
 let z = deep.z_channel().expect("a deep render carries depth");
 
@@ -186,23 +182,22 @@ use oiio::{
     make_texture, Derivatives, TextureConfig, TextureMode, TextureOptions,
     TextureSystem, WrapMode,
 };
-use std::path::Path;
 
 make_texture(
     TextureMode::Texture,
-    Path::new("source.exr"),
-    Path::new("surface.tx"),
+    "source.exr",
+    "surface.tx",
     &TextureConfig::new()
         .with_wrap_modes(WrapMode::Periodic, WrapMode::Periodic)
         .with_filter("lanczos3"),
 )?;
 
 let textures = TextureSystem::new()?;
-let [width, _] = textures.resolution(Path::new("surface.tx"))?;
+let [width, _] = textures.resolution("surface.tx")?;
 
 let mut rgb = [0.0_f32; 3];
 textures.texture(
-    Path::new("surface.tx"),
+    "surface.tx",
     &TextureOptions::default(),
     0.5,
     0.5,

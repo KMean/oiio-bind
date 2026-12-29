@@ -275,7 +275,14 @@ fn run_chain(arguments: &[String]) -> CliResult<bool> {
                 let to = value(&mut words, "--colorconvert")?;
                 let label = format!("colorconvert {from} -> {to}");
                 unary(&mut stack, "--colorconvert", &label, |dst, src| {
-                    algo::color_convert(dst, src, from, to, true, None)
+                    algo::color_convert(
+                        dst,
+                        src,
+                        from,
+                        to,
+                        &algo::OcioOptions::default().with_unpremult(true),
+                        None,
+                    )
                 })?;
             }
             "--ch" => shuffle_channels(&mut stack, value(&mut words, "--ch")?)?,

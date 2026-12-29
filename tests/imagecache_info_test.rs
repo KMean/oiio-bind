@@ -18,7 +18,7 @@ fn info_queries_answer_for_a_plain_file() {
     let cache = ImageCache::new().unwrap();
 
     assert!(cache.exists(&path).unwrap());
-    assert!(!cache.exists(&scratch.file("never-written.exr")).unwrap());
+    assert!(!cache.exists(scratch.file("never-written.exr")).unwrap());
 
     assert_eq!(cache.file_format(&path).unwrap(), "openexr");
     assert_eq!(cache.subimage_count(&path).unwrap(), 1);
@@ -121,7 +121,7 @@ fn thumbnails_round_trip_through_targa() {
     assert!(carrier.has_thumbnail());
     let copy = carrier.thumbnail().unwrap().expect("just attached");
     let mut copied = [0.0_f32; 3];
-    copy.pixel_at_into(4, 4, oiio::Wrap::Default, &mut copied)
+    copy.pixel_at_into(4, 4, oiio::WrapMode::Default, &mut copied)
         .unwrap();
     assert!((copied[0] - 1.0).abs() < 2e-2, "thumbnail red: {copied:?}");
     carrier.clear_thumbnail();
@@ -147,7 +147,7 @@ fn thumbnails_round_trip_through_targa() {
     assert_eq!(stamp_spec.dimensions(), [8, 8, 1]);
     let mut got = [0.0_f32; 3];
     stamp
-        .pixel_at_into(4, 4, oiio::Wrap::Default, &mut got)
+        .pixel_at_into(4, 4, oiio::WrapMode::Default, &mut got)
         .unwrap();
     // Through 3.1.15, OpenImageIO's Targa writer dumped the thumbnail's RGB
     // bytes raw while its reader decoded the stamp as the BGR that the TGA
@@ -180,7 +180,7 @@ fn thumbnails_round_trip_through_targa() {
 
     // ...and is refused with a clear message on write, where OpenImageIO
     // would fail without recording one.
-    let mut exr_out = ImageOutput::create(&scratch.file("refused.exr"), &exr_spec).unwrap();
+    let mut exr_out = ImageOutput::create(scratch.file("refused.exr"), &exr_spec).unwrap();
     let error = exr_out.set_thumbnail(&thumb).unwrap_err();
     assert!(
         error.to_string().contains("does not store thumbnails"),
@@ -195,7 +195,7 @@ fn thumbnails_round_trip_through_targa() {
 fn oversized_and_mismatched_thumbnails_are_refused() {
     let scratch = ScratchDir::new("thumbguard");
     let image_spec = ImageSpec::new(32, 32, 3, PixelFormat::U8).unwrap();
-    let mut output = ImageOutput::create(&scratch.file("guarded.tga"), &image_spec).unwrap();
+    let mut output = ImageOutput::create(scratch.file("guarded.tga"), &image_spec).unwrap();
 
     // Channel mismatch: a 1-channel stamp on a 3-channel image.
     let gray_spec = ImageSpec::new(8, 8, 1, PixelFormat::U8).unwrap();
@@ -245,7 +245,7 @@ fn udim_and_broken_file_queries_answer_honestly() {
     }
     let pattern = scratch.file("t.<UDIM>.exr");
     assert!(cache.is_udim(&pattern).unwrap(), "a real UDIM set is UDIM");
-    assert!(!cache.is_udim(&scratch.file("t.1001.exr")).unwrap());
+    assert!(!cache.is_udim(scratch.file("t.1001.exr")).unwrap());
 
     // Consistent tiles agree, so the aggregate count answers.
     assert_eq!(cache.subimage_count(&pattern).unwrap(), 1);

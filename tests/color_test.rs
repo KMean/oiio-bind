@@ -92,7 +92,15 @@ fn converts_between_srgb_and_linear() {
     let source = filled(&[grey, grey, grey]);
 
     let mut to_linear = ImageBuf::new(&spec()).unwrap();
-    algo::color_convert(&mut to_linear, &source, &srgb, &linear, false, None).unwrap();
+    algo::color_convert(
+        &mut to_linear,
+        &source,
+        &srgb,
+        &linear,
+        &algo::OcioOptions::default().with_unpremult(false),
+        None,
+    )
+    .unwrap();
     let converted = first_pixel(&to_linear);
 
     // sRGB 0.5 is about 0.21 linear. The exact figure depends on the
@@ -110,7 +118,15 @@ fn converts_between_srgb_and_linear() {
 
     // And back again, which should land near where it started.
     let mut back = ImageBuf::new(&spec()).unwrap();
-    algo::color_convert(&mut back, &to_linear, &linear, &srgb, false, None).unwrap();
+    algo::color_convert(
+        &mut back,
+        &to_linear,
+        &linear,
+        &srgb,
+        &algo::OcioOptions::default().with_unpremult(false),
+        None,
+    )
+    .unwrap();
     let returned = first_pixel(&back);
     println!("  and back to {:?}", returned);
     assert!(
@@ -130,7 +146,15 @@ fn converting_to_the_same_space_changes_nothing() {
 
     let source = filled(&[0.25, 0.5, 0.75]);
     let mut result = ImageBuf::new(&spec()).unwrap();
-    algo::color_convert(&mut result, &source, space, space, false, None).unwrap();
+    algo::color_convert(
+        &mut result,
+        &source,
+        space,
+        space,
+        &algo::OcioOptions::default().with_unpremult(false),
+        None,
+    )
+    .unwrap();
 
     let before = first_pixel(&source);
     let after = first_pixel(&result);
@@ -147,7 +171,7 @@ fn rejects_an_unknown_colour_space() {
         &source,
         "definitely-not-a-colour-space",
         "also-not-one",
-        false,
+        &algo::OcioOptions::default().with_unpremult(false),
         None,
     )
     .unwrap_err();
@@ -160,11 +184,25 @@ fn rejects_an_empty_space_name() {
     let mut result = ImageBuf::new(&spec()).unwrap();
 
     assert!(matches!(
-        algo::color_convert(&mut result, &source, "", "linear", false, None),
+        algo::color_convert(
+            &mut result,
+            &source,
+            "",
+            "linear",
+            &algo::OcioOptions::default().with_unpremult(false),
+            None
+        ),
         Err(Error::InvalidArgument { name: "from", .. })
     ));
     assert!(matches!(
-        algo::color_convert(&mut result, &source, "linear", "", false, None),
+        algo::color_convert(
+            &mut result,
+            &source,
+            "linear",
+            "",
+            &algo::OcioOptions::default().with_unpremult(false),
+            None
+        ),
         Err(Error::InvalidArgument { name: "from", .. })
     ));
 }
@@ -223,8 +261,15 @@ fn has_color_space_agrees_with_what_a_conversion_accepts() {
 
     for probe in probes {
         let mut dst = ImageBuf::empty().unwrap();
-        let converts =
-            oiio::algo::color_convert(&mut dst, &source, &probe, &target, false, None).is_ok();
+        let converts = oiio::algo::color_convert(
+            &mut dst,
+            &source,
+            &probe,
+            &target,
+            &algo::OcioOptions::default().with_unpremult(false),
+            None,
+        )
+        .is_ok();
         assert_eq!(
             config.has_color_space(&probe),
             converts,

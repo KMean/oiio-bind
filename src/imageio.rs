@@ -58,7 +58,8 @@ impl ImageInput {
     /// `oiio:RawColor` suppresses colour conversion in formats that would
     /// apply one, and each format documents its own. The hint spec's
     /// dimensions are ignored; only its attributes matter.
-    pub fn from_path_with_config(image_path: &Path, config: &ImageSpec) -> Result<Self> {
+    pub fn from_path_with_config(image_path: impl AsRef<Path>, config: &ImageSpec) -> Result<Self> {
+        let image_path = image_path.as_ref();
         let native = config.to_sys()?;
         let Some(native) = native.as_ref() else {
             return Err(Error::out_of_memory(
@@ -86,7 +87,8 @@ impl ImageInput {
     }
 
     /// Open an image file.
-    pub fn from_path(image_path: &Path) -> Result<Self> {
+    pub fn from_path(image_path: impl AsRef<Path>) -> Result<Self> {
+        let image_path = image_path.as_ref();
         let image_path_str = readable_path(image_path)?;
 
         match sys::imageio::imageinput_open_without_config(image_path_str) {
@@ -289,10 +291,9 @@ impl ImageInput {
     ///
     /// ```no_run
     /// use oiio::ImageInput;
-    /// use std::path::Path;
     ///
     /// # fn main() -> oiio::Result<()> {
-    /// let mut input = ImageInput::from_path(Path::new("image.exr"))?;
+    /// let mut input = ImageInput::from_path("image.exr")?;
     /// let spec = input.image_spec()?;
     ///
     /// // The first three channels of the top 64 scanlines.
@@ -710,7 +711,8 @@ impl ImageInput {
     /// fallback would re-open and close *this* reader, silently
     /// invalidating it, which is why the shim never lets it near the live
     /// one.
-    pub fn is_valid_file(&self, image_path: &Path) -> Result<bool> {
+    pub fn is_valid_file(&self, image_path: impl AsRef<Path>) -> Result<bool> {
+        let image_path = image_path.as_ref();
         let filename = path_to_utf8(image_path)?;
         let _ = sys::imageio::get_error(true);
         let valid = sys::imageio::imageinput_valid_file(self.inner(), filename);
@@ -752,13 +754,12 @@ impl ImageInput {
 ///
 /// ```no_run
 /// use oiio::{f16, ImageOutput, ImageSpec, PixelFormat};
-/// use std::path::Path;
 ///
 /// # fn main() -> oiio::Result<()> {
 /// let spec = ImageSpec::new(64, 64, 3, PixelFormat::F16)?;
 /// let pixels = vec![f16::ZERO; spec.element_count()?];
 ///
-/// let mut output = ImageOutput::create(Path::new("out.exr"), &spec)?;
+/// let mut output = ImageOutput::create("out.exr", &spec)?;
 /// output.write_image(&pixels)?;
 /// output.close()?;
 /// # Ok(())
@@ -817,7 +818,8 @@ impl ImageOutput {
     ///
     /// The output plugin is chosen from the file name's extension. The file is
     /// truncated if it already exists.
-    pub fn create(image_path: &Path, spec: &ImageSpec) -> Result<Self> {
+    pub fn create(image_path: impl AsRef<Path>, spec: &ImageSpec) -> Result<Self> {
+        let image_path = image_path.as_ref();
         let mut output = Self::open_plugin(image_path)?;
         let native_spec = spec.to_sys()?;
         Self::open_native(
@@ -840,7 +842,11 @@ impl ImageOutput {
     /// call the writer is positioned on the first subimage; advance with
     /// [`ImageOutput::append_subimage`], passing the same specifications in
     /// the same order.
-    pub fn create_multi_subimage(image_path: &Path, specs: &[ImageSpec]) -> Result<Self> {
+    pub fn create_multi_subimage(
+        image_path: impl AsRef<Path>,
+        specs: &[ImageSpec],
+    ) -> Result<Self> {
+        let image_path = image_path.as_ref();
         let Some(first) = specs.first() else {
             return Err(Error::argument(
                 "specs",
@@ -963,7 +969,8 @@ impl ImageOutput {
     ///
     /// Features are OpenImageIO's own names, such as `"tiles"`,
     /// `"mipmap"`, `"multiimage"`, or `"deepdata"`.
-    pub fn plugin_supports(image_path: &Path, feature: &str) -> Result<bool> {
+    pub fn plugin_supports(image_path: impl AsRef<Path>, feature: &str) -> Result<bool> {
+        let image_path = image_path.as_ref();
         let mut output = Self::open_plugin(image_path)?;
         let supported = output.supports(feature);
         // The writer is new and nothing else was asked of it, so an error on

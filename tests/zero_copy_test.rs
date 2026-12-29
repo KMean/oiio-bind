@@ -51,7 +51,10 @@ fn borrowing_really_is_the_buffers_own_memory() {
     image.get_pixels_into(roi, &mut copied).unwrap();
     assert_eq!(copied[0], 42.0);
     assert_eq!(copied[5], -7.5);
-    assert_eq!(image.channel_at(0, 0, 0, oiio::Wrap::Black).unwrap(), 42.0);
+    assert_eq!(
+        image.channel_at(0, 0, 0, oiio::WrapMode::Black).unwrap(),
+        42.0
+    );
 }
 
 #[test]

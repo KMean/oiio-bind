@@ -12,7 +12,7 @@ use common::{write_image, ScratchDir};
 use oiio::algo::{self, ChannelSource};
 use oiio::{
     make_texture_from_buffer, AttributeValue, DeepImage, ImageBuf, ImageCache, ImageOutput,
-    ImageSpec, PixelFormat, Result, Roi, TextureConfig, TextureMode, Wrap,
+    ImageSpec, PixelFormat, Result, Roi, TextureConfig, TextureMode, WrapMode,
 };
 
 /// Keep the first part of a file, header included.
@@ -111,16 +111,16 @@ fn an_operation_on_a_file_that_is_cut_short_is_an_error() {
             }
         }
         let mut source = ImageBuf::from_path(path).unwrap();
-        assert!(source.write(&scratch.file("copy.exr")).is_err());
+        assert!(source.write(scratch.file("copy.exr")).is_err());
         let mut source = ImageBuf::from_path(path).unwrap();
-        let written = source.write_as(&scratch.file("copy.exr"), Some(PixelFormat::F16));
+        let written = source.write_as(scratch.file("copy.exr"), Some(PixelFormat::F16));
         assert!(written.is_err());
     }
     let source = ImageBuf::from_path(&flat).unwrap();
     let texture = make_texture_from_buffer(
         TextureMode::Texture,
         &source,
-        &scratch.file("flat.tx"),
+        scratch.file("flat.tx"),
         &TextureConfig::default(),
     );
     assert!(texture.is_err());
@@ -276,7 +276,7 @@ fn the_reason_a_file_cannot_be_read_does_not_pile_up() {
     }
     let mut result = ImageBuf::empty().unwrap();
     algo::flatten(&mut result, &image, None).unwrap_err();
-    let error = image.write(&scratch.file("copy.exr")).unwrap_err();
+    let error = image.write(scratch.file("copy.exr")).unwrap_err();
     let error = error.to_string();
     assert_eq!(error.matches("Could not open").count(), 1, "{error}");
 }
@@ -303,7 +303,7 @@ fn a_destination_that_is_replaced_is_not_read() {
             panic!("{name}: {error}");
         }
         assert_eq!(
-            result.channel_at(1, 1, 0, Wrap::Black).unwrap(),
+            result.channel_at(1, 1, 0, WrapMode::Black).unwrap(),
             0.5,
             "{name}"
         );

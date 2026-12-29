@@ -55,7 +55,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut converted = ImageBuf::empty()?;
             // unpremult, because a colour transform is not linear and would
             // otherwise darken the edges of anything partly transparent.
-            algo::color_convert(&mut converted, &fitted, &linear, &display, true, None)?;
+            algo::color_convert(
+                &mut converted,
+                &fitted,
+                &linear,
+                &display,
+                &algo::OcioOptions::default().with_unpremult(true),
+                None,
+            )?;
             converted
         }
         None => {
