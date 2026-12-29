@@ -186,6 +186,8 @@ imagespec_attribute_to_string(const ImageSpec& spec, const rust::Str name);
 rust::Vec<uint8_t>
 imagespec_attribute_bytes(const ImageSpec& spec, const rust::Str name);
 
+OIIO::TypeDesc attribute_type_from_name(const rust::Str type_name);
+
 bool
 attribute_bytes_are_writable(const rust::Str type_name, size_t length);
 

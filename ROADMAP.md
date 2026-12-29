@@ -83,10 +83,12 @@ writing such checks — `openimageio_version()` is
   decode bytes it already holds and encode without touching the filesystem.
 - [x] Writing metadata whose OpenImageIO type this crate does not model
   directly. `AttributeValue::Other` carries the value's original bytes, so a
-  `float2`, a `timecode`, an ICC profile or a chromaticity survives being read
+  `float2`, a `uint16`, an ICC profile or a chromaticity survives being read
   from one image and written to another. Only its printed form rounds; the
   bytes do not. String arrays are carried as strings, since OpenImageIO stores
   those as pointers rather than characters.
+- [x] Typed metadata: matrices, fractions and time codes have a variant of
+  `AttributeValue`, and `numbers` reads the values of every numeric type.
 - [x] Reading deep images. The contiguous pixel API still refuses them, since
   a fixed number of values per pixel cannot describe a list of samples;
   `ImageInput::read_deep_image` returns a `DeepImage` instead.
