@@ -63,8 +63,23 @@ For `oiio` 0.5.0 and `oiio-sys` 0.6.0.
   `ImageBuf::from_path("image.exr")`. A call that converted the string itself,
   with `"image.exr".as_ref()`, no longer compiles, and needs only the string.
 
+### Metadata
+
+- `AttributeValue` has variants for matrices, fractions and time codes:
+  `Matrix33`, `Matrix44`, `Rational` and `TimeCode`, the last two with types of
+  the same name. These attributes were `Other` before, so a match on `Other` no
+  longer sees them.
+- `AttributeValue::numbers` reads the numbers of a value of any type, and
+  `AttributeValue::from_numbers` builds one from the name of its type.
+- `AttributeValue::as_int` accepts every integer type. It gave `None` for the
+  `Orientation` of a JPEG, which is a `uint16`.
+
 ### Fixes
 
+- An image with an attribute of a type such as `point2` or `vector2i` can be
+  written again, and so can a fraction on OpenImageIO 3.1. OpenImageIO prints
+  the names of those types but does not read them, so creating an `ImageBuf` or
+  a file from the specification of some RLA images was an error.
 - `ImageBuf::channel_at`, `pixel_at_into` and the interpolated reads return an
   error for an image of `U64` or `I64`. OpenImageIO does not read single pixels
   of those formats, and the calls returned zeros under an `Ok`.
@@ -95,6 +110,8 @@ For `oiio` 0.5.0 and `oiio-sys` 0.6.0.
 - `imagebufalgo_colorconvert` and the `imagebufalgo_ocio*` functions take a
   pointer to a `ColorConfig`, null for the active one. The first also takes a
   context key and value.
+- `attribute_type_from_name` is new. It gives the type for any name that
+  `typedesc_to_str` can give.
 - The messages the bindings write start with a mark from the new `failure`
   module, from which `oiio` works out the kind of an error.
 

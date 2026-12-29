@@ -212,12 +212,21 @@ Note that the output format has the last word on a texture's data format, and
 takes it silently: a `.tx` is a TIFF, which promotes a request for `half` to
 `float`, and OpenEXR demotes integer formats to `half`.
 
-Metadata is read as `AttributeValue`. Integers, floats, strings and string
-arrays are modelled directly; every other OpenImageIO type — `float2`,
-`timecode`, chromaticities, an ICC profile — is carried as its type name, its
-printed form, and the bytes OpenImageIO stored. Writing uses those bytes, so
-an attribute this crate does not understand still survives being read from one
-image and written to another rather than being silently dropped.
+Metadata is read as `AttributeValue`. Integers, floats, strings, string arrays,
+matrices, fractions and time codes have a variant each. Every other OpenImageIO
+type, such as `float2`, `uint16` or an ICC profile, is carried as its type name,
+its printed form, and the bytes OpenImageIO stored. Writing uses those bytes, so
+such an attribute still survives being read from one image and written to
+another. `AttributeValue::numbers` reads the numbers of any of them:
+
+```rust,no_run
+use oiio::{AttributeValue, ImageInput};
+
+let spec = ImageInput::from_path("shot.exr")?.image_spec()?;
+let time_code = spec.attribute("smpte:TimeCode").and_then(AttributeValue::as_time_code);
+let centre = spec.attribute("screenWindowCenter").and_then(AttributeValue::numbers);
+# Ok::<(), oiio::Error>(())
+```
 
 The `oiio` crate is built using `cargo build`. `oiio-sys` discovers
 OpenImageIO in this order:

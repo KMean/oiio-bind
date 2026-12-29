@@ -57,10 +57,10 @@
 //!
 //! # Metadata
 //!
-//! Attributes arrive as [`AttributeValue`]. Integers, floats and strings are
-//! modelled directly; everything else keeps the bytes OpenImageIO stored, so
-//! an attribute this crate does not understand still survives being read from
-//! one image and written to another.
+//! Attributes arrive as [`AttributeValue`]. Integers, floats, strings,
+//! matrices, fractions and time codes have a variant each. Everything else
+//! keeps the bytes OpenImageIO stored, so it survives being read from one image
+//! and written to another, and [`AttributeValue::numbers`] reads it.
 
 #![warn(missing_docs)]
 
@@ -127,7 +127,7 @@ mod pixel_format;
 mod roi;
 mod texture;
 
-pub use attribute::AttributeValue;
+pub use attribute::{AttributeValue, Rational, TimeCode};
 pub use color::ColorConfig;
 pub use deep::{DeepChannel, DeepImage};
 pub use error::{Error, ErrorKind, Result};

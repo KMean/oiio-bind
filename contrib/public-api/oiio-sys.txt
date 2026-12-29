@@ -616,6 +616,7 @@ pub fn oiio_sys::imageio::attribute_bytes_are_writable(&str, usize) -> bool
 pub fn oiio_sys::imageio::attribute_float(&str, f32) -> bool
 pub fn oiio_sys::imageio::attribute_int(&str, i32) -> bool
 pub fn oiio_sys::imageio::attribute_string(&str, &str) -> bool
+pub fn oiio_sys::imageio::attribute_type_from_name(&str) -> oiio_sys::imageio::TypeDesc
 pub unsafe fn oiio_sys::imageio::convert_image(i32, i32, i32, i32, &[u8], oiio_sys::imageio::TypeDesc, i64, i64, i64, &mut [u8], oiio_sys::imageio::TypeDesc, i64, i64, i64) -> bool
 pub unsafe fn oiio_sys::imageio::convert_pixel_values(oiio_sys::imageio::TypeDesc, &[u8], oiio_sys::imageio::TypeDesc, &mut [u8]) -> bool
 pub unsafe fn oiio_sys::imageio::copy_image(i32, i32, i32, i32, &[u8], i64, i64, i64, i64, &mut [u8], i64, i64, i64) -> bool

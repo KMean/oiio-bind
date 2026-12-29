@@ -133,6 +133,11 @@ mod ffi {
         ) -> String;
         pub fn imagespec_attribute_to_string(spec: &ImageSpec, name: &str) -> String;
         pub fn imagespec_attribute_bytes(spec: &ImageSpec, name: &str) -> Vec<u8>;
+        /// The type of an attribute from the name `typedesc_to_str` gives it.
+        ///
+        /// It knows the names that `typedesc_from_typestring` does not, such as
+        /// `point2` and `vector2i`. Unknown for a name that is no type.
+        pub fn attribute_type_from_name(type_name: &str) -> TypeDesc;
         pub fn attribute_bytes_are_writable(type_name: &str, length: usize) -> bool;
 
         pub fn imagespec_attribute_set_bytes(

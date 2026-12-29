@@ -515,10 +515,61 @@ imagespec_attribute_bytes(const ImageSpec& spec, const rust::Str name)
         });
 }
 
+/// The type a name stands for, for every name TypeDesc::c_str() can give.
+///
+/// TypeDesc::fromstring() does not know all of them. An RLA file has "point2"
+/// attributes, an OpenEXR file can have "vector2i" ones, and 3.1 prints a
+/// fraction as "rational2i": all of them parse to unknown. Those are found by
+/// printing each type and comparing.
+static OIIO::TypeDesc
+type_from_name(const rust::Str type_name)
+{
+    using OIIO::TypeDesc;
+    const std::string name(type_name.data(), type_name.size());
+    const TypeDesc known(name);
+    if (known != OIIO::TypeUnknown)
+        return known;
+
+    const size_t bracket = name.find('[');
+    int count            = 0;
+    if (bracket != std::string::npos) {
+        // Only "[1]" to "[9999999]", with nothing after it.
+        const std::string digits = name.substr(bracket + 1);
+        const size_t length      = digits.find_first_not_of("0123456789");
+        if (length == 0 || length > 7 || digits.substr(length) != "]")
+            return OIIO::TypeUnknown;
+        count = std::stoi(digits);
+        if (count == 0)
+            return OIIO::TypeUnknown;
+    }
+    const std::string element = name.substr(0, bracket);
+
+    for (int base = TypeDesc::UINT8; base <= TypeDesc::DOUBLE; ++base) {
+        for (const TypeDesc::AGGREGATE aggregate :
+             { TypeDesc::VEC2, TypeDesc::VEC3, TypeDesc::VEC4,
+               TypeDesc::MATRIX33, TypeDesc::MATRIX44 }) {
+            for (const TypeDesc::VECSEMANTICS semantics :
+                 { TypeDesc::NOXFORM, TypeDesc::COLOR, TypeDesc::POINT,
+                   TypeDesc::VECTOR, TypeDesc::NORMAL, TypeDesc::RATIONAL,
+                   TypeDesc::BOX }) {
+                TypeDesc type(TypeDesc::BASETYPE(base), aggregate, semantics);
+                if (element != type.c_str())
+                    continue;
+                // A box is an array of its two corners.
+                type.arraylen = semantics == TypeDesc::BOX
+                                    ? 2 * std::max(count, 1)
+                                    : count;
+                return type;
+            }
+        }
+    }
+    return OIIO::TypeUnknown;
+}
+
 static bool
 bytes_fit_type(const rust::Str type_name, size_t length)
 {
-    const OIIO::TypeDesc type(std::string(type_name.data(), type_name.size()));
+    const OIIO::TypeDesc type = type_from_name(type_name);
     if (type == OIIO::TypeUnknown)
         return false;
     // An array whose length is not concrete defeats every check below.
@@ -544,6 +595,15 @@ bytes_fit_type(const rust::Str type_name, size_t length)
     return true;
 }
 
+OIIO::TypeDesc
+attribute_type_from_name(const rust::Str type_name)
+{
+    return detail::guarded<OIIO::TypeDesc>(detail::no_channel,
+                                           "read attribute type", [&] {
+                                               return type_from_name(type_name);
+                                           });
+}
+
 bool
 attribute_bytes_are_writable(const rust::Str type_name, size_t length)
 {
@@ -561,11 +621,8 @@ imagespec_attribute_set_bytes(ImageSpec& spec, const rust::Str name,
     return detail::guarded<bool>(detail::no_channel, "set attribute", [&] {
         if (!bytes_fit_type(type_name, bytes.size()))
             return false;
-        const OIIO::TypeDesc type(
-            std::string(type_name.data(), type_name.size()));
-        if (type == OIIO::TypeUnknown)
-            return false;
-        spec.attribute(to_string_view(name), type, bytes.data());
+        spec.attribute(to_string_view(name), type_from_name(type_name),
+                       bytes.data());
         return true;
     });
 }

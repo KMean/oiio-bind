@@ -477,17 +477,25 @@ pub fn oiio::config::version() -> (u32, u32, u32)
 #[non_exhaustive] pub enum oiio::AttributeValue
 pub oiio::AttributeValue::Float(f32)
 pub oiio::AttributeValue::Int(i32)
+pub oiio::AttributeValue::Matrix33([f32; 9])
+pub oiio::AttributeValue::Matrix44([f32; 16])
 pub oiio::AttributeValue::Other
 pub oiio::AttributeValue::Other::bytes: alloc::vec::Vec<u8>
 pub oiio::AttributeValue::Other::type_name: alloc::string::String
 pub oiio::AttributeValue::Other::value: alloc::string::String
+pub oiio::AttributeValue::Rational(oiio::Rational)
 pub oiio::AttributeValue::String(alloc::string::String)
 pub oiio::AttributeValue::Strings(alloc::vec::Vec<alloc::string::String>)
+pub oiio::AttributeValue::TimeCode(oiio::TimeCode)
 impl oiio::AttributeValue
 pub fn oiio::AttributeValue::as_float(&self) -> core::option::Option<f32>
 pub fn oiio::AttributeValue::as_int(&self) -> core::option::Option<i32>
+pub fn oiio::AttributeValue::as_rational(&self) -> core::option::Option<oiio::Rational>
 pub fn oiio::AttributeValue::as_str(&self) -> core::option::Option<&str>
+pub fn oiio::AttributeValue::as_time_code(&self) -> core::option::Option<oiio::TimeCode>
+pub fn oiio::AttributeValue::from_numbers(&str, &[f64]) -> oiio::Result<Self>
 pub fn oiio::AttributeValue::is_writable(&self) -> bool
+pub fn oiio::AttributeValue::numbers(&self) -> core::option::Option<alloc::vec::Vec<f64>>
 impl core::clone::Clone for oiio::AttributeValue
 pub fn oiio::AttributeValue::clone(&self) -> oiio::AttributeValue
 impl core::cmp::PartialEq for oiio::AttributeValue
@@ -500,6 +508,10 @@ impl core::convert::From<f32> for oiio::AttributeValue
 pub fn oiio::AttributeValue::from(f32) -> Self
 impl core::convert::From<i32> for oiio::AttributeValue
 pub fn oiio::AttributeValue::from(i32) -> Self
+impl core::convert::From<oiio::Rational> for oiio::AttributeValue
+pub fn oiio::AttributeValue::from(oiio::Rational) -> Self
+impl core::convert::From<oiio::TimeCode> for oiio::AttributeValue
+pub fn oiio::AttributeValue::from(oiio::TimeCode) -> Self
 impl core::fmt::Debug for oiio::AttributeValue
 pub fn oiio::AttributeValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for oiio::AttributeValue
@@ -1048,6 +1060,28 @@ impl core::ops::drop::Drop for oiio::Perthread<'_>
 pub fn oiio::Perthread<'_>::drop(&mut self)
 impl<'cache> !core::marker::Send for oiio::Perthread<'cache>
 impl<'cache> !core::marker::Sync for oiio::Perthread<'cache>
+pub struct oiio::Rational
+pub oiio::Rational::denominator: i32
+pub oiio::Rational::numerator: i32
+impl oiio::Rational
+pub const fn oiio::Rational::new(i32, i32) -> Self
+pub fn oiio::Rational::to_f64(self) -> core::option::Option<f64>
+impl core::clone::Clone for oiio::Rational
+pub fn oiio::Rational::clone(&self) -> oiio::Rational
+impl core::cmp::Eq for oiio::Rational
+impl core::cmp::PartialEq for oiio::Rational
+pub fn oiio::Rational::eq(&self, &oiio::Rational) -> bool
+impl core::convert::From<oiio::Rational> for oiio::AttributeValue
+pub fn oiio::AttributeValue::from(oiio::Rational) -> Self
+impl core::fmt::Debug for oiio::Rational
+pub fn oiio::Rational::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::Rational
+pub fn oiio::Rational::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for oiio::Rational
+pub fn oiio::Rational::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for oiio::Rational
+impl core::marker::Send for oiio::Rational
+impl core::marker::Sync for oiio::Rational
 pub struct oiio::Roi
 impl oiio::Roi
 pub fn oiio::Roi::channel_count(&self) -> u32
@@ -1193,6 +1227,35 @@ impl core::ops::drop::Drop for oiio::TileGuard<'_>
 pub fn oiio::TileGuard<'_>::drop(&mut self)
 impl<'cache> !core::marker::Send for oiio::TileGuard<'cache>
 impl<'cache> !core::marker::Sync for oiio::TileGuard<'cache>
+pub struct oiio::TimeCode
+impl oiio::TimeCode
+pub const fn oiio::TimeCode::drop_frame(self) -> bool
+pub const fn oiio::TimeCode::frame(self) -> u32
+pub const fn oiio::TimeCode::from_packed(u32, u32) -> Self
+pub const fn oiio::TimeCode::hours(self) -> u32
+pub const fn oiio::TimeCode::minutes(self) -> u32
+pub fn oiio::TimeCode::new(u32, u32, u32, u32) -> oiio::Result<Self>
+pub const fn oiio::TimeCode::packed(self) -> [u32; 2]
+pub const fn oiio::TimeCode::seconds(self) -> u32
+pub const fn oiio::TimeCode::user_data(self) -> u32
+pub const fn oiio::TimeCode::with_drop_frame(self, bool) -> Self
+pub const fn oiio::TimeCode::with_user_data(self, u32) -> Self
+impl core::clone::Clone for oiio::TimeCode
+pub fn oiio::TimeCode::clone(&self) -> oiio::TimeCode
+impl core::cmp::Eq for oiio::TimeCode
+impl core::cmp::PartialEq for oiio::TimeCode
+pub fn oiio::TimeCode::eq(&self, &oiio::TimeCode) -> bool
+impl core::convert::From<oiio::TimeCode> for oiio::AttributeValue
+pub fn oiio::AttributeValue::from(oiio::TimeCode) -> Self
+impl core::fmt::Debug for oiio::TimeCode
+pub fn oiio::TimeCode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for oiio::TimeCode
+pub fn oiio::TimeCode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for oiio::TimeCode
+pub fn oiio::TimeCode::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for oiio::TimeCode
+impl core::marker::Send for oiio::TimeCode
+impl core::marker::Sync for oiio::TimeCode
 #[non_exhaustive] pub struct oiio::UdimInventory
 pub oiio::UdimInventory::tiles: alloc::vec::Vec<core::option::Option<std::path::PathBuf>>
 pub oiio::UdimInventory::u_tiles: u32
