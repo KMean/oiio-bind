@@ -437,7 +437,9 @@ fn circular_shift_wraps_and_requires_an_empty_destination() {
             let sx = (x - 1).rem_euclid(4);
             let sy = (y - 2).rem_euclid(4);
             assert_eq!(
-                shifted.channel_at(x, y, 0, oiio::Wrap::Default).unwrap(),
+                shifted
+                    .channel_at(x, y, 0, oiio::WrapMode::Default)
+                    .unwrap(),
                 (sx + 4 * sy) as f32,
                 "({x}, {y})"
             );
@@ -451,7 +453,7 @@ fn circular_shift_wraps_and_requires_an_empty_destination() {
     for y in 0..4 {
         for x in 0..4 {
             assert_eq!(
-                back.channel_at(x, y, 0, oiio::Wrap::Default).unwrap(),
+                back.channel_at(x, y, 0, oiio::WrapMode::Default).unwrap(),
                 (x + 4 * y) as f32
             );
         }

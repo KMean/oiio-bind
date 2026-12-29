@@ -13,7 +13,7 @@
 use std::process::Command;
 
 use oiio::algo::{self, FitMode, WarpOptions};
-use oiio::{Error, ImageBuf, ImageSpec, PixelFormat, Wrap};
+use oiio::{Error, ImageBuf, ImageSpec, PixelFormat, WrapMode};
 use oiio_sys::imagebuf::{self as sysbuf, InitializePixels};
 use oiio_sys::imagebufalgo as sysalgo;
 use oiio_sys::imageio as sysio;
@@ -284,7 +284,7 @@ fn ordinary_filter_widths_still_run() {
         let mut dst = flat(to, height, 1);
         algo::resize(&mut dst, &source, Some("lanczos3"), None, None)
             .unwrap_or_else(|error| panic!("resize {width}x{height}: {error}"));
-        let value = dst.channel_at(0, 0, 0, Wrap::Black).unwrap();
+        let value = dst.channel_at(0, 0, 0, WrapMode::Black).unwrap();
         assert!((value - 0.5).abs() < 1.0e-4, "{width}x{height}: {value}");
     }
 }

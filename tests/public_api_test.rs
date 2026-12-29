@@ -123,7 +123,7 @@ fn a_dependent_can_use_the_whole_surface() -> Result<()> {
         &WarpOptions::default()
             .with_filter(Some("box"))
             .with_filter_width(Some(1.0))
-            .with_wrap(Some("clamp"))
+            .with_wrap(oiio::WrapMode::Clamp)
             .with_edge_clamp(true),
         None,
     )?;

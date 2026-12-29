@@ -82,7 +82,7 @@ fn a_missing_file_is_not_found_whoever_reads_it() {
 #[test]
 fn a_udim_pattern_is_not_reported_as_a_missing_file() {
     let scratch = ScratchDir::new("kindudim");
-    let error = ImageInput::from_path(&scratch.file("tile.<UDIM>.exr"))
+    let error = ImageInput::from_path(scratch.file("tile.<UDIM>.exr"))
         .map(drop)
         .unwrap_err();
     assert_eq!(error.kind(), ErrorKind::Other, "{error:?}");

@@ -55,7 +55,8 @@ impl ImageCache {
     }
 
     /// Return the native base-level image specification.
-    pub fn image_spec(&self, image_path: &Path) -> Result<ImageSpec> {
+    pub fn image_spec(&self, image_path: impl AsRef<Path>) -> Result<ImageSpec> {
+        let image_path = image_path.as_ref();
         let filename = readable_path(image_path)?;
         let mut error = String::new();
         let spec = self.with_cache(|cache| {
@@ -79,10 +80,11 @@ impl ImageCache {
     /// [`ImageInput::image_spec_at`](crate::ImageInput::image_spec_at).
     pub fn image_spec_at(
         &self,
-        image_path: &Path,
+        image_path: impl AsRef<Path>,
         subimage: u32,
         mip_level: u32,
     ) -> Result<ImageSpec> {
+        let image_path = image_path.as_ref();
         let filename = readable_path(image_path)?;
         let requested = (subimage, mip_level);
         let subimage = level_index(subimage)?;
@@ -131,10 +133,11 @@ impl ImageCache {
     /// Read a pixel region from the base image into a contiguous buffer.
     pub fn get_pixels_into<T: Pixel>(
         &self,
-        image_path: &Path,
+        image_path: impl AsRef<Path>,
         roi: Roi,
         pixels: &mut [T],
     ) -> Result<()> {
+        let image_path = image_path.as_ref();
         self.get_pixels_into_at(image_path, 0, 0, roi, pixels)
     }
 
@@ -146,12 +149,13 @@ impl ImageCache {
     /// The levels [`ImageCache::image_spec_at`] refuses are refused here too.
     pub fn get_pixels_into_at<T: Pixel>(
         &self,
-        image_path: &Path,
+        image_path: impl AsRef<Path>,
         subimage: u32,
         mip_level: u32,
         roi: Roi,
         pixels: &mut [T],
     ) -> Result<()> {
+        let image_path = image_path.as_ref();
         let filename = readable_path(image_path)?;
         let subimage_index = level_index(subimage)?;
         let mip_level_index = level_index(mip_level)?;
@@ -191,7 +195,8 @@ impl ImageCache {
     ///
     /// The handle borrows this cache. Reads through it skip the file-name
     /// lookup, which is worth doing when one image is read many times.
-    pub fn handle(&self, image_path: &Path) -> Result<ImageHandle<'_>> {
+    pub fn handle(&self, image_path: impl AsRef<Path>) -> Result<ImageHandle<'_>> {
+        let image_path = image_path.as_ref();
         let filename = readable_path(image_path)?;
         let (inner, error) = self.with_cache(|mut cache| {
             // Drained first, for a message about this call.
@@ -274,12 +279,13 @@ impl ImageCache {
     /// image does not have.
     pub fn tile(
         &self,
-        image_path: &Path,
+        image_path: impl AsRef<Path>,
         subimage: u32,
         mip_level: u32,
         origin: [i32; 3],
         channels: std::ops::Range<u32>,
     ) -> Result<TileGuard<'_>> {
+        let image_path = image_path.as_ref();
         let filename = readable_path(image_path)?;
         let subimage_index = level_index(subimage)?;
         let mip_level_index = level_index(mip_level)?;
@@ -411,7 +417,8 @@ impl ImageCache {
     /// thread-safe, and because it tears down state that a live [`TileGuard`],
     /// [`ImageHandle`] or [`Perthread`] still points into. The exclusive borrow
     /// makes both into compile errors rather than reads of freed memory.
-    pub fn invalidate(&mut self, image_path: &Path, force: bool) -> Result<()> {
+    pub fn invalidate(&mut self, image_path: impl AsRef<Path>, force: bool) -> Result<()> {
+        let image_path = image_path.as_ref();
         let filename = path_to_utf8(image_path)?;
         // Invalidating records no error of its own, so one that is there after
         // it is the exception that stopped it.
@@ -491,7 +498,8 @@ impl ImageCache {
     /// the null reader would parse with a blank query value, such as
     /// `x.null?note= `, which OpenImageIO 3.2 cannot read without ending
     /// the process; that is an error on every query.
-    pub fn exists(&self, image_path: &Path) -> Result<bool> {
+    pub fn exists(&self, image_path: impl AsRef<Path>) -> Result<bool> {
+        let image_path = image_path.as_ref();
         Ok(self
             .info_int(image_path, 0, 0, "exists", "exists")?
             .unwrap_or(0)
@@ -507,7 +515,8 @@ impl ImageCache {
     /// real UDIM set. A pattern whose tile set is empty on disk is an
     /// error rather than `false`: OpenImageIO treats it as an unreadable
     /// file.
-    pub fn is_udim(&self, image_path: &Path) -> Result<bool> {
+    pub fn is_udim(&self, image_path: impl AsRef<Path>) -> Result<bool> {
+        let image_path = image_path.as_ref();
         Ok(self
             .info_int(image_path, 0, 0, "UDIM", "is_udim")?
             .unwrap_or(0)
@@ -520,7 +529,8 @@ impl ImageCache {
     /// case is a UDIM pattern whose tiles disagree on the count —
     /// OpenImageIO aggregates per-tile answers and declines, without a
     /// message, when they differ.
-    pub fn subimage_count(&self, image_path: &Path) -> Result<u32> {
+    pub fn subimage_count(&self, image_path: impl AsRef<Path>) -> Result<u32> {
+        let image_path = image_path.as_ref();
         const OPERATION: &str = "subimage_count";
         let count = self.info_int(image_path, 0, 0, "subimages", OPERATION)?;
         Self::answered(OPERATION, count)
@@ -529,7 +539,8 @@ impl ImageCache {
     /// Number of mip levels of a subimage; as with
     /// [`ImageCache::subimage_count`], a file that cannot answer is an
     /// error, not a zero.
-    pub fn mip_level_count(&self, image_path: &Path, subimage: u32) -> Result<u32> {
+    pub fn mip_level_count(&self, image_path: impl AsRef<Path>, subimage: u32) -> Result<u32> {
+        let image_path = image_path.as_ref();
         const OPERATION: &str = "mip_level_count";
         let count = self.info_int(image_path, subimage, 0, "miplevels", OPERATION)?;
         Self::answered(OPERATION, count)
@@ -548,7 +559,8 @@ impl ImageCache {
     }
 
     /// The name of the format reading the file, such as `"openexr"`.
-    pub fn file_format(&self, image_path: &Path) -> Result<String> {
+    pub fn file_format(&self, image_path: impl AsRef<Path>) -> Result<String> {
+        let image_path = image_path.as_ref();
         self.info_string(image_path, 0, 0, "fileformat", "file_format")
     }
 
@@ -556,14 +568,16 @@ impl ImageCache {
     /// Texture"`, `"Volume Texture"`, `"Shadow"` or `"Environment"`. Plain
     /// images answer `"Plain Texture"` too; this describes how a texture
     /// system would use the file, not whether `maketx` made it.
-    pub fn texture_type(&self, image_path: &Path) -> Result<String> {
+    pub fn texture_type(&self, image_path: impl AsRef<Path>) -> Result<String> {
+        let image_path = image_path.as_ref();
         self.info_string(image_path, 0, 0, "texturetype", "texture_type")
     }
 
     /// The texture format, a finer-grained sibling of
     /// [`ImageCache::texture_type`] that distinguishes, for example,
     /// `"CubeFace Environment"` from `"LatLong Environment"`.
-    pub fn texture_format(&self, image_path: &Path) -> Result<String> {
+    pub fn texture_format(&self, image_path: impl AsRef<Path>) -> Result<String> {
+        let image_path = image_path.as_ref();
         self.info_string(image_path, 0, 0, "textureformat", "texture_format")
     }
 
@@ -574,7 +588,12 @@ impl ImageCache {
     /// writes even without a mip pyramid), or — when the attribute is
     /// absent — sampling a 1×1 coarsest mip level. A plain image with
     /// neither is `None`.
-    pub fn average_color(&self, image_path: &Path, subimage: u32) -> Result<Option<Vec<f32>>> {
+    pub fn average_color(
+        &self,
+        image_path: impl AsRef<Path>,
+        subimage: u32,
+    ) -> Result<Option<Vec<f32>>> {
+        let image_path = image_path.as_ref();
         let spec = self.image_spec_at(image_path, subimage, 0)?;
         self.info_floats(
             image_path,
@@ -587,7 +606,12 @@ impl ImageCache {
 
     /// The average of the alpha channel; `None` when the image has no alpha
     /// channel or no 1×1 mip level to derive it from.
-    pub fn average_alpha(&self, image_path: &Path, subimage: u32) -> Result<Option<f32>> {
+    pub fn average_alpha(
+        &self,
+        image_path: impl AsRef<Path>,
+        subimage: u32,
+    ) -> Result<Option<f32>> {
+        let image_path = image_path.as_ref();
         let alpha = self.info_floats(image_path, subimage, 1, "averagealpha", "average_alpha")?;
         Ok(alpha.map(|values| values[0]))
     }
@@ -599,7 +623,12 @@ impl ImageCache {
     /// starts with "OpenImageIO" or "maketx". [`make_texture`](crate::make_texture)
     /// stamps such a tag unless the configuration sets its own; see
     /// [`TextureConfig::with_attribute`](crate::TextureConfig::with_attribute).
-    pub fn constant_color(&self, image_path: &Path, subimage: u32) -> Result<Option<Vec<f32>>> {
+    pub fn constant_color(
+        &self,
+        image_path: impl AsRef<Path>,
+        subimage: u32,
+    ) -> Result<Option<Vec<f32>>> {
+        let image_path = image_path.as_ref();
         let spec = self.image_spec_at(image_path, subimage, 0)?;
         self.info_floats(
             image_path,
@@ -612,7 +641,12 @@ impl ImageCache {
 
     /// The single alpha value every pixel holds; `None` when the image is not
     /// constant or has no alpha channel.
-    pub fn constant_alpha(&self, image_path: &Path, subimage: u32) -> Result<Option<f32>> {
+    pub fn constant_alpha(
+        &self,
+        image_path: impl AsRef<Path>,
+        subimage: u32,
+    ) -> Result<Option<f32>> {
+        let image_path = image_path.as_ref();
         let alpha = self.info_floats(image_path, subimage, 1, "constantalpha", "constant_alpha")?;
         Ok(alpha.map(|values| values[0]))
     }
@@ -626,7 +660,12 @@ impl ImageCache {
     /// the pattern's cache record broken, poisoning every later query on it.
     /// An unreadable file is an error, not `None` — OpenImageIO reports the
     /// brokenness only on the first touch, so it is asked directly here.
-    pub fn thumbnail(&self, image_path: &Path, subimage: u32) -> Result<Option<ImageBuf>> {
+    pub fn thumbnail(
+        &self,
+        image_path: impl AsRef<Path>,
+        subimage: u32,
+    ) -> Result<Option<ImageBuf>> {
+        let image_path = image_path.as_ref();
         const OPERATION: &str = "thumbnail";
         if self
             .info_int(image_path, 0, 0, "UDIM", OPERATION)?

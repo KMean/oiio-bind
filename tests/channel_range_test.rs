@@ -173,13 +173,28 @@ fn operations() -> Vec<(&'static str, Operation)> {
         operation!("paste", |d, a, _, r| algo::paste(d, [0, 0, 0], 0, a, r)),
         operation!("paste_ch1", |d, a, _, r| algo::paste(d, [0, 0, 0], 1, a, r)),
         operation!("color_convert", |d, a, _, r| algo::color_convert(
-            d, a, "linear", "sRGB", false, r
+            d,
+            a,
+            "linear",
+            "sRGB",
+            &algo::OcioOptions::default().with_unpremult(false),
+            r
         )),
         operation!("color_convert_same", |d, a, _, r| algo::color_convert(
-            d, a, "linear", "linear", false, r
+            d,
+            a,
+            "linear",
+            "linear",
+            &algo::OcioOptions::default().with_unpremult(false),
+            r
         )),
         operation!("color_convert_unpremult", |d, a, _, r| algo::color_convert(
-            d, a, "linear", "sRGB", true, r
+            d,
+            a,
+            "linear",
+            "sRGB",
+            &algo::OcioOptions::default().with_unpremult(true),
+            r
         )),
         operation!("color_matrix", move |d, a, _, r| {
             algo::color_matrix_transform(d, a, &m4, false, r)

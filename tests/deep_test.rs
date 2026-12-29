@@ -637,7 +637,7 @@ fn deep_streaming_is_refused_out_of_order_or_mis_shaped() {
     let band = DeepImage::new(&band_spec).unwrap();
 
     // Out of order: the second band first.
-    let mut output = oiio::ImageOutput::create(&scratch.file("order.exr"), &spec).unwrap();
+    let mut output = oiio::ImageOutput::create(scratch.file("order.exr"), &spec).unwrap();
     let error = output.write_deep_scanlines(2..4, &band).unwrap_err();
     assert!(
         error.to_string().contains("in order"),
@@ -667,7 +667,7 @@ fn deep_streaming_is_refused_out_of_order_or_mis_shaped() {
     // would misalign OpenEXR's own scanline cursor against the new band's
     // arrays, so the cursor refuses it here.
     let whole = DeepImage::new(&spec).unwrap();
-    let mut output = oiio::ImageOutput::create(&scratch.file("spent.exr"), &spec).unwrap();
+    let mut output = oiio::ImageOutput::create(scratch.file("spent.exr"), &spec).unwrap();
     output.write_deep_image(&whole).unwrap();
     let error = output.write_deep_scanlines(0..2, &band).unwrap_err();
     assert!(
@@ -677,7 +677,7 @@ fn deep_streaming_is_refused_out_of_order_or_mis_shaped() {
 
     // A flat writer takes no deep bands.
     let flat_spec = ImageSpec::new(8, 4, 2, PixelFormat::F32).unwrap();
-    let mut flat = oiio::ImageOutput::create(&scratch.file("flat.exr"), &flat_spec).unwrap();
+    let mut flat = oiio::ImageOutput::create(scratch.file("flat.exr"), &flat_spec).unwrap();
     let error = flat.write_deep_scanlines(0..2, &band).unwrap_err();
     assert!(
         error.to_string().contains("flat pixels"),
@@ -692,7 +692,7 @@ fn deep_streaming_is_refused_out_of_order_or_mis_shaped() {
         .with_tile_size([16, 16, 1])
         .unwrap()
         .as_deep();
-    let mut tiled = oiio::ImageOutput::create(&scratch.file("tiled.exr"), &tiled_spec).unwrap();
+    let mut tiled = oiio::ImageOutput::create(scratch.file("tiled.exr"), &tiled_spec).unwrap();
     let error = tiled.write_deep_scanlines(0..2, &band).unwrap_err();
     assert!(matches!(
         error,

@@ -11,9 +11,8 @@ use oiio_sys as sys;
 ///
 /// ```no_run
 /// use oiio::{ErrorKind, ImageInput};
-/// use std::path::Path;
 ///
-/// match ImageInput::from_path(Path::new("render.exr")) {
+/// match ImageInput::from_path("render.exr") {
 ///     Ok(image) => println!("{:?}", image.image_spec()?.dimensions()),
 ///     Err(error) if error.kind() == ErrorKind::NotFound => {
 ///         println!("not rendered yet");

@@ -177,7 +177,7 @@ fn channels_past_the_fourth_survive_a_space_conversion() {
         &source,
         "Linear Rec.709 (sRGB)",
         "ACEScg",
-        false,
+        &algo::OcioOptions::default().with_unpremult(false),
         None,
     )
     .unwrap();

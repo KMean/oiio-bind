@@ -36,10 +36,70 @@
 //! # }
 //! ```
 
-use crate::{sys, Error, ImageBuf, Result, Roi};
+use std::cell::Cell;
+use std::path::Path;
 
-/// Use every thread OpenImageIO is configured for.
-const ALL_THREADS: i32 = 0;
+use crate::{sys, ColorConfig, Error, ImageBuf, Result, Roi, WrapMode};
+
+thread_local! {
+    /// The count [`with_threads`] asks for on this thread. Zero leaves it to
+    /// OpenImageIO.
+    static THREADS: Cell<i32> = const { Cell::new(0) };
+}
+
+/// The most threads OpenImageIO lets its own `threads` setting ask for.
+pub(crate) const MAX_THREADS: u32 = 512;
+
+/// Run `work` with a thread count for the operations of this module.
+///
+/// It applies to every function of [`algo`](self) that `work` calls on the
+/// current thread, and only to them: another thread keeps its own count, so
+/// jobs that run side by side can each have theirs. The count before it comes
+/// back when `work` returns or panics.
+///
+/// Zero stands for OpenImageIO's own setting, which is also what applies
+/// outside this function. One asks for all the work on the calling thread. A
+/// larger count is approximate, because OpenImageIO cuts the image into about
+/// twice as many pieces and hands them to whichever threads of its pool are
+/// free. Counts above 512 act as 512.
+///
+/// More is not always faster: [`warp`] and [`rotate`] can take longer with
+/// every thread of a large machine than with a few.
+///
+/// An operation that OpenImageIO does not run in parallel ignores the count,
+/// and so does the reading of a file that a buffer has put off until now.
+/// [`fft`] and [`fillholes_pushpull`] use other threads for part of their work
+/// whatever the count, at least on OpenImageIO 3.2.3.0.
+///
+/// ```
+/// use oiio::{algo, ImageBuf, ImageSpec, PixelFormat};
+///
+/// # fn main() -> oiio::Result<()> {
+/// let image = ImageBuf::new(&ImageSpec::new(64, 64, 3, PixelFormat::F32)?)?;
+/// let mut brighter = ImageBuf::empty()?;
+/// algo::with_threads(1, || {
+///     algo::add_constant(&mut brighter, &image, &[0.5, 0.5, 0.5], None)
+/// })?;
+/// # Ok(())
+/// # }
+/// ```
+pub fn with_threads<R>(count: u32, work: impl FnOnce() -> R) -> R {
+    struct Restore(i32);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            THREADS.set(self.0);
+        }
+    }
+
+    // At most 512, so the cast keeps the value.
+    let _restore = Restore(THREADS.replace(count.min(MAX_THREADS) as i32));
+    work()
+}
+
+/// The thread count for an operation called now, as OpenImageIO takes it.
+fn threads() -> i32 {
+    THREADS.get()
+}
 
 // SAFETY, for every `unsafe` block in this module.
 //
@@ -107,7 +167,7 @@ fn finish(dst: &mut ImageBuf, operation: &'static str, succeeded: bool) -> Resul
 pub fn zero(dst: &mut ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded =
-        unsafe { sys::imagebufalgo::imagebufalgo_zero(dst.inner_mut(), &roi, ALL_THREADS) };
+        unsafe { sys::imagebufalgo::imagebufalgo_zero(dst.inner_mut(), &roi, threads()) };
     finish(dst, "zero", succeeded)
 }
 
@@ -126,7 +186,7 @@ pub fn fill(dst: &mut ImageBuf, values: &[f32], roi: Option<Roi>) -> Result<()> 
     }
     let roi = region_in(roi, dst)?;
     let succeeded =
-        unsafe { sys::imagebufalgo::imagebufalgo_fill(dst.inner_mut(), values, &roi, ALL_THREADS) };
+        unsafe { sys::imagebufalgo::imagebufalgo_fill(dst.inner_mut(), values, &roi, threads()) };
     finish(dst, "fill", succeeded)
 }
 
@@ -141,7 +201,7 @@ macro_rules! binary_operation {
         ) -> Result<()> {
             let roi = region_in(roi, dst)?;
             let succeeded =
-                unsafe { $images(dst.inner_mut(), a.inner(), b.inner(), &roi, ALL_THREADS) };
+                unsafe { $images(dst.inner_mut(), a.inner(), b.inner(), &roi, threads()) };
             finish(dst, stringify!($name), succeeded)
         }
 
@@ -160,7 +220,7 @@ macro_rules! binary_operation {
             }
             let roi = region_in(roi, dst)?;
             let succeeded =
-                unsafe { $constants(dst.inner_mut(), a.inner(), values, &roi, ALL_THREADS) };
+                unsafe { $constants(dst.inner_mut(), a.inner(), values, &roi, threads()) };
             finish(dst, stringify!($constant_name), succeeded)
         }
     };
@@ -208,13 +268,7 @@ pub fn fill_gradient(
 ) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_fill_vertical(
-            dst.inner_mut(),
-            top,
-            bottom,
-            &roi,
-            ALL_THREADS,
-        )
+        sys::imagebufalgo::imagebufalgo_fill_vertical(dst.inner_mut(), top, bottom, &roi, threads())
     };
     finish(dst, "fill_gradient", succeeded)
 }
@@ -237,7 +291,7 @@ pub fn fill_corners(
             bottom_left,
             bottom_right,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "fill_corners", succeeded)
@@ -272,7 +326,7 @@ pub fn checker(
             offset[1],
             offset[2],
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "checker", succeeded)
@@ -356,7 +410,7 @@ pub fn noise(
             mono,
             seed,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "noise", succeeded)
@@ -375,14 +429,7 @@ pub fn render_point(
 ) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_render_point(
-            dst.inner_mut(),
-            x,
-            y,
-            color,
-            &roi,
-            ALL_THREADS,
-        )
+        sys::imagebufalgo::imagebufalgo_render_point(dst.inner_mut(), x, y, color, &roi, threads())
     };
     finish(dst, "render_point", succeeded)
 }
@@ -415,7 +462,7 @@ pub fn render_line(
             color,
             skip_first_point,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "render_line", succeeded)
@@ -445,7 +492,7 @@ pub fn render_box(
             color,
             fill,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "render_box", succeeded)
@@ -543,7 +590,7 @@ pub fn render_text(
             options.align_y as i32,
             shadow,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "render_text", succeeded)
@@ -609,7 +656,7 @@ fn text_metrics(size: u32, shadow: u32) -> Result<(i32, i32)> {
 pub fn flatten(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_flatten(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_flatten(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "flatten", succeeded)
 }
@@ -636,7 +683,7 @@ pub fn deepen(dst: &mut ImageBuf, src: &ImageBuf, z_value: f32, roi: Option<Roi>
             src.inner(),
             z_value,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "deepen", succeeded)
@@ -676,7 +723,7 @@ pub fn deep_merge(
             b.inner(),
             occlusion_cull,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "deep_merge", succeeded)
@@ -712,7 +759,7 @@ pub fn deep_holdout(
             src.inner(),
             holdout.inner(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "deep_holdout", succeeded)
@@ -794,7 +841,7 @@ pub fn convolve(
             kernel.inner(),
             normalize,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "convolve", succeeded)
@@ -808,7 +855,7 @@ pub fn convolve(
 pub fn laplacian(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_laplacian(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_laplacian(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "laplacian", succeeded)
 }
@@ -848,7 +895,7 @@ pub fn unsharp_mask(
             contrast,
             threshold,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "unsharp_mask", succeeded)
@@ -879,7 +926,7 @@ pub fn median_filter(
             width,
             height,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "median_filter", succeeded)
@@ -905,7 +952,7 @@ pub fn dilate(
             width,
             height,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "dilate", succeeded)
@@ -932,7 +979,7 @@ pub fn erode(
             width,
             height,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "erode", succeeded)
@@ -1010,7 +1057,7 @@ fn checked_filter_width(width: Option<f32>) -> Result<f32> {
 pub fn fft(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_fft(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_fft(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "fft", succeeded)
 }
@@ -1024,7 +1071,7 @@ pub fn fft(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
 pub fn ifft(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_ifft(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_ifft(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "ifft", succeeded)
 }
@@ -1043,7 +1090,7 @@ pub fn polar_to_complex(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) ->
             dst.inner_mut(),
             src.inner(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "polar_to_complex", succeeded)
@@ -1060,13 +1107,13 @@ pub fn complex_to_polar(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) ->
             dst.inner_mut(),
             src.inner(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "complex_to_polar", succeeded)
 }
 
-/// Settings the OpenColorIO operations share.
+/// Settings that [`color_convert`] and the OpenColorIO operations share.
 ///
 /// [`Default`] matches OpenImageIO's own defaults, which means `unpremult` is
 /// **on**: colour is divided by alpha before the transform and multiplied back
@@ -1079,16 +1126,20 @@ pub struct OcioOptions<'a> {
     /// OpenImageIO ignores this when the region covers fewer than four
     /// channels, or when the source is marked as holding unassociated alpha.
     pub unpremult: bool,
-    /// Apply the transform backwards.
+    /// Apply the transform backwards. [`color_convert`] refuses this: swap its
+    /// two colour spaces.
     pub inverse: bool,
     /// An OpenColorIO context key, or several separated by commas.
     ///
     /// Keys and values are matched up pairwise. If the two lists are different
     /// lengths, or only one is given, OpenImageIO discards the context without
-    /// saying so.
+    /// saying so. [`ocio_file_transform`] does not use the context.
     pub context_key: &'a str,
     /// The value, or values, for [`context_key`](Self::context_key).
     pub context_value: &'a str,
+    /// The configuration that defines the names. `None` is the active one:
+    /// `$OCIO`, or OpenImageIO's built-in one.
+    pub config: Option<&'a ColorConfig>,
 }
 
 impl Default for OcioOptions<'_> {
@@ -1098,7 +1149,17 @@ impl Default for OcioOptions<'_> {
             inverse: false,
             context_key: "",
             context_value: "",
+            config: None,
         }
+    }
+}
+
+impl OcioOptions<'_> {
+    /// The configuration as the shims take it: null for the active one.
+    fn config_ptr(&self) -> *const sys::color::ColorConfig {
+        self.config.map_or(std::ptr::null(), |config| {
+            std::ptr::from_ref(config.inner())
+        })
     }
 }
 
@@ -1130,7 +1191,7 @@ pub fn color_matrix_transform(
             matrix,
             unpremult,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "color_matrix_transform", succeeded)
@@ -1165,8 +1226,9 @@ pub fn ocio_look(
             options.inverse,
             options.context_key,
             options.context_value,
+            options.config_ptr(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "ocio_look", succeeded)
@@ -1204,8 +1266,9 @@ pub fn ocio_display(
             options.inverse,
             options.context_key,
             options.context_value,
+            options.config_ptr(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "ocio_display", succeeded)
@@ -1222,10 +1285,11 @@ pub fn ocio_display(
 pub fn ocio_file_transform(
     dst: &mut ImageBuf,
     src: &ImageBuf,
-    transform_path: &std::path::Path,
+    transform_path: impl AsRef<Path>,
     options: &OcioOptions<'_>,
     roi: Option<Roi>,
 ) -> Result<()> {
+    let transform_path = transform_path.as_ref();
     let name = crate::path_to_utf8(transform_path)?;
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
@@ -1235,8 +1299,9 @@ pub fn ocio_file_transform(
             name,
             options.unpremult,
             options.inverse,
+            options.config_ptr(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "ocio_file_transform", succeeded)
@@ -1260,8 +1325,9 @@ pub fn ocio_named_transform(
             options.inverse,
             options.context_key,
             options.context_value,
+            options.config_ptr(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "ocio_named_transform", succeeded)
@@ -1305,7 +1371,7 @@ pub struct PixelStats {
 pub fn pixel_stats(src: &ImageBuf, roi: Option<Roi>) -> Result<PixelStats> {
     let roi = region_in(roi, src)?;
     let stats =
-        unsafe { sys::imagebufalgo::imagebufalgo_pixel_stats(src.inner(), &roi, ALL_THREADS) };
+        unsafe { sys::imagebufalgo::imagebufalgo_pixel_stats(src.inner(), &roi, threads()) };
     if !stats.ok {
         return Err(Error::operation("pixel_stats", stats.error));
     }
@@ -1394,7 +1460,7 @@ pub fn histogram(
             range.end,
             ignore_empty,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -1434,7 +1500,7 @@ pub fn constant_color(
             threshold,
             &mut color,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -1471,7 +1537,7 @@ pub fn is_constant_channel(
             value,
             threshold,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -1495,7 +1561,7 @@ pub fn is_monochrome(src: &ImageBuf, threshold: f32, roi: Option<Roi>) -> Result
             src.inner(),
             threshold,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -1521,7 +1587,7 @@ pub fn nonzero_region(src: &ImageBuf, roi: Option<Roi>) -> Result<Option<Roi>> {
     let roi = region_in(roi, src)?;
     let mut message = String::new();
     let found = unsafe {
-        sys::imagebufalgo::imagebufalgo_nonzero_region(src.inner(), &roi, ALL_THREADS, &mut message)
+        sys::imagebufalgo::imagebufalgo_nonzero_region(src.inner(), &roi, threads(), &mut message)
     };
     if !message.is_empty() {
         return Err(Error::operation("nonzero_region", message));
@@ -1552,7 +1618,7 @@ pub fn pixel_hash_sha1(src: &ImageBuf, extra_info: &str, roi: Option<Roi>) -> Re
             src.inner(),
             extra_info,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -1576,7 +1642,7 @@ pub fn pixel_hash_sha1(src: &ImageBuf, extra_info: &str, roi: Option<Roi>) -> Re
 pub fn rotate_90(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> Result<()> {
     let roi = region(src_roi);
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_rotate90(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_rotate90(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "rotate_90", succeeded)
 }
@@ -1585,7 +1651,7 @@ pub fn rotate_90(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> Re
 pub fn rotate_180(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> Result<()> {
     let roi = region(src_roi);
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_rotate180(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_rotate180(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "rotate_180", succeeded)
 }
@@ -1595,7 +1661,7 @@ pub fn rotate_180(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> R
 pub fn rotate_270(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> Result<()> {
     let roi = region(src_roi);
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_rotate270(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_rotate270(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "rotate_270", succeeded)
 }
@@ -1613,7 +1679,7 @@ pub fn rotate_270(dst: &mut ImageBuf, src: &ImageBuf, src_roi: Option<Roi>) -> R
 /// reads.
 pub fn reorient(dst: &mut ImageBuf, src: &ImageBuf) -> Result<()> {
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_reorient(dst.inner_mut(), src.inner(), ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_reorient(dst.inner_mut(), src.inner(), threads())
     };
     finish(dst, "reorient", succeeded)
 }
@@ -1628,12 +1694,11 @@ pub struct WarpOptions<'a> {
     /// The filter's width. `None` or `Some(0.0)` means that filter's own. A
     /// given width must be finite, not negative and at most 65534.
     pub filter_width: Option<f32>,
-    /// What lies outside the source: `"black"`, `"clamp"`, `"periodic"` or
-    /// `"mirror"`. `None` leaves OpenImageIO's default.
+    /// What lies outside the source. [`WrapMode::Default`] is black.
     ///
-    /// [`rotate`] rejects anything but `None` here, because OpenImageIO fixes
-    /// it at black and would ignore the request.
-    pub wrap: Option<&'a str>,
+    /// [`rotate`] rejects anything but [`WrapMode::Default`] here, because
+    /// OpenImageIO fixes it at black and would ignore the request.
+    pub wrap: WrapMode,
     /// Extend the source's edge pixels outward before filtering, so a filter
     /// does not pull darkness in from beyond the data window.
     ///
@@ -1663,7 +1728,7 @@ pub fn rotate(
     options: &WarpOptions<'_>,
     roi: Option<Roi>,
 ) -> Result<()> {
-    if options.wrap.is_some() || options.edge_clamp {
+    if options.wrap != WrapMode::Default || options.edge_clamp {
         return Err(Error::argument(
             "options",
             "rotate always leaves black outside the source; use warp with a \
@@ -1685,7 +1750,7 @@ pub fn rotate(
             filter_width,
             options.recompute_region,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "rotate", succeeded)
@@ -1712,11 +1777,11 @@ pub fn warp(
             matrix,
             options.filter.unwrap_or_default(),
             filter_width,
-            options.wrap.unwrap_or_default(),
+            options.wrap.name(),
             options.edge_clamp,
             options.recompute_region,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "warp", succeeded)
@@ -1761,7 +1826,7 @@ pub fn st_warp(
             flip[0],
             flip[1],
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "st_warp", succeeded)
@@ -1822,7 +1887,7 @@ pub fn mad(
                 b.inner(),
                 c.inner(),
                 &roi,
-                ALL_THREADS,
+                threads(),
             )
         },
         (Operand::Image(b), Operand::Constant(c)) => unsafe {
@@ -1832,7 +1897,7 @@ pub fn mad(
                 b.inner(),
                 c,
                 &roi,
-                ALL_THREADS,
+                threads(),
             )
         },
         (Operand::Constant(b), Operand::Image(c)) => unsafe {
@@ -1842,7 +1907,7 @@ pub fn mad(
                 b,
                 c.inner(),
                 &roi,
-                ALL_THREADS,
+                threads(),
             )
         },
         (Operand::Constant(b), Operand::Constant(c)) => unsafe {
@@ -1852,7 +1917,7 @@ pub fn mad(
                 b,
                 c,
                 &roi,
-                ALL_THREADS,
+                threads(),
             )
         },
     };
@@ -1868,7 +1933,7 @@ pub fn mad(
 pub fn invert(dst: &mut ImageBuf, a: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_invert(dst.inner_mut(), a.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_invert(dst.inner_mut(), a.inner(), &roi, threads())
     };
     finish(dst, "invert", succeeded)
 }
@@ -1882,13 +1947,7 @@ pub fn invert(dst: &mut ImageBuf, a: &ImageBuf, roi: Option<Roi>) -> Result<()> 
 pub fn pow(dst: &mut ImageBuf, a: &ImageBuf, exponents: &[f32], roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_pow(
-            dst.inner_mut(),
-            a.inner(),
-            exponents,
-            &roi,
-            ALL_THREADS,
-        )
+        sys::imagebufalgo::imagebufalgo_pow(dst.inner_mut(), a.inner(), exponents, &roi, threads())
     };
     finish(dst, "pow", succeeded)
 }
@@ -1919,7 +1978,7 @@ pub fn clamp(
             max,
             clamp_alpha_to_unit,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "clamp", succeeded)
@@ -1937,7 +1996,7 @@ pub fn min(dst: &mut ImageBuf, a: &ImageBuf, b: Operand<'_>, roi: Option<Roi>) -
                 a.inner(),
                 b.inner(),
                 &roi,
-                ALL_THREADS,
+                threads(),
             )
         },
         Operand::Constant(values) => unsafe {
@@ -1946,7 +2005,7 @@ pub fn min(dst: &mut ImageBuf, a: &ImageBuf, b: Operand<'_>, roi: Option<Roi>) -
                 a.inner(),
                 values,
                 &roi,
-                ALL_THREADS,
+                threads(),
             )
         },
     };
@@ -1974,7 +2033,7 @@ pub fn max(dst: &mut ImageBuf, a: &ImageBuf, b: Operand<'_>, roi: Option<Roi>) -
                 a.inner(),
                 b.inner(),
                 &roi,
-                ALL_THREADS,
+                threads(),
             )
         },
         Operand::Constant(values) => unsafe {
@@ -1983,7 +2042,7 @@ pub fn max(dst: &mut ImageBuf, a: &ImageBuf, b: Operand<'_>, roi: Option<Roi>) -
                 a.inner(),
                 values,
                 &roi,
-                ALL_THREADS,
+                threads(),
             )
         },
     };
@@ -2040,7 +2099,7 @@ pub fn contrast_remap(
             remap.sigmoid_contrast,
             remap.sigmoid_threshold,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "contrast_remap", succeeded)
@@ -2073,7 +2132,7 @@ pub fn saturate(
             scale,
             first_channel,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "saturate", succeeded)
@@ -2121,7 +2180,7 @@ pub fn paste(
             first_channel,
             src.inner(),
             &src_roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "paste", succeeded)
@@ -2182,7 +2241,7 @@ fn paste_region_fits(position: [i32; 3], src: &ImageBuf, src_roi: Option<&Roi>) 
 pub fn cut(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_cut(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_cut(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "cut", succeeded)
 }
@@ -2190,9 +2249,8 @@ pub fn cut(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
 /// Take the absolute value of every channel.
 pub fn abs(dst: &mut ImageBuf, a: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
-    let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_abs(dst.inner_mut(), a.inner(), &roi, ALL_THREADS)
-    };
+    let succeeded =
+        unsafe { sys::imagebufalgo::imagebufalgo_abs(dst.inner_mut(), a.inner(), &roi, threads()) };
     finish(dst, "abs", succeeded)
 }
 
@@ -2205,7 +2263,7 @@ pub fn absdiff(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf, roi: Option<Roi>)
             a.inner(),
             b.inner(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "absdiff", succeeded)
@@ -2224,13 +2282,7 @@ pub fn copy(
     let roi = region_in(roi, dst)?;
     let convert = convert_to.unwrap_or(crate::PixelFormat::Other).to_sys();
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_copy(
-            dst.inner_mut(),
-            src.inner(),
-            convert,
-            &roi,
-            ALL_THREADS,
-        )
+        sys::imagebufalgo::imagebufalgo_copy(dst.inner_mut(), src.inner(), convert, &roi, threads())
     };
     finish(dst, "copy", succeeded)
 }
@@ -2243,7 +2295,7 @@ pub fn copy(
 pub fn crop(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_crop(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_crop(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "crop", succeeded)
 }
@@ -2252,7 +2304,7 @@ pub fn crop(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> 
 pub fn flip(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_flip(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_flip(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "flip", succeeded)
 }
@@ -2281,7 +2333,7 @@ pub fn circular_shift(
             shift[1],
             shift[2],
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -2296,7 +2348,7 @@ pub fn circular_shift(
 pub fn flop(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_flop(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_flop(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "flop", succeeded)
 }
@@ -2305,7 +2357,7 @@ pub fn flop(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> 
 pub fn transpose(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_transpose(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_transpose(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "transpose", succeeded)
 }
@@ -2377,7 +2429,7 @@ pub fn resize(
             filter_name.unwrap_or(""),
             filter_width,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "resize", succeeded)
@@ -2411,7 +2463,7 @@ pub fn fit(
             mode.name(),
             exact,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "fit", succeeded)
@@ -2434,7 +2486,7 @@ pub fn resample(
             src.inner(),
             interpolate,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "resample", succeeded)
@@ -2446,13 +2498,7 @@ pub fn resample(
 pub fn over(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_over(
-            dst.inner_mut(),
-            a.inner(),
-            b.inner(),
-            &roi,
-            ALL_THREADS,
-        )
+        sys::imagebufalgo::imagebufalgo_over(dst.inner_mut(), a.inner(), b.inner(), &roi, threads())
     };
     finish(dst, "over", succeeded)
 }
@@ -2465,7 +2511,7 @@ pub fn over(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf, roi: Option<Roi>) ->
 pub fn premult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_premult(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_premult(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "premult", succeeded)
 }
@@ -2476,7 +2522,7 @@ pub fn premult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<(
 pub fn unpremult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_unpremult(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_unpremult(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "unpremult", succeeded)
 }
@@ -2490,7 +2536,7 @@ pub fn unpremult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result
 pub fn repremult(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_repremult(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_repremult(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "repremult", succeeded)
 }
@@ -2517,7 +2563,7 @@ pub fn zover(
             b.inner(),
             z_zero_is_infinity,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "zover", succeeded)
@@ -2538,7 +2584,7 @@ pub fn scale(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf, roi: Option<Roi>) -
             a.inner(),
             b.inner(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "scale", succeeded)
@@ -2591,7 +2637,7 @@ pub fn fix_non_finite(
             mode.to_sys(),
             &mut pixels_fixed,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "fix_non_finite", succeeded)?;
@@ -2623,7 +2669,7 @@ pub fn rangecompress(
             src.inner(),
             use_luma,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "rangecompress", succeeded)
@@ -2643,7 +2689,7 @@ pub fn rangeexpand(
             src.inner(),
             use_luma,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "rangeexpand", succeeded)
@@ -2668,7 +2714,7 @@ pub fn channel_sum(
             src.inner(),
             weights,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "channel_sum", succeeded)
@@ -2687,7 +2733,7 @@ pub fn channel_append(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf) -> Result<
             dst.inner_mut(),
             a.inner(),
             b.inner(),
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "channel_append", succeeded)
@@ -2697,7 +2743,7 @@ pub fn channel_append(dst: &mut ImageBuf, a: &ImageBuf, b: &ImageBuf) -> Result<
 pub fn maxchan(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_maxchan(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_maxchan(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "maxchan", succeeded)
 }
@@ -2706,7 +2752,7 @@ pub fn maxchan(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<(
 pub fn minchan(dst: &mut ImageBuf, src: &ImageBuf, roi: Option<Roi>) -> Result<()> {
     let roi = region_in(roi, dst)?;
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_minchan(dst.inner_mut(), src.inner(), &roi, ALL_THREADS)
+        sys::imagebufalgo::imagebufalgo_minchan(dst.inner_mut(), src.inner(), &roi, threads())
     };
     finish(dst, "minchan", succeeded)
 }
@@ -2798,7 +2844,7 @@ pub fn channels(
             &values,
             &names,
             false,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "channels", succeeded)
@@ -2806,12 +2852,13 @@ pub fn channels(
 
 /// Convert between colour spaces.
 ///
-/// The names must be ones the active configuration knows; ask a
-/// [`ColorConfig`](crate::ColorConfig) rather than guessing, since they differ
-/// between configurations. A role such as `"scene_linear"` works wherever a
-/// space name does.
+/// The names must be ones that the configuration in
+/// [`OcioOptions::config`] knows, or the active one when that is `None`. Ask
+/// the [`ColorConfig`] rather than guessing, since they differ between
+/// configurations. A role such as `"scene_linear"` works wherever a space name
+/// does.
 ///
-/// `unpremult` divides out alpha before converting and multiplies it back
+/// [`OcioOptions::unpremult`], which is on by default, divides out alpha before converting and multiplies it back
 /// afterwards, which is what you want for images holding premultiplied
 /// colour: a colour transform is not linear, so applying it to premultiplied
 /// values darkens the edges of anything partly transparent.
@@ -2820,9 +2867,15 @@ pub fn color_convert(
     src: &ImageBuf,
     from_space: &str,
     to_space: &str,
-    unpremult: bool,
+    options: &OcioOptions<'_>,
     roi: Option<Roi>,
 ) -> Result<()> {
+    if options.inverse {
+        return Err(Error::argument(
+            "options",
+            "color_convert has no inverse; swap the two colour spaces",
+        ));
+    }
     if from_space.is_empty() || to_space.is_empty() {
         return Err(Error::argument(
             "from",
@@ -2836,9 +2889,12 @@ pub fn color_convert(
             src.inner(),
             from_space,
             to_space,
-            unpremult,
+            options.unpremult,
+            options.context_key,
+            options.context_value,
+            options.config_ptr(),
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "color_convert", succeeded)
@@ -2960,7 +3016,7 @@ pub fn demosaic(
             algorithm,
             layout,
             white_balance.unwrap_or(&[]),
-            ALL_THREADS,
+            threads(),
             &mut error,
         )
     };
@@ -2998,7 +3054,7 @@ pub fn normalize(
             out_center,
             scale,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -3020,11 +3076,7 @@ pub fn normalize(
 /// silently black result.
 pub fn fillholes_pushpull(dst: &mut ImageBuf, src: &ImageBuf) -> Result<()> {
     let succeeded = unsafe {
-        sys::imagebufalgo::imagebufalgo_fillholes_pushpull(
-            dst.inner_mut(),
-            src.inner(),
-            ALL_THREADS,
-        )
+        sys::imagebufalgo::imagebufalgo_fillholes_pushpull(dst.inner_mut(), src.inner(), threads())
     };
     finish(dst, "fillholes_pushpull", succeeded)
 }
@@ -3056,7 +3108,7 @@ pub fn color_range_check(
             high,
             &mut counts,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -3107,7 +3159,7 @@ pub fn color_map(
             channels,
             knots,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "color_map", succeeded)
@@ -3135,7 +3187,7 @@ pub fn color_map_named(
             source_channel,
             map_name,
             &roi,
-            ALL_THREADS,
+            threads(),
         )
     };
     finish(dst, "color_map_named", succeeded)
@@ -3168,7 +3220,7 @@ pub fn compare_with_relative(
             fail_relative,
             warn_relative,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -3255,7 +3307,7 @@ pub fn compare_yee(
             luminance,
             fov,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -3315,7 +3367,7 @@ pub fn color_count(
             colors,
             eps,
             &roi,
-            ALL_THREADS,
+            threads(),
             &mut message,
         )
     };
@@ -3439,6 +3491,13 @@ impl<'a> OcioOptions<'a> {
         self.context_value = context_value;
         self
     }
+
+    /// The same OCIO options with the configuration changed.
+    #[must_use]
+    pub fn with_config(mut self, config: Option<&'a ColorConfig>) -> Self {
+        self.config = config;
+        self
+    }
 }
 
 impl<'a> WarpOptions<'a> {
@@ -3463,7 +3522,7 @@ impl<'a> WarpOptions<'a> {
 
     /// The same warp options with the wrap mode changed.
     #[must_use]
-    pub fn with_wrap(mut self, wrap: Option<&'a str>) -> Self {
+    pub fn with_wrap(mut self, wrap: WrapMode) -> Self {
         self.wrap = wrap;
         self
     }
@@ -3529,5 +3588,29 @@ impl<'a> ContrastRemap<'a> {
     pub fn with_sigmoid_threshold(mut self, sigmoid_threshold: &'a [f32]) -> Self {
         self.sigmoid_threshold = sigmoid_threshold;
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{threads, with_threads};
+
+    #[test]
+    fn a_thread_count_lasts_as_long_as_its_closure() {
+        assert_eq!(threads(), 0);
+        let seen = with_threads(4, || {
+            let inner = with_threads(1, threads);
+            let elsewhere = std::thread::spawn(threads).join().unwrap();
+            (inner, threads(), with_threads(0, threads), elsewhere)
+        });
+        assert_eq!(seen, (1, 4, 0, 0));
+        assert_eq!(threads(), 0);
+        assert_eq!(with_threads(u32::MAX, threads), 512);
+    }
+
+    #[test]
+    fn a_panic_puts_the_thread_count_back() {
+        std::panic::catch_unwind(|| with_threads(3, || panic!("on purpose"))).unwrap_err();
+        assert_eq!(threads(), 0);
     }
 }

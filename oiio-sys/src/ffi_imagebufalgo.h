@@ -1,12 +1,14 @@
 #pragma once
 
+#include <OpenImageIO/color.h>
 #include <OpenImageIO/imagebuf.h>
 #include <OpenImageIO/imagebufalgo.h>
 #include <OpenImageIO/imageio.h>
-#include <rust/cxx.h>
 #include <cstdint>
+#include <rust/cxx.h>
 
 namespace oiio {
+using ColorConfig = OIIO::ColorConfig;
 using ImageBuf  = OIIO::ImageBuf;
 using ImageSpec = OIIO::ImageSpec;
 using ROI       = OIIO::ROI;
@@ -187,50 +189,53 @@ imagebufalgo_circular_shift(ImageBuf& dst, const ImageBuf& src, int xshift,
 
 // Colour space conversion using the default configuration, which is whatever
 // $OCIO names or OpenImageIO's built-in one.
-bool
-imagebufalgo_colorconvert(ImageBuf& dst, const ImageBuf& src,
-                          const rust::Str fromspace, const rust::Str tospace,
-                          bool unpremult, const ROI& roi, int nthreads);
+bool imagebufalgo_colorconvert(ImageBuf& dst, const ImageBuf& src,
+                               const rust::Str fromspace,
+                               const rust::Str tospace, bool unpremult,
+                               const rust::Str context_key,
+                               const rust::Str context_value,
+                               const ColorConfig* config, const ROI& roi,
+                               int nthreads);
 
 // The remaining colour operations. Every one of them shares OpenImageIO's
 // colorconvert pixel engine, which corrupts channels past the fourth, so each
 // shim repairs those afterwards; see the implementation.
 //
-// None takes a ColorConfig: they always use the default one. Passing nothing
-// is not an option, because ociolook dereferences the configuration before it
-// checks whether one was given.
+// A null configuration means the default one. The shims resolve it themselves,
+// because ociolook dereferences the pointer before it checks it.
 bool
 imagebufalgo_colormatrixtransform(ImageBuf& dst, const ImageBuf& src,
                                   rust::Slice<const float> matrix,
                                   bool unpremult, const ROI& roi, int nthreads);
 
-bool
-imagebufalgo_ociolook(ImageBuf& dst, const ImageBuf& src, const rust::Str looks,
-                      const rust::Str fromspace, const rust::Str tospace,
-                      bool unpremult, bool inverse, const rust::Str context_key,
-                      const rust::Str context_value, const ROI& roi,
-                      int nthreads);
+bool imagebufalgo_ociolook(ImageBuf& dst, const ImageBuf& src,
+                           const rust::Str looks, const rust::Str fromspace,
+                           const rust::Str tospace, bool unpremult,
+                           bool inverse, const rust::Str context_key,
+                           const rust::Str context_value,
+                           const ColorConfig* config, const ROI& roi,
+                           int nthreads);
 
-bool
-imagebufalgo_ociodisplay(ImageBuf& dst, const ImageBuf& src,
-                         const rust::Str display, const rust::Str view,
-                         const rust::Str fromspace, const rust::Str looks,
-                         bool unpremult, bool inverse,
-                         const rust::Str context_key,
-                         const rust::Str context_value, const ROI& roi,
-                         int nthreads);
+bool imagebufalgo_ociodisplay(ImageBuf& dst, const ImageBuf& src,
+                              const rust::Str display, const rust::Str view,
+                              const rust::Str fromspace, const rust::Str looks,
+                              bool unpremult, bool inverse,
+                              const rust::Str context_key,
+                              const rust::Str context_value,
+                              const ColorConfig* config, const ROI& roi,
+                              int nthreads);
 
-bool
-imagebufalgo_ociofiletransform(ImageBuf& dst, const ImageBuf& src,
-                               const rust::Str name, bool unpremult,
-                               bool inverse, const ROI& roi, int nthreads);
+bool imagebufalgo_ociofiletransform(ImageBuf& dst, const ImageBuf& src,
+                                    const rust::Str name, bool unpremult,
+                                    bool inverse, const ColorConfig* config,
+                                    const ROI& roi, int nthreads);
 
-bool
-imagebufalgo_ocionamedtransform(ImageBuf& dst, const ImageBuf& src,
-                                const rust::Str name, bool unpremult,
-                                bool inverse, const rust::Str context_key,
-                                const rust::Str context_value, const ROI& roi,
-                                int nthreads);
+bool imagebufalgo_ocionamedtransform(ImageBuf& dst, const ImageBuf& src,
+                                     const rust::Str name, bool unpremult,
+                                     bool inverse, const rust::Str context_key,
+                                     const rust::Str context_value,
+                                     const ColorConfig* config, const ROI& roi,
+                                     int nthreads);
 
 // Resizing takes its filter through OpenImageIO's keyword arguments; the
 // options list is assembled here rather than exposed across the bridge. An

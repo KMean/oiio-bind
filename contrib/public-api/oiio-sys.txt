@@ -366,7 +366,7 @@ pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_color_count(&oiio_sys::imageb
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_color_map(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, i32, i32, &[f32], &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_color_map_named(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, i32, &str, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_color_range_check(&oiio_sys::imagebufalgo::ImageBuf, &[f32], &[f32], &mut oiio_sys::imagebufalgo::RangeCheckCounts, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
-pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_colorconvert(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_colorconvert(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, bool, &str, &str, *const oiio_sys::imagebufalgo::ColorConfig, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_colormatrixtransform(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_compare(&oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, f32, f32, f32, f32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> oiio_sys::imagebufalgo::CompareSummary
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_compare_yee(&oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, f32, f32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> oiio_sys::imagebufalgo::CompareSummary
@@ -420,10 +420,10 @@ pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_mul_images(core::pin::Pin<&mu
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_noise(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &str, f32, f32, bool, i32, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_nonzero_region(&oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> oiio_sys::imagebufalgo::ROI
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_normalize(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, f32, f32, f32, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> bool
-pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociodisplay(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, &str, &str, bool, bool, &str, &str, &oiio_sys::imagebufalgo::ROI, i32) -> bool
-pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociofiletransform(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, bool, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
-pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociolook(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, &str, bool, bool, &str, &str, &oiio_sys::imagebufalgo::ROI, i32) -> bool
-pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ocionamedtransform(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, bool, bool, &str, &str, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociodisplay(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, &str, &str, bool, bool, &str, &str, *const oiio_sys::imagebufalgo::ColorConfig, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociofiletransform(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, bool, bool, *const oiio_sys::imagebufalgo::ColorConfig, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ociolook(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, &str, &str, bool, bool, &str, &str, *const oiio_sys::imagebufalgo::ColorConfig, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_ocionamedtransform(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &str, bool, bool, &str, &str, *const oiio_sys::imagebufalgo::ColorConfig, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_over(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_paste(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, i32, i32, i32, i32, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_pixel_hash_sha1(&oiio_sys::imagebufalgo::ImageBuf, &str, &oiio_sys::imagebufalgo::ROI, i32, &mut alloc::string::String) -> alloc::string::String
@@ -457,6 +457,7 @@ pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_unsharp_mask(core::pin::Pin<&
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_warp(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &[f32], &str, f32, &str, bool, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_zero(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ROI, i32) -> bool
 pub unsafe fn oiio_sys::imagebufalgo::imagebufalgo_zover(core::pin::Pin<&mut oiio_sys::imagebufalgo::ImageBuf>, &oiio_sys::imagebufalgo::ImageBuf, &oiio_sys::imagebufalgo::ImageBuf, bool, &oiio_sys::imagebufalgo::ROI, i32) -> bool
+pub type oiio_sys::imagebufalgo::ColorConfig = oiio_sys::color::ColorConfig
 pub type oiio_sys::imagebufalgo::ImageBuf = oiio_sys::imagebuf::ImageBuf
 pub type oiio_sys::imagebufalgo::ImageSpec = oiio_sys::imageio::ImageSpec
 pub type oiio_sys::imagebufalgo::ROI = oiio_sys::imageio::ROI

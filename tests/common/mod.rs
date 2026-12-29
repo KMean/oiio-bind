@@ -136,7 +136,7 @@ pub fn escapes_udim_metacharacters() -> bool {
     }
     let textures = TextureSystem::new().expect("the probe's texture system");
     let inventory = textures
-        .inventory_udim(&scratch.file("+probe.<UDIM>.exr"))
+        .inventory_udim(scratch.file("+probe.<UDIM>.exr"))
         .expect("the probe's inventory");
     // Both tiles, not merely a flag: the count is the evidence that the
     // pattern compiled and matched.

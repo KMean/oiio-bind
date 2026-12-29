@@ -14,20 +14,24 @@ use crate::{
     PixelFormat, Result,
 };
 
-/// What happens to texture coordinates outside the unit square.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// What lies outside an image, for a texture lookup, a point read of an
+/// [`ImageBuf`] and [`algo::warp`](crate::algo::warp).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum WrapMode {
-    /// Whatever the file itself asks for.
+    /// For a texture, whatever the file itself asks for. Everywhere else, the
+    /// same as [`Black`](Self::Black).
     #[default]
     Default,
-    /// Black outside the image.
+    /// Zero in every channel.
     Black,
-    /// Repeat the edge pixel.
+    /// The nearest edge pixel.
     Clamp,
-    /// Tile the image.
+    /// The image tiled over the plane. A point read needs a display window
+    /// with positive size, whose dimensions the coordinate is folded by.
     Periodic,
-    /// Tile, mirroring alternate copies.
+    /// Tiled, with alternate copies mirrored. A point read needs a positive
+    /// display window too.
     Mirror,
 }
 
@@ -39,6 +43,18 @@ impl WrapMode {
             Self::Clamp => 2,
             Self::Periodic => 3,
             Self::Mirror => 4,
+        }
+    }
+
+    /// The same mode for an `ImageBuf`. Its iterators look the mode up in a
+    /// table without checking it, so only a named value may reach them.
+    pub(crate) fn to_sys(self) -> sys::imagebuf::WrapMode {
+        match self {
+            Self::Default => sys::imagebuf::WrapMode::WrapDefault,
+            Self::Black => sys::imagebuf::WrapMode::WrapBlack,
+            Self::Clamp => sys::imagebuf::WrapMode::WrapClamp,
+            Self::Periodic => sys::imagebuf::WrapMode::WrapPeriodic,
+            Self::Mirror => sys::imagebuf::WrapMode::WrapMirror,
         }
     }
 }
@@ -136,7 +152,6 @@ impl TextureMode {
 ///
 /// ```no_run
 /// use oiio::{make_texture, PixelFormat, TextureConfig, TextureMode, WrapMode};
-/// use std::path::Path;
 ///
 /// # fn main() -> oiio::Result<()> {
 /// let config = TextureConfig::new()
@@ -146,8 +161,8 @@ impl TextureMode {
 ///
 /// make_texture(
 ///     TextureMode::Texture,
-///     Path::new("source.exr"),
-///     Path::new("texture.tx"),
+///     "source.exr",
+///     "texture.tx",
 ///     &config,
 /// )?;
 /// # Ok(())
@@ -261,10 +276,29 @@ impl TextureConfig {
     ///
     /// The names are the ones the active OpenColorIO configuration defines;
     /// [`ColorConfig`](crate::ColorConfig) reports them.
+    /// [`with_color_config`](Self::with_color_config) chooses another one.
     #[must_use]
     pub fn with_color_conversion(self, from_space: &str, to_space: &str) -> Self {
         self.with_attribute("maketx:incolorspace", from_space)
             .with_attribute("maketx:outcolorspace", to_space)
+    }
+
+    /// The OpenColorIO configuration for
+    /// [`with_color_conversion`](Self::with_color_conversion): the path of a
+    /// file, or a name that OpenColorIO knows, such as `"ocio://default"`.
+    /// Unset, it is the active one.
+    #[must_use]
+    pub fn with_color_config(self, config: &str) -> Self {
+        self.with_attribute("maketx:colorconfig", config)
+    }
+
+    /// How many threads to build the texture with, with the meaning that
+    /// [`algo::with_threads`](crate::algo::with_threads) gives the count.
+    /// Default: zero, which leaves it to OpenImageIO.
+    #[must_use]
+    pub fn with_threads(self, count: u32) -> Self {
+        // At most 512, so the cast keeps the value.
+        self.with_attribute("maketx:threads", count.min(crate::algo::MAX_THREADS) as i32)
     }
 
     /// How many channels the texture should have, padding with zeroes or
@@ -434,10 +468,12 @@ impl TextureConfig {
 // reference that cannot be null; there is no region involved.
 pub fn make_texture(
     mode: TextureMode,
-    input_path: &Path,
-    output_path: &Path,
+    input_path: impl AsRef<Path>,
+    output_path: impl AsRef<Path>,
     config: &TextureConfig,
 ) -> Result<()> {
+    let input_path = input_path.as_ref();
+    let output_path = output_path.as_ref();
     let input = readable_path(input_path)?;
     let output = path_to_utf8(output_path)?;
     let config = config.to_sys()?;
@@ -472,9 +508,10 @@ pub fn make_texture(
 pub fn make_texture_from_buffer(
     mode: TextureMode,
     source: &ImageBuf,
-    output_path: &Path,
+    output_path: impl AsRef<Path>,
     config: &TextureConfig,
 ) -> Result<()> {
+    let output_path = output_path.as_ref();
     let output = path_to_utf8(output_path)?;
     let config = config.to_sys()?;
     let Some(config) = config.as_ref() else {
@@ -883,7 +920,6 @@ impl Derivatives {
 ///
 /// ```no_run
 /// use oiio::{Derivatives, TextureOptions, TextureSystem};
-/// use std::path::Path;
 ///
 /// # fn main() -> oiio::Result<()> {
 /// let textures = TextureSystem::new()?;
@@ -893,7 +929,7 @@ impl Derivatives {
 /// // pixel, which is what selects a mip level and a filter width.
 /// let mut rgb = [0.0_f32; 3];
 /// textures.texture(
-///     Path::new("texture.tx"),
+///     "texture.tx",
 ///     &options,
 ///     0.5, 0.5,
 ///     Derivatives::uniform(1.0 / 512.0),
@@ -961,13 +997,14 @@ impl TextureSystem {
     /// cannot, because OpenImageIO chooses the level inside it.
     pub fn texture(
         &self,
-        texture_path: &Path,
+        texture_path: impl AsRef<Path>,
         options: &TextureOptions,
         s: f32,
         t: f32,
         derivatives: Derivatives,
         result: &mut [f32],
     ) -> Result<()> {
+        let texture_path = texture_path.as_ref();
         if result.is_empty() {
             return Err(Error::argument(
                 "result",
@@ -1022,13 +1059,14 @@ impl TextureSystem {
     /// missing file.
     pub fn environment(
         &self,
-        texture_path: &Path,
+        texture_path: impl AsRef<Path>,
         options: &TextureOptions,
         direction: [f32; 3],
         d_dx: [f32; 3],
         d_dy: [f32; 3],
         result: &mut [f32],
     ) -> Result<()> {
+        let texture_path = texture_path.as_ref();
         if result.is_empty() {
             return Err(Error::argument(
                 "result",
@@ -1083,7 +1121,8 @@ impl TextureSystem {
     /// lookups do. A file that becomes unreadable *after* the handle was
     /// made behaves like any lost texture — lookups error, or fill with
     /// [`TextureOptions::missing_color`] when one is set.
-    pub fn handle(&self, texture_path: &Path) -> Result<TextureHandle<'_>> {
+    pub fn handle(&self, texture_path: impl AsRef<Path>) -> Result<TextureHandle<'_>> {
+        let texture_path = texture_path.as_ref();
         let filename = readable_path(texture_path)?;
         let (inner, error) = self.with_system(|mut system| {
             // Drained first, as in answered.
@@ -1126,7 +1165,8 @@ impl TextureSystem {
 
     /// Whether the name is a UDIM pattern, such as `tex.<UDIM>.exr` or the
     /// `%(UDIM)d`, `<u>`/`<v>`/`<U>`/`<V>` and `_u##v##` spellings.
-    pub fn is_udim(&self, texture_path: &Path) -> Result<bool> {
+    pub fn is_udim(&self, texture_path: impl AsRef<Path>) -> Result<bool> {
+        let texture_path = texture_path.as_ref();
         let filename = path_to_utf8(texture_path)?;
         self.answered("is_udim", |system| {
             sys::texture::texturesystem_is_udim(system, filename)
@@ -1139,7 +1179,13 @@ impl TextureSystem {
     /// row, as UDIM numbering does, except that OpenImageIO clamps negative
     /// coordinates to column and row zero — `s = -1.5` answers the 1001
     /// column's tile, not `None`.
-    pub fn resolve_udim(&self, pattern: &Path, s: f32, t: f32) -> Result<Option<PathBuf>> {
+    pub fn resolve_udim(
+        &self,
+        pattern: impl AsRef<Path>,
+        s: f32,
+        t: f32,
+    ) -> Result<Option<PathBuf>> {
+        let pattern = pattern.as_ref();
         let filename = path_to_utf8(pattern)?;
         let resolved = self.answered("resolve_udim", |system| {
             sys::texture::texturesystem_resolve_udim(system, filename, s, t)
@@ -1148,7 +1194,8 @@ impl TextureSystem {
     }
 
     /// Every concrete file of a UDIM set, with `None` for unpopulated tiles.
-    pub fn inventory_udim(&self, pattern: &Path) -> Result<UdimInventory> {
+    pub fn inventory_udim(&self, pattern: impl AsRef<Path>) -> Result<UdimInventory> {
+        let pattern = pattern.as_ref();
         let filename = path_to_utf8(pattern)?;
         let mut filenames = Vec::new();
         let mut u_tiles = 0_i32;
@@ -1187,7 +1234,8 @@ impl TextureSystem {
     }
 
     /// The texture's resolution, as the texture system sees it.
-    pub fn resolution(&self, texture_path: &Path) -> Result<[u32; 2]> {
+    pub fn resolution(&self, texture_path: impl AsRef<Path>) -> Result<[u32; 2]> {
+        let texture_path = texture_path.as_ref();
         let filename = readable_path(texture_path)?;
         let mut resolution = [0_i32; 2];
         let succeeded = self.with_system(|system| {
@@ -1243,7 +1291,8 @@ impl TextureSystem {
     /// Forget one texture, so the next lookup re-reads it.
     /// Exclusive because invalidation frees state a concurrent lookup is
     /// holding references into; see the `Sync` justification on this type.
-    pub fn invalidate(&mut self, texture_path: &Path, force: bool) -> Result<()> {
+    pub fn invalidate(&mut self, texture_path: impl AsRef<Path>, force: bool) -> Result<()> {
+        let texture_path = texture_path.as_ref();
         let filename = path_to_utf8(texture_path)?;
         self.answered("invalidate", |system| {
             sys::texture::texturesystem_invalidate(system, filename, force);

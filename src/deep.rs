@@ -33,10 +33,9 @@ impl DeepChannel {
 ///
 /// ```no_run
 /// use oiio::ImageInput;
-/// use std::path::Path;
 ///
 /// # fn main() -> oiio::Result<()> {
-/// let mut input = ImageInput::from_path(Path::new("deep.exr"))?;
+/// let mut input = ImageInput::from_path("deep.exr")?;
 /// let deep = input.read_deep_image()?;
 ///
 /// let depth = deep.z_channel().expect("a deep image usually has Z");
@@ -85,7 +84,6 @@ impl DeepImage {
     ///
     /// ```no_run
     /// use oiio::{DeepImage, ImageOutput, ImageSpec, PixelFormat};
-    /// use std::path::Path;
     ///
     /// # fn main() -> oiio::Result<()> {
     /// let spec = ImageSpec::new(64, 64, 5, PixelFormat::F32)?
@@ -97,7 +95,7 @@ impl DeepImage {
     /// deep.set_sample_count(0, 0, 1)?;
     /// deep.set_value(0, 0, 4, 0, 10.0)?;
     ///
-    /// let mut output = ImageOutput::create(Path::new("deep.exr"), &spec)?;
+    /// let mut output = ImageOutput::create("deep.exr", &spec)?;
     /// output.write_deep_image(&deep)?;
     /// output.close()?;
     /// # Ok(())

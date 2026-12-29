@@ -53,7 +53,7 @@ fn mixed_channel_formats_round_trip_through_an_exr() -> Result<()> {
             PixelFormat::Other,
             PixelFormat::F16,
         ]))?;
-    assert!(ImageOutput::create(&scratch.file("bad.exr"), &unwritable).is_err());
+    assert!(ImageOutput::create(scratch.file("bad.exr"), &unwritable).is_err());
 
     // with_format clears the per-channel list, as OpenImageIO's own
     // set_format does, so the two can never silently disagree.
@@ -87,12 +87,12 @@ fn copy_image_from_transcodes_losslessly_and_guards_state() -> Result<()> {
     // Mismatched dimensions are refused with OpenImageIO's own clear error.
     let mut input = ImageInput::from_path(&source)?;
     let wrong = ImageSpec::new(4, 4, 3, PixelFormat::F16)?;
-    let mut output = ImageOutput::create(&scratch.file("wrong.exr"), &wrong)?;
+    let mut output = ImageOutput::create(scratch.file("wrong.exr"), &wrong)?;
     assert!(output.copy_image_from(&mut input).is_err());
 
     // A partially written subimage cannot take the copy.
     let mut input = ImageInput::from_path(&source)?;
-    let mut output = ImageOutput::create(&scratch.file("touched.exr"), &spec)?;
+    let mut output = ImageOutput::create(scratch.file("touched.exr"), &spec)?;
     output.write_scanlines(0..1, &f16_ramp(9 * 3))?;
     let error = output.copy_image_from(&mut input).unwrap_err();
     assert!(error.to_string().contains("already written"), "{error}");
@@ -707,7 +707,7 @@ fn the_reported_spec_is_the_one_the_file_was_opened_with() {
         .with_origin([12, -7, 0])
         .with_full_window([0, 0, 0], [32, 32, 1])
         .unwrap();
-    let exr = ImageOutput::create(&scratch.file("kept.exr"), &spec).unwrap();
+    let exr = ImageOutput::create(scratch.file("kept.exr"), &spec).unwrap();
     assert!(exr.supports("origin"));
     assert_eq!(exr.spec().origin(), [12, -7, 0]);
 
@@ -715,7 +715,7 @@ fn the_reported_spec_is_the_one_the_file_was_opened_with() {
     let png_spec = ImageSpec::new(6, 4, 3, PixelFormat::U8)
         .unwrap()
         .with_origin([12, 7, 0]);
-    let png = ImageOutput::create(&scratch.file("dropped.png"), &png_spec).unwrap();
+    let png = ImageOutput::create(scratch.file("dropped.png"), &png_spec).unwrap();
     assert!(!png.supports("origin"));
     assert_eq!(
         png.spec().origin(),
@@ -817,7 +817,7 @@ fn is_valid_file_leaves_the_reader_usable() -> Result<()> {
     // Targa has no valid_file override, so this used to close the reader.
     let mut input = ImageInput::from_path(&a)?;
     assert!(input.is_valid_file(&b)?);
-    assert!(!input.is_valid_file(&scratch.file("missing.tga"))?);
+    assert!(!input.is_valid_file(scratch.file("missing.tga"))?);
 
     let mut pixels = vec![0_u8; spec.element_count()?];
     input.read_image_into(&mut pixels)?;
@@ -986,22 +986,22 @@ fn a_jpeg2000_encode_failure_is_an_error() -> Result<()> {
         .iter()
         .any(|name| name == "jpeg2000")
     {
-        assert!(ImageOutput::create(&scratch.file("none.jp2"), &small).is_err());
+        assert!(ImageOutput::create(scratch.file("none.jp2"), &small).is_err());
         assert!(ImageOutput::to_memory("none.jp2", &small).is_err());
         let mut buf = oiio::ImageBuf::new(&small)?;
         buf.set_pixels(small.data_window()?, &small_pixels)?;
-        assert!(buf.write(&scratch.file("none_buf.jp2")).is_err());
+        assert!(buf.write(scratch.file("none_buf.jp2")).is_err());
         return Ok(());
     }
 
     // Too small for OpenJPEG's six resolution levels, through write_image.
     for name in ["small.jp2", "small.j2k"] {
-        let mut output = ImageOutput::create(&scratch.file(name), &small)?;
+        let mut output = ImageOutput::create(scratch.file(name), &small)?;
         expect_err(name, output.write_image(&small_pixels), "resolutions");
     }
     // One side under 32 is enough.
     let narrow = ImageSpec::new(64, 31, 1, PixelFormat::U16)?;
-    let mut output = ImageOutput::create(&scratch.file("narrow.jp2"), &narrow)?;
+    let mut output = ImageOutput::create(scratch.file("narrow.jp2"), &narrow)?;
     expect_err(
         "64 x 31",
         output.write_image(&vec![7_u16; narrow.element_count()?]),
@@ -1013,7 +1013,7 @@ fn a_jpeg2000_encode_failure_is_an_error() -> Result<()> {
     // crate refuses a tiled spec there.
     let tiled = small.clone().with_tile_size([16, 16, 1])?;
     let tiled_write =
-        ImageOutput::create(&scratch.file("tiled.jp2"), &tiled).and_then(|mut output| {
+        ImageOutput::create(scratch.file("tiled.jp2"), &tiled).and_then(|mut output| {
             output.write_tiles(0..16, 0..16, 0..1, &small_pixels)?;
             output.close()
         });
@@ -1032,7 +1032,7 @@ fn a_jpeg2000_encode_failure_is_an_error() -> Result<()> {
     );
     let mut buf = oiio::ImageBuf::new(&small)?;
     buf.set_pixels(small.data_window()?, &small_pixels)?;
-    let mut output = ImageOutput::create(&scratch.file("write_to.jp2"), &small)?;
+    let mut output = ImageOutput::create(scratch.file("write_to.jp2"), &small)?;
     let wrote = buf.write_to(&mut output);
     let closed = output.close();
     expect_err("write_to then close", wrote.and(closed), "resolutions");
@@ -1040,7 +1040,7 @@ fn a_jpeg2000_encode_failure_is_an_error() -> Result<()> {
     // ImageBuf::write has no writer to ask, so it is refused up front.
     expect_err(
         "ImageBuf::write 16 x 16",
-        buf.write(&scratch.file("small_buf.jp2")),
+        buf.write(scratch.file("small_buf.jp2")),
         "32 pixels",
     );
 
@@ -1074,7 +1074,7 @@ fn a_jpeg2000_encode_failure_is_an_error() -> Result<()> {
         let buf_name = format!("ImageBuf::write {name}");
         expect_err(
             &buf_name,
-            ok_buf.write(&scratch.file(&format!("buf_{name}"))),
+            ok_buf.write(scratch.file(&format!("buf_{name}"))),
             "extension",
         );
     }

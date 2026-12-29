@@ -317,7 +317,15 @@ fn colour_operations_refuse_a_region_above_channel_zero() {
     assert!(error.to_string().contains("channel zero"), "{error}");
 
     let mut dst = ImageBuf::empty().unwrap();
-    assert!(algo::color_convert(&mut dst, &source, "linear", "sRGB", false, Some(upper)).is_err());
+    assert!(algo::color_convert(
+        &mut dst,
+        &source,
+        "linear",
+        "sRGB",
+        &algo::OcioOptions::default().with_unpremult(false),
+        Some(upper)
+    )
+    .is_err());
 
     // Beginning at zero is fine, and the channels past the fourth survive.
     let lower = Roi::new(0..8, 0..8, 0..1, 0..6).unwrap();
@@ -894,11 +902,11 @@ fn preallocated_destinations_cannot_be_walked_past() {
     let mut tiny = ImageBuf::new(&ImageSpec::new(2, 2, 1, PixelFormat::F32).unwrap()).unwrap();
     algo::maxchan(&mut tiny, &big, None).unwrap();
     let mut inside = [0.0_f32];
-    tiny.pixel_at_into(1, 1, oiio::Wrap::Black, &mut inside)
+    tiny.pixel_at_into(1, 1, oiio::WrapMode::Black, &mut inside)
         .unwrap();
     assert_eq!(inside, [1.0]);
     let mut outside = [1.0_f32];
-    tiny.pixel_at_into(5, 5, oiio::Wrap::Black, &mut outside)
+    tiny.pixel_at_into(5, 5, oiio::WrapMode::Black, &mut outside)
         .unwrap();
     assert_eq!(
         outside,
@@ -924,15 +932,15 @@ fn a_failed_read_cannot_leak_through_point_access_or_write_to() {
     std::fs::write(&cut, &bytes[..bytes.len() * 2 / 3]).unwrap();
 
     let buffer = ImageBuf::from_path(&cut).unwrap();
-    assert!(buffer.channel_at(0, 0, 0, oiio::Wrap::Default).is_err());
+    assert!(buffer.channel_at(0, 0, 0, oiio::WrapMode::Default).is_err());
     let mut pixel = [7.0_f32; 3];
     assert!(buffer
-        .pixel_at_into(0, 0, oiio::Wrap::Default, &mut pixel)
+        .pixel_at_into(0, 0, oiio::WrapMode::Default, &mut pixel)
         .is_err());
     assert!(pixel.iter().all(|value| *value == 0.0), "scrubbed");
     let mut blended = [7.0_f32; 3];
     assert!(buffer
-        .interpolated_pixel_into(1.5, 1.5, oiio::Wrap::Black, &mut blended)
+        .interpolated_pixel_into(1.5, 1.5, oiio::WrapMode::Black, &mut blended)
         .is_err());
     assert!(blended.iter().all(|value| *value == 0.0), "scrubbed");
 
@@ -941,7 +949,7 @@ fn a_failed_read_cannot_leak_through_point_access_or_write_to() {
     assert!(buffer.set_pixel_at(0, 0, &[1.0; 3]).is_err());
 
     let mut buffer = ImageBuf::from_path(&cut).unwrap();
-    let mut output = oiio::ImageOutput::create(&scratch.file("published.exr"), &spec).unwrap();
+    let mut output = oiio::ImageOutput::create(scratch.file("published.exr"), &spec).unwrap();
     assert!(
         buffer.write_to(&mut output).is_err(),
         "a buffer whose pixels never arrived must not be published"
@@ -967,7 +975,9 @@ fn guard_arithmetic_cannot_be_overflowed_or_divided_by_zero() {
     if let Ok(zero_depth) = zero_depth {
         let buffer = ImageBuf::new(&zero_depth).unwrap();
         assert!(
-            buffer.channel_at(10, 10, 0, oiio::Wrap::Periodic).is_err(),
+            buffer
+                .channel_at(10, 10, 0, oiio::WrapMode::Periodic)
+                .is_err(),
             "a zero-depth display window is a division by zero inside the wrap"
         );
     }
